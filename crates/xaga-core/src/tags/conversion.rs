@@ -707,7 +707,7 @@ mod tests {
                     text: vec!["Exact".into()],
                     occurrence: vec![0],
                     color: "yellow".into(),
-                    content: String::new(),
+                    comment: None,
                     created_at: "2026-01-01T00:00:00Z".into(),
                 },
             )

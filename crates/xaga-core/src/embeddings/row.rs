@@ -8,6 +8,7 @@
 
 use sha2::Digest;
 
+use crate::domain::Knowable;
 use crate::types::{Article, Entry, Favoritable, Feed, Kind, Topic};
 
 use super::db::{EmbeddingEntry, FeedDetails};
@@ -43,7 +44,7 @@ pub(crate) fn feed_details(feed: &Feed) -> Option<FeedDetails> {
         article_view: feed.article_view,
         entry_count: feed.entry_count,
         publisher_dated: feed.updated_at.is_some(),
-        file: feed.file?,
+        file: feed.file.known()?,
     })
 }
 
@@ -133,11 +134,16 @@ impl EmbeddingEntry {
                 published_at: meta.published_at.clone().unwrap_or_default(),
                 updated_at: meta.updated_at.clone().unwrap_or_default(),
                 color: meta.color.clone().unwrap_or_default(),
-                imported_at: meta.imported_at.clone().unwrap_or_default(),
+                imported_at: meta
+                    .imported_at
+                    .clone()
+                    .known()
+                    .flatten()
+                    .unwrap_or_default(),
                 tags,
                 is_unread: meta.is_unread,
                 is_trashed: meta.is_trashed,
-                has_comment: meta.has_comment.unwrap_or_default(),
+                has_comment: meta.has_comment.known().unwrap_or_default(),
             },
         )
     }
@@ -188,8 +194,8 @@ impl EmbeddingEntry {
             saved_count: 0,
             count_pending: false,
             members: vec![],
-            member_ids: None,
-            file: Some(details.file),
+            member_ids: Default::default(),
+            file: Knowable::Known(details.file),
         })
     }
 
@@ -243,14 +249,14 @@ mod tests {
     #[test]
     fn article_row_preserves_metadata_and_uses_the_body_without_a_summary() {
         let mut article = Article {
-            note: None,
+            comment: None,
             meta: Entry {
                 resource_reference: Default::default(),
-                imported_at: None,
+                imported_at: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
-                has_comment: None,
-                has_annotations: None,
+                has_comment: Default::default(),
+                has_annotations: Default::default(),
                 id: "entry".into(),
                 url: "https://example.com/article".into(),
                 title: "Article".into(),
@@ -329,8 +335,8 @@ mod tests {
             saved_count: 0,
             count_pending: false,
             members: vec![Reference::Entry { id: "entry".into() }],
-            member_ids: None,
-            file: None,
+            member_ids: Default::default(),
+            file: Default::default(),
         };
         let before = Utc::now();
         let row = EmbeddingEntry::from_feed(&feed, Some(vec![0.75]));

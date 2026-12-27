@@ -122,8 +122,10 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
               title,
               content: markdown,
               url,
+              comment: null,
+              color: null,
               annotations: [],
-              favicon: favicon ?? undefined,
+              favicon,
             },
             imageData,
             attempt.id
@@ -201,7 +203,7 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
               ...article,
               title,
               content: markdown,
-              favicon: favicon ?? undefined,
+              favicon,
             },
             imageData,
             attempt.id
@@ -325,7 +327,7 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
               ...article,
               title: extracted.title,
               content: extracted.markdown,
-              favicon: extracted.favicon ?? undefined,
+              favicon: extracted.favicon,
             },
             extracted.imageData ?? {},
             attempt.id

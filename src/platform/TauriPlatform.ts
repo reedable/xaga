@@ -872,7 +872,7 @@ export class TauriPlatform implements Platform {
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
       summary: article.summary,
-      favicon: article.favicon ?? null,
+      favicon: article.favicon,
       markdown: article.content,
       imageData,
     });
@@ -1015,7 +1015,7 @@ export class TauriPlatform implements Platform {
       publishedAt: article.publishedAt,
       updatedAt: article.updatedAt,
       summary: article.summary,
-      favicon: article.favicon ?? null,
+      favicon: article.favicon,
       markdown: article.content,
       imageData,
     });
@@ -1039,7 +1039,7 @@ export class TauriPlatform implements Platform {
       text: annotation.text,
       occurrence: annotation.occurrence,
       color: annotation.color,
-      note: annotation.content || null,
+      comment: annotation.comment,
     });
 
     return ArticleSchema.parse(result);
@@ -1049,7 +1049,7 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     oldId: string,
     annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">,
-    preserveNote = false
+    preserveComment = false
   ): Promise<Article> {
     const invoker = decorate(documentSave("entry", annotation.reference))
       .with(abortable, { signal })
@@ -1062,22 +1062,22 @@ export class TauriPlatform implements Platform {
       text: annotation.text,
       occurrence: annotation.occurrence,
       color: annotation.color,
-      note: annotation.content || null,
-      ...(preserveNote && { preserveNote }),
+      comment: annotation.comment,
+      ...(preserveComment && { preserveComment }),
     });
 
     return ArticleSchema.parse(result);
   }
 
-  async setArticleNote(
+  async setArticleComment(
     id: string,
     annotationId: string | undefined,
-    note: string
+    comment: string | null
   ): Promise<Article> {
-    const result = await documentSave("entry", id)("set_article_note", {
+    const result = await documentSave("entry", id)("set_article_comment", {
       id,
       annotationId,
-      note,
+      comment,
     });
     return ArticleSchema.parse(result);
   }

@@ -38,7 +38,7 @@ const events = {
     return () => {};
   },
 };
-const platform = { setArticleNote: mocks.saveComment };
+const platform = { setArticleComment: mocks.saveComment };
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
 const sink = { pushError: mocks.pushError };
 vi.mock("../../hooks/useEvents", () => ({ useEvents: () => events }));
@@ -62,8 +62,10 @@ const annotation = {
   color: "blue",
   text: ["Passage"],
   occurrence: [0],
-  content: "Saved note",
-} as Annotation;
+  comment: "Saved comment",
+  title: "Passage",
+  createdAt: "2026-01-01",
+} satisfies Annotation;
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const button = (label: string) =>
@@ -176,7 +178,7 @@ it("restores the saved comment after a failed save and leaves the Inspector clos
   await act(async () => button("annotation-details").click());
   expect(mocks.pushError).toHaveBeenCalledWith(error);
   expect(mocks.open).not.toHaveBeenCalled();
-  expect(container.querySelector("textarea")?.value).toBe(annotation.content);
+  expect(container.querySelector("textarea")?.value).toBe(annotation.comment);
 });
 it("offers inspection only after a fresh selection has a color", async () => {
   await message({

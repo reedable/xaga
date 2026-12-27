@@ -139,6 +139,8 @@ export type LibraryUpgrade =
         converted: number;
         unchanged: number;
         reconciled: number;
+        /** Article files left unconverted because of a conflicting `comment` in them. */
+        skipped: string[];
         errors: string[];
       };
     };
@@ -377,12 +379,12 @@ export interface Platform {
     signal: AbortSignal,
     oldId: string,
     annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">,
-    preserveNote?: boolean
+    preserveComment?: boolean
   ): Promise<Article>;
-  setArticleNote(
+  setArticleComment(
     id: string,
     annotationId: string | undefined,
-    note: string
+    comment: string | null
   ): Promise<Article>;
   deleteAnnotation(
     signal: AbortSignal,

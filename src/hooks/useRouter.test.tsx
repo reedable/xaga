@@ -109,6 +109,7 @@ it("keeps tag selection while reading, and leaves it on collection navigation", 
 
 const feed: Feed = {
   __kind: "feed",
+  articleView: null,
   id: "feed",
   title: "Feed",
   createdAt: "2026-01-01",
@@ -119,7 +120,7 @@ const feed: Feed = {
   unreadCount: 1,
   savedCount: 0,
 };
-const topic: Topic = { ...feed, __kind: "topic", id: "topic" };
+const topic: Topic = { ...feed, __kind: "topic", threshold: null, id: "topic" };
 
 it.each([
   [feed, { collectionId: feed.id }],
@@ -145,6 +146,7 @@ it("qualifies a favorite article and keeps article selection in its collection",
   await render({ collectionId: "example.org" });
   const entry: Entry = {
     __kind: "entry",
+    color: null,
     id: "entry",
     title: "Entry",
     createdAt: "2026-01-01",
@@ -175,6 +177,7 @@ it("qualifies a favorite article and keeps article selection in its collection",
 it("keeps collection browsing out of history and preserves article collection snapshots", async () => {
   const a: Entry = {
     __kind: "entry",
+    color: null,
     id: "a",
     title: "A",
     url: "https://example.org/a",

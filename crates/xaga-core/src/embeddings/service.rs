@@ -2100,31 +2100,31 @@ mod pdf_entry_tests {
         };
 
         // The first comment creates the row of a PDF that has none.
-        for (note, reported) in [
+        for (comment, reported) in [
             ("First", Some(true)),
             ("Edited", None),
             ("", Some(false)),
             ("Again", Some(true)),
         ] {
-            let article = crate::persistence::articles::set_article_note(
+            let article = crate::persistence::articles::set_article_comment(
                 library,
                 &id,
-                Some(note.into()),
+                Some(comment.into()),
                 token,
             )
             .await
             .unwrap();
-            let has_comment = article.note.is_some();
+            let has_comment = article.comment.is_some();
             reconcile_comment(library, &db, &events, &id, has_comment)
                 .await
                 .unwrap();
             assert_eq!(
                 changes.try_iter().map(|e| e.is_saved()).next(),
                 reported,
-                "{note:?}"
+                "{comment:?}"
             );
             let saved = db.filter_entities(EntityFilter::Saved).await.unwrap();
-            assert_eq!(saved.len(), usize::from(has_comment), "{note:?}");
+            assert_eq!(saved.len(), usize::from(has_comment), "{comment:?}");
         }
 
         // Deleting the bookmark leaves the commented article Saved.
@@ -2386,7 +2386,7 @@ annotations:
   occurrence: [0]
   color: blue
   created_at: today
-  note: Old
+  comment: Old
   tags: [Research]
 ---
 
@@ -2410,13 +2410,13 @@ Body
             .unwrap();
         let old_row = db.find_entry_by_id("note").await.unwrap().unwrap();
         assert_eq!(old_row.tags.len(), 1);
-        std::fs::write(&path, saved.replace("note: Old", "note: Current")).unwrap();
+        std::fs::write(&path, saved.replace("comment: Old", "comment: Current")).unwrap();
         std::fs::write(crate::library::tags_path(dir.path()), "[").unwrap();
 
         refresh_annotation_snapshot(&writer, &mut queued)
             .await
             .unwrap();
-        assert_eq!(queued.annotations[0].content, "Current");
+        assert_eq!(queued.annotations[0].comment.as_deref(), Some("Current"));
         super::super::pipeline::reconcile_annotations_with_tags(&queued, &db, &events, None)
             .await
             .unwrap();

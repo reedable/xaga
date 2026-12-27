@@ -19,8 +19,11 @@ export const capturePdf: Article = {
   createdAt: captureDate,
   isFavorite: false,
   isUnread: false,
+  color: null,
+  comment: null,
   content: "",
   annotations: [],
+  favicon: null,
 };
 
 export const captureLegacyPdfUrl = "https://fieldnotes.example/legacy.pdf";
@@ -73,10 +76,13 @@ export function createFixtures() {
     isUnread: Boolean(unread),
     summary: "Small observations, practical ideas, and time to explore.",
     content: `Small changes give us a new way to notice familiar places.\n\n![${imageAltByArticleId[String(id)]}](../images/capture/${id}.png)\n\nBegin with one question and make time to follow it. Record what you discover, then return to it with fresh eyes.\n\n## Try it yourself\n\nChoose a place you know well. Spend a few minutes observing it and write down three details you had not noticed before.`,
+    color: null,
+    comment: null,
     annotations: [],
+    favicon: null,
   }));
   articles[2].color = "yellow";
-  articles[2].note = "Notes from the workshop visit.";
+  articles[2].comment = "Notes from the workshop visit.";
   articles[2].annotations.push({
     __kind: "annotation",
     isSaved: true,
@@ -86,12 +92,13 @@ export function createFixtures() {
     text: ["Begin with one question"],
     occurrence: [0],
     color: "yellow",
-    content: "A useful starting point for my next project.",
+    comment: "A useful starting point for my next project.",
     createdAt: captureDate,
   });
   const feeds: Feed[] = [
     {
       __kind: "feed",
+      articleView: null,
       id: "fieldnotes",
       title: "Field notes",
       url: captureFeedUrl,
@@ -106,6 +113,7 @@ export function createFixtures() {
   const topics: Topic[] = [
     {
       __kind: "topic",
+      threshold: null,
       id: "observations",
       title: "Everyday discoveries",
       summary: "Ideas worth revisiting",
@@ -118,6 +126,7 @@ export function createFixtures() {
     },
     {
       __kind: "topic",
+      threshold: null,
       id: "making",
       title: "Making things",
       summary: "Projects in progress",

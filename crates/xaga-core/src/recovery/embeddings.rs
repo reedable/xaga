@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
+use crate::domain::Knowable;
 use crate::embeddings::pipeline::annotation_checksum;
 use crate::embeddings::row::{
     article_embed_text, checksum, feed_dates_match, feed_details, feed_embed_text, topic_embed_text,
@@ -85,7 +86,7 @@ async fn scan_library_with<S: CorrectionSink>(
 
     // The annotation rows need reconciling when the entry's recorded annotation membership
     // differs from the `.md`'s annotation set, OR when any annotation row's content diverged:
-    // row absent, stored checksum ≠ the `.md`'s (a crash-stranded note edit), or vector still
+    // row absent, stored checksum ≠ the `.md`'s (a crash-stranded comment edit), or vector still
     // pending (crash between the row write and the vector update). All diffed against `db_meta` (already loaded)
     // — no per-entry query. Recovery reconciles the checksum of every row it knows about;
     // there is no reason not to (the universal-backstop contract, crash_consistency.md).
@@ -331,7 +332,8 @@ async fn scan_library_with<S: CorrectionSink>(
                 *unread != article.meta.is_unread
                     || color.as_str() != article.meta.color.as_deref().unwrap_or("")
                     || stored_tags != &resolved_tags
-                    || article.meta.has_comment != Some(commented_ids.contains(&article.meta.id))
+                    || article.meta.has_comment
+                        != Knowable::Known(commented_ids.contains(&article.meta.id))
             },
         );
         if needs_row
@@ -339,7 +341,13 @@ async fn scan_library_with<S: CorrectionSink>(
             || state_differs
             || annotations_differ(&article)
             || annotation_tags_differ
-            || import_dates.get(&article.meta.id) != article.meta.imported_at.as_ref()
+            || import_dates.get(&article.meta.id)
+                != article
+                    .meta
+                    .imported_at
+                    .as_ref()
+                    .known()
+                    .and_then(Option::as_ref)
             || favorite_ids.contains(&article.meta.id) != article.meta.is_favorite
         {
             // One row of the unit is enough: inserting the others could repeat it.
@@ -467,7 +475,10 @@ async fn scan_feeds(
     // article is in no Feed.
     let mut members: HashMap<String, Vec<String>> = HashMap::new();
     for feed in &mut feeds {
-        for article in feed.member_ids.take().unwrap_or_default() {
+        for article in std::mem::take(&mut feed.member_ids)
+            .known()
+            .unwrap_or_default()
+        {
             let feeds = members.entry(article).or_default();
             if !feeds.contains(&feed.id) {
                 feeds.push(feed.id.clone());
@@ -628,15 +639,15 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
-        let document = |id: &str, note: &str| {
+        let document = |id: &str, comment: &str| {
             let path = library::entry_path(library, id);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             let raw = format!(
-                "---\nsource: https://example.org/{id}\ntitle: {id}\ncreated: 2026-01-01T00:00:00Z\nsummary: S\n{note}---\n"
+                "---\nsource: https://example.org/{id}\ntitle: {id}\ncreated: 2026-01-01T00:00:00Z\nsummary: S\n{comment}---\n"
             );
             std::fs::write(path, raw).unwrap();
         };
-        document("commented", "note: Mine\n");
+        document("commented", "comment: Mine\n");
         document("plain", "");
         let (events, _changes) = flume::unbounded();
         let unread = flume::unbounded().0;
@@ -700,7 +711,7 @@ mod tests {
 
         // Comments changed outside Xaga.
         document("commented", "");
-        document("plain", "note: Added\n");
+        document("plain", "comment: Added\n");
         assert_eq!(scan(&db).await, ["commented", "plain"]);
         assert_eq!(db.saved_ids().await.unwrap(), commented("plain"));
         assert!(scan(&db).await.is_empty());
@@ -832,7 +843,7 @@ mod tests {
             residue
                 .to_embed_feeds
                 .iter()
-                .all(|feed| feed.member_ids.is_none())
+                .all(|feed| feed.member_ids == Knowable::Unknown)
         );
     }
 
@@ -971,14 +982,14 @@ mod tests {
             let db = EmbeddingsDb::open(dir.path()).await.unwrap();
             let row = EmbeddingEntry::from_article(
                 &Article {
-                    note: None,
+                    comment: None,
                     meta: crate::types::Entry {
                         resource_reference: Default::default(),
-                        imported_at: None,
+                        imported_at: Default::default(),
                         tag_ids: Default::default(),
                         is_trashed: false,
-                        has_comment: None,
-                        has_annotations: None,
+                        has_comment: Default::default(),
+                        has_annotations: Default::default(),
                         id: "absent".into(),
                         url: "https://example.org/a".into(),
                         title: "Cached".into(),
@@ -1202,7 +1213,7 @@ mod tests {
             text: vec!["Passage".into()],
             occurrence: vec![0],
             color: "blue".into(),
-            content: String::new(),
+            comment: None,
             created_at: "2026-01-01T00:00:00Z".into(),
         };
         add_annotation(
@@ -1248,7 +1259,10 @@ mod tests {
         };
         std::fs::write(&path, document(&format!("imported: {date}\n"))).unwrap();
         let article = read_article(dir.path(), "entry").await.unwrap();
-        assert_eq!(article.meta.imported_at.as_deref(), Some(date));
+        assert_eq!(
+            article.meta.imported_at,
+            Knowable::Known(Some(date.to_owned()))
+        );
         let row = || EmbeddingEntry::from_article(&article, Some(vec![0.1; 384]), Vec::new());
 
         // An index from before the column has no dates, and reads as having none.
@@ -1387,7 +1401,7 @@ mod tests {
         assert!(sink.articles.is_empty());
     }
 
-    /// A crash-stranded note edit: the `.md`'s annotation content diverged from the stored row
+    /// A crash-stranded comment edit: the `.md`'s annotation comment diverged from the stored row
     /// while ids and the entry body are unchanged. The walk must stream the article (the embed
     /// pass heals it); once the stored checksum matches the `.md` again, the walk streams
     /// nothing.
@@ -1423,7 +1437,7 @@ mod tests {
                 text: vec!["highlighted".to_string()],
                 occurrence: vec![0],
                 color: "yellow".to_string(),
-                content: "the edited note".to_string(),
+                comment: Some("the edited comment".to_string()),
                 created_at: String::new(),
             },
             crate::library_writer::WriteToken::for_test(),

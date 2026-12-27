@@ -79,6 +79,7 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const favorites: Topic[] = [
   {
     __kind: "topic",
+    threshold: null,
     members: [],
     isFavorite: true,
     id: "zulu",
@@ -90,6 +91,7 @@ const favorites: Topic[] = [
   },
   {
     __kind: "topic",
+    threshold: null,
     members: [],
     isFavorite: true,
     id: "alpha",
@@ -139,6 +141,7 @@ it("sorts article favorites at zero, displays no count, and opens the article", 
     __kind: "entry" as const,
     id: "article",
     title: "Article",
+    color: null,
     url: "https://example.org",
     createdAt: "2026-10-29",
 

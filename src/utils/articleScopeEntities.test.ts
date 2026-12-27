@@ -18,7 +18,7 @@ function annotation(
     reference: "article",
     createdAt: "2026-10-29",
     color: "yellow",
-    content: "",
+    comment: null,
   };
 }
 function article(
@@ -27,6 +27,9 @@ function article(
 ): Article {
   return {
     __kind: "entry",
+    color: null,
+    comment: null,
+    favicon: null,
     id: "article",
     title: "Title",
     url: "https://example.org",

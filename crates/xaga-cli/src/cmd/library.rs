@@ -78,6 +78,14 @@ pub async fn handle(command: LibraryCommand, data_dir: &Path) {
             if !report.errors.is_empty() {
                 die("Library upgrade incomplete. Resolve the errors and rerun the same command.");
             }
+            if !report.skipped.is_empty() {
+                println!(
+                    "Not converted, because an article or annotation in the file has a `comment` property beside `note`, or one that is not text:"
+                );
+                for file in &report.skipped {
+                    println!("  {file}");
+                }
+            }
             println!("Library upgrade complete.");
         }
     }

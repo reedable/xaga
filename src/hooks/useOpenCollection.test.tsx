@@ -17,6 +17,7 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 
 const feed: Feed = {
   __kind: "feed",
+  articleView: null,
   id: "feed",
   title: "Feed",
   createdAt: "2026-01-01",
@@ -27,7 +28,13 @@ const feed: Feed = {
   unreadCount: 0,
   savedCount: 0,
 };
-const topic: Topic = { ...feed, __kind: "topic", id: "topic", title: "Topic" };
+const topic: Topic = {
+  ...feed,
+  __kind: "topic",
+  threshold: null,
+  id: "topic",
+  title: "Topic",
+};
 const site = emptySite("example.org");
 const tag: Tag = { __kind: "tag", id: "tag", title: "Tag" };
 const folder = { id: "folder", name: "Folder" } as SmartFolder;

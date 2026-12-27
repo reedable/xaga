@@ -22,6 +22,7 @@ let controller: AbortController;
 let context: FeedsContextType;
 const feed: Feed = {
   __kind: "feed",
+  articleView: null,
   id: "notes",
   title: "Field notes",
   url: "https://example.org/feed",

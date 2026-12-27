@@ -1,6 +1,7 @@
 use super::filter::{self, Filter};
 use super::rows;
 use super::*;
+use crate::domain::Knowable;
 use crate::persistence::feeds::FeedCount;
 use crate::query::topics::TopicCounts;
 
@@ -465,7 +466,7 @@ impl EmbeddingsDb {
                 return Err(EmbeddingsError::Parse("unexpected summary columns".into()));
             };
             entries.extend((0..batch.num_rows()).map(|row| Entry {
-                imported_at: Some(imported.value(row).to_owned()),
+                imported_at: Knowable::Known(Some(imported.value(row).to_owned())),
                 ..columns.summary_at(row)
             }));
         }

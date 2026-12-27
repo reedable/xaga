@@ -282,44 +282,44 @@ impl LibraryWriter {
         old_id: String,
         annotation: Annotation,
     ) -> Result<Article, WriterError> {
-        self.replace_annotation_with_note_policy(tier, article_id, old_id, annotation, false)
+        self.replace_annotation_with_comment_policy(tier, article_id, old_id, annotation, false)
             .await
     }
 
-    /// When preserving the note, read it from the live annotation in the writer lane.
-    pub async fn replace_annotation_with_note_policy(
+    /// When preserving the comment, read it from the live annotation in the writer lane.
+    pub async fn replace_annotation_with_comment_policy(
         &self,
         tier: Tier,
         article_id: String,
         old_id: String,
         annotation: Annotation,
-        preserve_note: bool,
+        preserve_comment: bool,
     ) -> Result<Article, WriterError> {
         let (resp, rx) = oneshot::channel();
         let op = Op::ReplaceAnnotation {
             article_id,
             old_id,
             annotation,
-            preserve_note,
+            preserve_comment,
             resp,
         };
         self.submit(tier, op, rx).await
     }
 
-    pub async fn set_annotation_note(
+    pub async fn set_annotation_comment(
         &self,
         tier: Tier,
         article_id: String,
         annotation_id: String,
-        note: String,
+        comment: Option<String>,
     ) -> Result<Article, WriterError> {
         let (resp, rx) = oneshot::channel();
         self.submit(
             tier,
-            Op::SetAnnotationNote {
+            Op::SetAnnotationComment {
                 article_id,
                 annotation_id,
-                note,
+                comment,
                 resp,
             },
             rx,
@@ -416,14 +416,14 @@ impl LibraryWriter {
     }
 
     /// Set or clear an article comment without changing its bookmark color.
-    pub async fn set_article_note(
+    pub async fn set_article_comment(
         &self,
         tier: Tier,
         id: String,
-        note: Option<String>,
+        comment: Option<String>,
     ) -> Result<Article, WriterError> {
         let (resp, rx) = oneshot::channel();
-        self.submit(tier, Op::SetArticleNote { id, note, resp }, rx)
+        self.submit(tier, Op::SetArticleComment { id, comment, resp }, rx)
             .await
     }
 

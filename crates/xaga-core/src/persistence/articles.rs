@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use crate::{
+    domain::non_empty,
     library_writer::WriteToken,
     md::Frontmatter,
     md::{FrontmatterAnnotation, Markdown, md_to_article, parse_document},
@@ -10,20 +11,19 @@ use crate::{
 };
 
 /// Set or clear a whole-article comment within the serialized Entry lane.
-pub(crate) async fn set_article_note(
+pub(crate) async fn set_article_comment(
     library_dir: &Path,
     id: &str,
-    note: Option<String>,
+    comment: Option<String>,
     token: WriteToken,
 ) -> Result<Article, EntryError> {
     let path = find_entry_path(library_dir, id)
         .await?
         .ok_or(EntryError::NotFound)?;
-    let note = note.filter(|value| !value.is_empty());
     let snapshot = crate::fs::read_md_capped(&path).await?;
     let rendered = super::documents::upsert_from_snapshot(
         &path,
-        &[("note", serde_json::json!(note))],
+        &[("comment", serde_json::json!(non_empty(comment)))],
         None,
         Some(snapshot),
         token,
@@ -154,7 +154,7 @@ pub(crate) async fn save_article(
         ("summary", summary),
         ("favicon", favicon.as_deref()),
     ] {
-        if let Some(value) = value {
+        if let Some(value) = value.filter(|value| !value.is_empty()) {
             updates.push((key, serde_json::json!(value)));
         }
     }
@@ -339,9 +339,10 @@ pub(crate) async fn set_annotation_tag(
 pub(crate) async fn add_annotation(
     library_dir: &Path,
     article_id: &str,
-    annotation: Annotation,
+    mut annotation: Annotation,
     _token: WriteToken,
 ) -> Result<Article, EntryError> {
+    annotation.comment = non_empty(annotation.comment);
     let path = find_entry_path(library_dir, article_id)
         .await?
         .ok_or(EntryError::NotFound)?;
@@ -400,10 +401,11 @@ pub(crate) async fn replace_annotation(
     library_dir: &Path,
     article_id: &str,
     old_id: &str,
-    annotation: Annotation,
-    preserve_note: bool,
+    mut annotation: Annotation,
+    preserve_comment: bool,
     _token: WriteToken,
 ) -> Result<Article, EntryError> {
+    annotation.comment = non_empty(annotation.comment);
     let path = find_entry_path(library_dir, article_id)
         .await?
         .ok_or(EntryError::NotFound)?;
@@ -417,14 +419,14 @@ pub(crate) async fn replace_annotation(
         annotations[pos] = Annotation {
             created_at,
             tags,
-            content: if preserve_note {
-                annotations[pos].content.clone()
+            comment: if preserve_comment {
+                annotations[pos].comment.clone()
             } else {
-                annotation.content
+                annotation.comment
             },
             ..annotation
         };
-    } else if preserve_note {
+    } else if preserve_comment {
         return Err(EntryError::AnnotationNotFound);
     } else {
         annotations.push(Annotation {
@@ -455,11 +457,11 @@ pub(crate) async fn replace_annotation(
     project_favorite(library_dir, article).await
 }
 
-pub(crate) async fn set_annotation_note(
+pub(crate) async fn set_annotation_comment(
     library_dir: &Path,
     article_id: &str,
     annotation_id: &str,
-    note: String,
+    comment: Option<String>,
     token: WriteToken,
 ) -> Result<Article, EntryError> {
     let path = find_entry_path(library_dir, article_id)
@@ -472,9 +474,10 @@ pub(crate) async fn set_annotation_note(
         .iter()
         .position(|annotation| annotation.id == annotation_id)
         .ok_or(EntryError::AnnotationNotFound)?;
-    let value = (!note.is_empty()).then(|| serde_json::json!(note));
-    super::documents::patch_annotation_field(&path, index, "note", value, raw, token).await?;
-    fm.annotations[index].content = note;
+    let comment = non_empty(comment);
+    let value = comment.as_ref().map(|comment| serde_json::json!(comment));
+    super::documents::patch_annotation_field(&path, index, "comment", value, raw, token).await?;
+    fm.annotations[index].comment = comment;
     project_favorite(library_dir, article_from_document(article_id, fm, body)).await
 }
 
@@ -524,7 +527,7 @@ pub(crate) async fn delete_annotation(
 mod tests {
     use super::*;
 
-    fn annotation(id: &str, color: &str, note: &str) -> Annotation {
+    fn annotation(id: &str, color: &str, comment: &str) -> Annotation {
         Annotation {
             tag_ids: Default::default(),
             tags: vec![],
@@ -534,7 +537,7 @@ mod tests {
             text: vec!["highlighted text".to_string()],
             occurrence: vec![0],
             color: color.to_string(),
-            content: note.to_string(),
+            comment: non_empty(Some(comment.to_string())),
             created_at: String::new(),
         }
     }
@@ -560,7 +563,7 @@ annotations:
     text: [highlighted text]
     occurrence: [0]
     color: yellow
-    note: My irreplaceable note
+    comment: My irreplaceable comment
     created_at: '2026-01-04T00:00:00Z'
 favicon: ../images/abcdef123456/112233445566
 ---
@@ -659,7 +662,10 @@ Original body
         );
         assert!(article.meta.is_unread);
         assert!(article.meta.color.is_some());
-        assert_eq!(article.annotations[0].content, "My irreplaceable note");
+        assert_eq!(
+            article.annotations[0].comment.as_deref(),
+            Some("My irreplaceable comment")
+        );
         assert_eq!(
             article.favicon.as_deref(),
             Some("../images/abcdef123456/112233445566")
@@ -764,7 +770,10 @@ Original body
         let (fm, _) = parse_document(&stored).unwrap();
         assert_eq!(fm.tags, tags);
         assert_eq!(fm.annotations.len(), 1);
-        assert_eq!(fm.annotations[0].content, "My irreplaceable note");
+        assert_eq!(
+            fm.annotations[0].comment.as_deref(),
+            Some("My irreplaceable comment")
+        );
         assert_eq!(fm.summary.as_deref(), Some("First line\nSecond line\n"));
     }
 
@@ -1423,7 +1432,7 @@ Original body
         .unwrap_err();
         assert!(matches!(err, EntryError::ColorChangeRequiresReplace));
 
-        // Same id, same color, new note: a legitimate edit, accepted.
+        // Same id, same color, new comment: a legitimate edit, accepted.
         let article = add_annotation(
             lib,
             "abcdef123456",
@@ -1432,7 +1441,7 @@ Original body
         )
         .await
         .unwrap();
-        assert_eq!(article.annotations[0].content, "edited");
+        assert_eq!(article.annotations[0].comment.as_deref(), Some("edited"));
     }
 
     #[tokio::test]
@@ -1506,7 +1515,7 @@ mod annotation_tag_tests {
     use super::*;
     use crate::library_writer::LibraryWriter;
 
-    const SOURCE: &str = "---\nsource: https://example.org/a\ncustom: '001' # retain\ntags: [Article]\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    note: Original\n    created_at: yesterday\n    custom: retained # annotation metadata\n  - id: sibling\n    text: [other]\n    occurrence: [0]\n    color: blue\n    created_at: yesterday\n---\n\nExact **body**\n\n";
+    const SOURCE: &str = "---\nsource: https://example.org/a\ncustom: '001' # retain\ntags: [Article]\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    comment: Original\n    created_at: yesterday\n    custom: retained # annotation metadata\n  - id: sibling\n    text: [other]\n    occurrence: [0]\n    color: blue\n    created_at: yesterday\n---\n\nExact **body**\n\n";
 
     #[tokio::test]
     async fn reads_registered_tag_ids_without_discovering_labels() {
@@ -1579,7 +1588,7 @@ mod annotation_tag_tests {
         assert!(article.annotations[1].tags.is_empty());
         assert_eq!(article.meta.tags.as_deref().unwrap(), &["Article"]);
         let mut edited = stale;
-        edited.content = "Edited".into();
+        edited.comment = Some("Edited".into());
         writer
             .add_annotation(
                 crate::library_writer::Tier::Interactive,
@@ -1712,7 +1721,7 @@ mod annotation_tag_index_tests {
             .unwrap()
             .annotations[0]
             .clone();
-        stale.content = "Comment".into();
+        stale.comment = Some("Comment".into());
         let (first, second, comment) = tokio::join!(
             writer.set_annotation_tag("parent".into(), "first".into(), tag.id.clone(), true),
             writer.set_annotation_tag("parent".into(), "second".into(), tag.id.clone(), true),
@@ -1728,7 +1737,7 @@ mod annotation_tag_index_tests {
                 .iter()
                 .all(|a| a.tags == vec!["Research"])
         );
-        assert_eq!(article.annotations[0].content, "Comment");
+        assert_eq!(article.annotations[0].comment.as_deref(), Some("Comment"));
         writer.shutdown().await;
     }
 

@@ -49,7 +49,7 @@ type EventValue<K extends EventName> = Parameters<
 type HistoryVisit = {
   entryId: string;
   visitedAt: string;
-  articleView?: HtmlReaderView;
+  articleView: HtmlReaderView | null;
 };
 
 export class MockPlatform implements Platform {
@@ -323,7 +323,7 @@ export class MockPlatform implements Platform {
     const article = this.data.articles.find(({ id }) => id === entry.id);
     return (
       !!entry.color ||
-      !!article?.note ||
+      !!article?.comment ||
       !!this.data.assignments[entry.id]?.length ||
       !!article?.annotations.length
     );
@@ -495,7 +495,16 @@ export class MockPlatform implements Platform {
             }
           : {
               state: "succeeded",
-              report: { converted: 2, unchanged: 1, reconciled: 3, errors: [] },
+              report: {
+                converted: 2,
+                unchanged: 1,
+                reconciled: 3,
+                skipped:
+                  this.scenario === "upgrade-skipped"
+                    ? ["entries/garden.md"]
+                    : [],
+                errors: [],
+              },
             };
     }
     return structuredClone(this.upgrade);
@@ -781,7 +790,11 @@ export class MockPlatform implements Platform {
     )
       return null;
     const visitedAt = new Date().toISOString();
-    this.historyVisits.push({ entryId, visitedAt, articleView });
+    this.historyVisits.push({
+      entryId,
+      visitedAt,
+      articleView: articleView ?? null,
+    });
     this.saveHistoryVisits();
     return visitedAt;
   };
@@ -831,7 +844,10 @@ export class MockPlatform implements Platform {
       this.historyDestinations.set(current, edit.destination);
       const { entryId, articleView, openedFromHistory } = edit.destination;
       if (entryId && !openedFromHistory && edit.recordVisit)
-        visitedAt = await this.recordHistoryVisit(entryId, articleView);
+        visitedAt = await this.recordHistoryVisit(
+          entryId,
+          articleView ?? undefined
+        );
       for (const index of this.historyDestinations.keys())
         if (index > last) this.historyDestinations.delete(index);
       this.historyPosition = { current, last };
@@ -844,7 +860,7 @@ export class MockPlatform implements Platform {
       "capture-history-navigation",
       JSON.stringify([...this.historyDestinations])
     );
-    return { ...this.historyPosition, visitedAt: visitedAt ?? undefined };
+    return { ...this.historyPosition, visitedAt };
   };
   listHistoryYears: Platform["listHistoryYears"] = async () => {
     const current = new Date().getFullYear();
@@ -1146,12 +1162,14 @@ export class MockPlatform implements Platform {
                 articleId: "garden",
                 kind: "entry",
                 title: "Saved garden row",
+                color: null,
               },
               {
                 id: "stale",
                 articleId: "stale",
                 kind: "entry",
                 title: "Stale saved row",
+                color: null,
               },
             ],
     });
@@ -1212,6 +1230,7 @@ export class MockPlatform implements Platform {
         url,
         createdAt: captureDate,
         isFavorite: false,
+        articleView: null,
         members: [{ __kind: "entry", id: "wood" }],
         ...this.collectionCounts(["wood"]),
       };
@@ -1234,7 +1253,7 @@ export class MockPlatform implements Platform {
         isUnread: true,
         isSaved: false,
         isFavorite: false,
-        color: undefined,
+        color: null,
       })) as Entry[];
   }
   updateFeedSettings: Platform["updateFeedSettings"] = async (
@@ -1489,10 +1508,10 @@ export class MockPlatform implements Platform {
     this.changed();
     return this.project(article);
   };
-  setArticleNote: Platform["setArticleNote"] = async (
+  setArticleComment: Platform["setArticleComment"] = async (
     id,
     annotationId,
-    note
+    comment
   ) => {
     const article = this.article(id);
     if (annotationId !== undefined) {
@@ -1500,11 +1519,11 @@ export class MockPlatform implements Platform {
         (value) => value.id === annotationId
       );
       if (!annotation) throw new Error("Annotation missing");
-      annotation.content = note;
+      annotation.comment = comment;
     } else {
-      const hadComment = !!article.note;
-      article.note = note || undefined;
-      if (hadComment !== !!article.note)
+      const hadComment = !!article.comment;
+      article.comment = comment;
+      if (hadComment !== !!article.comment)
         this.emit("onBookmarkChanged", this.project(article));
     }
     this.changed();
@@ -1523,16 +1542,16 @@ export class MockPlatform implements Platform {
     _signal,
     oldId,
     input,
-    preserveNote
+    preserveComment
   ) => {
     const article = this.article(input.reference);
     const old = article.annotations.find(
       (annotation) => annotation.id === oldId
     );
-    if (preserveNote && !old) throw new Error("Annotation missing");
+    if (preserveComment && !old) throw new Error("Annotation missing");
     const annotation: Annotation = {
       ...structuredClone(input),
-      content: preserveNote && old ? old.content : input.content,
+      comment: preserveComment && old ? old.comment : input.comment,
       __kind: "annotation",
       isSaved: true,
       createdAt: captureDate,
@@ -1794,11 +1813,7 @@ export class MockPlatform implements Platform {
         code: "smart-folder:missing-criteria",
         message: "Some saved Topics or Tags are unavailable.",
       };
-    const matches = (
-      memberId: string,
-      unread: boolean,
-      color: string | undefined
-    ) =>
+    const matches = (memberId: string, unread: boolean, color: string | null) =>
       (!criteria.readStatus || unread === (criteria.readStatus === "unread")) &&
       (!criteria.colors.length || criteria.colors.includes(color ?? "")) &&
       some(

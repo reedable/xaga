@@ -5,6 +5,7 @@ import { getEntityDate } from "./formatDate";
 it("uses the first usable article timestamp in display order", () => {
   const article: Entry = {
     __kind: "entry",
+    color: null,
     id: "article",
     title: "Article",
     url: "https://example.org",
@@ -31,6 +32,7 @@ it("uses the first usable article timestamp in display order", () => {
 it("displays the effective date supplied by Rust for saved entities", () => {
   const article: Entry = {
     __kind: "entry",
+    color: null,
     id: "article",
     title: "Article",
     url: "https://example.org",
@@ -48,6 +50,7 @@ describe("future-dated Entry timestamps", () => {
   const now = Date.parse("2026-12-21T12:00:00Z");
   const entry = (fields: Partial<Entry>): Entry => ({
     __kind: "entry",
+    color: null,
     id: "entry",
     title: "Entry",
     url: "https://example.org",

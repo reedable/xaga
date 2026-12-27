@@ -47,7 +47,7 @@ function formatDateString(date: Date | null): string {
  */
 export function getEntityDate(entity: ManagedEntity, now = Date.now()) {
   if (entity.effectiveAt !== undefined) {
-    return stringToDate(undefined, entity.effectiveAt ?? undefined);
+    return stringToDate(undefined, entity.effectiveAt);
   }
   return stringToDate(
     isEntry(entity) ? now : undefined,
@@ -61,7 +61,7 @@ export function getEntityDate(entity: ManagedEntity, now = Date.now()) {
 // time, a timestamp after it is not valid.
 function stringToDate(
   latest: number | undefined,
-  ...dateStrings: (string | undefined)[]
+  ...dateStrings: (string | null | undefined)[]
 ): Date | null {
   for (const value of dateStrings) {
     if (!value) continue;

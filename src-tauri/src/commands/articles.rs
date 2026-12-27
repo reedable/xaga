@@ -583,21 +583,21 @@ pub async fn clear_webview_history(app: AppHandle) -> Result<(), AppError> {
 
 /// Store an article or passage comment. Only passage comments enter the annotation index.
 #[tauri::command]
-pub(crate) async fn set_article_note<R: tauri::Runtime>(
+pub(crate) async fn set_article_comment<R: tauri::Runtime>(
     id: String,
     annotation_id: Option<String>,
-    note: Option<String>,
+    comment: Option<String>,
     app: AppHandle<R>,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     if let Some(annotation_id) = annotation_id {
         let article = writer
-            .set_annotation_note(
+            .set_annotation_comment(
                 xaga_core::library_writer::Tier::Interactive,
                 id,
                 annotation_id,
-                note.unwrap_or_default(),
+                comment,
             )
             .await
             .map_err(AppError::from)?;
@@ -611,10 +611,10 @@ pub(crate) async fn set_article_note<R: tauri::Runtime>(
         return Ok(article);
     }
     let article = writer
-        .set_article_note(
+        .set_article_comment(
             xaga_core::library_writer::Tier::Interactive,
             id.clone(),
-            note,
+            comment,
         )
         .await
         .map_err(AppError::from)?;
@@ -624,7 +624,7 @@ pub(crate) async fn set_article_note<R: tauri::Runtime>(
             Tier::Interactive,
             Message::ReconcileComment {
                 id,
-                has_comment: article.note.as_deref().is_some_and(|note| !note.is_empty()),
+                has_comment: article.comment.is_some(),
             },
         );
     } else {
@@ -660,7 +660,7 @@ mod pdf_comment_tests {
             .invoke_handler(tauri::generate_handler![
                 super::read_stored_pdf,
                 super::read_stored_pdf_by_id,
-                super::set_article_note,
+                super::set_article_comment,
                 super::set_article_trashed,
                 super::super::entries::read_article_scope
             ])
@@ -702,11 +702,11 @@ mod pdf_comment_tests {
                 .deserialize::<serde_json::Value>()
                 .unwrap()
         };
-        assert!(read()["note"].is_null());
-        let note = "Whole-PDF comment";
+        assert!(read()["comment"].is_null());
+        let comment = "Whole-PDF comment";
         invoke(
-            "set_article_note",
-            serde_json::json!({ "id": id, "note": note }),
+            "set_article_comment",
+            serde_json::json!({ "id": id, "comment": comment }),
         )
         .unwrap();
         for color in [Some("blue"), Some("red"), None] {
@@ -716,7 +716,7 @@ mod pdf_comment_tests {
                 color.map(str::to_owned),
             ))
             .unwrap();
-            assert_eq!(read()["note"], note);
+            assert_eq!(read()["comment"], comment);
         }
 
         invoke(
@@ -734,8 +734,8 @@ mod pdf_comment_tests {
         assert_eq!(read_pdf_by_id(&id), trashed_pdf);
         assert!(
             invoke(
-                "set_article_note",
-                serde_json::json!({ "id": id, "note": "Refused in Trash" }),
+                "set_article_comment",
+                serde_json::json!({ "id": id, "comment": "Refused in Trash" }),
             )
             .is_err()
         );
@@ -745,7 +745,7 @@ mod pdf_comment_tests {
         )
         .unwrap();
         assert_eq!(read()["isTrashed"], false);
-        assert_eq!(read()["note"], note);
+        assert_eq!(read()["comment"], comment);
 
         tauri::async_runtime::block_on(writer.shutdown());
         app.state::<super::AppState>()
@@ -753,15 +753,15 @@ mod pdf_comment_tests {
             .write()
             .unwrap()
             .writer = None;
-        assert_eq!(read()["note"], note);
+        assert_eq!(read()["comment"], comment);
         assert!(
             invoke(
-                "set_article_note",
-                serde_json::json!({ "id": id, "note": "Refused" })
+                "set_article_comment",
+                serde_json::json!({ "id": id, "comment": "Refused" })
             )
             .is_err()
         );
-        assert_eq!(read()["note"], note);
+        assert_eq!(read()["comment"], comment);
         assert_eq!(pdfs::read(path, url).unwrap().unwrap().1, bytes);
     }
 }

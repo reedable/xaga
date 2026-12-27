@@ -18,8 +18,8 @@ export interface TopicFormValues {
 
 interface TopicFormInitialValues {
   title?: string;
-  summary?: string;
-  threshold?: number;
+  summary?: string | null;
+  threshold?: number | null;
 }
 
 export function useTopicForm(initial: TopicFormInitialValues = {}) {

@@ -133,7 +133,7 @@ async fn save_topic_from_snapshot(
         title: title.to_string(),
         created_at,
         updated_at: Some(updated_at),
-        summary: Some(summary.to_string()),
+        summary: crate::domain::non_empty(Some(summary.to_string())),
         threshold,
         is_favorite,
         entry_count: 0,
@@ -145,7 +145,7 @@ async fn save_topic_from_snapshot(
     let mut updates = vec![
         ("title", serde_json::json!(title)),
         ("updated", serde_json::json!(topic.updated_at)),
-        ("summary", serde_json::json!(summary)),
+        ("summary", serde_json::json!(topic.summary)),
         ("threshold", serde_json::json!(threshold)),
     ];
     if snapshot.is_none() {

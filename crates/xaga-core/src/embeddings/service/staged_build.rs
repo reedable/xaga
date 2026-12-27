@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use tokio::sync::oneshot;
 
 use super::*;
+use crate::domain::Knowable;
 use crate::embeddings::pipeline::{annotation_checksum, upsert_feed_row};
 use crate::embeddings::row::{checksum, entry_embed_text, feed_embed_text};
 use crate::embeddings::{EmbeddingEntry, PendingRow};
@@ -120,7 +121,7 @@ impl Index<'_> {
                         Source::Text(Input {
                             checksum: annotation_checksum(&annotation),
                             title: annotation.text.join(" "),
-                            body: annotation.content,
+                            body: annotation.comment.unwrap_or_default(),
                         })
                     })
                 }),
@@ -161,7 +162,7 @@ async fn read_saved_feed(
         // Before the text, so that a later change makes the row differ from the file.
         let stamp = crate::fs::FileStamp::read(&crate::library::feed_path(library, id)).await?;
         let mut feed = read_feed(library, id, &FeedStateIds::default(), &HashSet::new()).await?;
-        feed.file = Some(stamp);
+        feed.file = Knowable::Known(stamp);
         Ok::<_, FeedError>(feed)
     };
     match saved.await {

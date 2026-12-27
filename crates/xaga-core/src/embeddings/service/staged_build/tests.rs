@@ -106,7 +106,7 @@ impl Fixture {
             text: vec![text.into()],
             occurrence: vec![0],
             color: "yellow".into(),
-            content: "a note".to_string(),
+            comment: Some("a comment".to_string()),
             created_at: "2026-01-01T00:00:00Z".to_string(),
         };
         let id = annotation.id.clone();

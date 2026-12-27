@@ -40,6 +40,7 @@ function Probe() {
 let root: ReturnType<typeof createRoot>;
 const article: Entry = {
   __kind: "entry",
+  color: null,
   id: "article",
   title: "Article",
   createdAt: "2026-10-29",

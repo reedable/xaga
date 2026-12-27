@@ -231,7 +231,7 @@ async fn write_initial_entry(
             ("summary", summary),
             ("imported", imported_at),
         ] {
-            if let Some(value) = value {
+            if let Some(value) = value.filter(|value| !value.is_empty()) {
                 updates.push((key, serde_json::json!(value)));
             }
         }
@@ -835,7 +835,7 @@ mod tests {
         .unwrap();
         assert!(!imported.is_unread);
         assert_eq!(
-            imported.imported_at.as_deref(),
+            imported.imported_at.known().flatten().as_deref(),
             Some("2026-12-26T00:00:00Z")
         );
         let raw =

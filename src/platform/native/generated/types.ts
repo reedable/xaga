@@ -63,10 +63,9 @@ text: Array<string>,
  */
 occurrence: Array<number>, color: string, 
 /**
- * `content` (from `Document`) = the user's comment on the highlight (was `note`);
- * `""` for a plain highlight.
+ * The user's comment on the highlight.
  */
-content: string, createdAt: string, };
+comment: string | null, createdAt: string, };
 
 export type SavedAnnotation = { isSaved: boolean, tagIds?: Array<string>, 
 /**
@@ -90,12 +89,11 @@ text: Array<string>,
  */
 occurrence: Array<number>, color: string, 
 /**
- * `content` (from `Document`) = the user's comment on the highlight (was `note`);
- * `""` for a plain highlight.
+ * The user's comment on the highlight.
  */
-content: string, createdAt: string, };
+comment: string | null, createdAt: string, };
 
-export type Article = { note: string | null, content: string, annotations: Array<SavedAnnotation>, favicon: string | null, isSaved: boolean, tags?: Array<string>, tagIds?: Array<string>, 
+export type Article = { comment: string | null, content: string, annotations: Array<SavedAnnotation>, favicon: string | null, isSaved: boolean, tags?: Array<string>, tagIds?: Array<string>, 
 /**
  * The original binary resource: absent when unknown, null when there is none. For an
  * annotation row, the parent article ID.
@@ -110,7 +108,7 @@ export type ListEntity = { isSaved: boolean, tagIds: Array<string>, id: string, 
 /**
  * The parent article ID. Only an annotation has one.
  */
-reference?: string, color?: string, effectiveAt: string | null, };
+reference?: string, color: string | null, effectiveAt: string | null, };
 
 export type AnnotationReplacement = { oldId: string, entity: ListEntity, };
 
@@ -323,7 +321,12 @@ export type UpgradePhase = "backing_up" | "preparing" | "converting" | "finishin
 
 export type UpgradeProgress = { phase: "backing_up" | "preparing" | "converting" | "finishing", converted: number, unchanged: number, reconciled: number, };
 
-export type UpgradeReport = { converted: number, unchanged: number, reconciled: number, errors: Array<string>, };
+export type UpgradeReport = { converted: number, unchanged: number, reconciled: number, 
+/**
+ * Article files left as they were because of a conflicting `comment` in them,
+ * relative to the library. They do not hold up the upgrade.
+ */
+skipped: Array<string>, errors: Array<string>, };
 
 export type LibraryUpgrade = { "state": "idle" } | { "state": "running", progress: UpgradeProgress | null, } | { "state": "failed", message: string, errors: Array<string>, readError: string | null, } | { "state": "succeeded", report: UpgradeReport, restarting: boolean, readError: string | null, };
 

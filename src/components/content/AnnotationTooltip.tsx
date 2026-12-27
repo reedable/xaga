@@ -14,7 +14,7 @@ interface AnnotationTooltipProps {
   comment: ReturnType<typeof useCommentEditor>["field"];
   color: string | null;
   position: { x: number; y: number };
-  onChange: (color: string | null, note: string) => void;
+  onChange: (color: string | null, comment: string) => void;
   onClose: () => void;
   onOpenInspector: (opener: HTMLButtonElement) => Promise<void>;
   inspectorOpen: boolean;
@@ -81,7 +81,7 @@ export function AnnotationTooltip({
               {...comment}
               placeholder="Add a comment"
               label="Comment"
-              className={css.NoteField}
+              className={css.CommentField}
             />
           )}
 

@@ -221,11 +221,11 @@ fn parse(html: &str) -> Vec<Bookmark> {
 
         let entry = Entry {
             resource_reference: Default::default(),
-            imported_at: None,
+            imported_at: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
-            has_comment: None,
-            has_annotations: None,
+            has_comment: Default::default(),
+            has_annotations: Default::default(),
             tags: TagValues::Unknown,
             id: url_hash12(&normalized),
             url: normalized,
@@ -811,7 +811,7 @@ mod tests {
             .await;
         let writer = &source.writer;
         writer
-            .set_article_note(
+            .set_article_comment(
                 WriteTier::Interactive,
                 id("comment"),
                 Some("My comment".into()),
@@ -826,7 +826,7 @@ mod tests {
                 text: vec!["Passage".into()],
                 occurrence: vec![0],
                 color: "yellow".into(),
-                content: "My annotation".into(),
+                comment: Some("My annotation".into()),
                 created_at: "2026-01-01T00:00:00Z".into(),
                 tag_ids: Default::default(),
                 tags: Vec::new(),
@@ -1314,7 +1314,7 @@ mod tests {
         assert_eq!(from_files().await.len(), 2);
         assert!(first.added.iter().all(|entry| !entry.is_saved()));
         let date = first.added[0].imported_at.clone();
-        assert!(date.is_some());
+        assert!(matches!(date, crate::domain::Knowable::Known(Some(_))));
         assert_eq!(first.added[1].imported_at, date);
 
         // The index gets the dates from new rows, and from the saved files for old ones.
@@ -1346,7 +1346,7 @@ mod tests {
             .await
             .unwrap();
         let listed = from_index(EntityFilter::All).await;
-        assert_eq!(listed[2], ("a".into(), date.unwrap()));
+        assert_eq!(listed[2], ("a".into(), date.known().flatten().unwrap()));
         assert_eq!(listed[0].1, listed[1].1);
         let titles: Vec<_> = listed.into_iter().map(|(title, _)| title).collect();
         assert_eq!(titles, from_files().await);

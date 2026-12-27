@@ -12,7 +12,7 @@ pub(crate) async fn add_annotation(
     text: Vec<String>,
     occurrence: Vec<u32>,
     color: String,
-    note: Option<String>,
+    comment: Option<String>,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -25,7 +25,7 @@ pub(crate) async fn add_annotation(
         text,
         occurrence,
         color,
-        content: note.unwrap_or_default(),
+        comment,
         created_at: String::new(),
     };
     let article = writer
@@ -59,8 +59,8 @@ pub(crate) async fn replace_annotation(
     text: Vec<String>,
     occurrence: Vec<u32>,
     color: String,
-    note: Option<String>,
-    preserve_note: Option<bool>,
+    comment: Option<String>,
+    preserve_comment: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let _indexing = state.indexing_reads.read().await;
@@ -74,16 +74,16 @@ pub(crate) async fn replace_annotation(
         text,
         occurrence,
         color,
-        content: note.unwrap_or_default(),
+        comment,
         created_at: String::new(),
     };
     let article = writer
-        .replace_annotation_with_note_policy(
+        .replace_annotation_with_comment_policy(
             WriteTier::Interactive,
             article_id.clone(),
             old_id.clone(),
             annotation,
-            preserve_note.unwrap_or_default(),
+            preserve_comment.unwrap_or_default(),
         )
         .await
         .map_err(AppError::from)?;

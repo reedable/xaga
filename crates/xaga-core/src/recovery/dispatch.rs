@@ -132,11 +132,11 @@ mod tests {
         };
         let entry = |id: &str| crate::types::Entry {
             resource_reference: Default::default(),
-            imported_at: None,
+            imported_at: Default::default(),
             tag_ids: Default::default(),
             is_trashed: false,
-            has_comment: None,
-            has_annotations: None,
+            has_comment: Default::default(),
+            has_annotations: Default::default(),
             id: id.into(),
             tags: crate::domain::TagValues::Unknown,
             url: "https://example.test/article".into(),
@@ -150,7 +150,7 @@ mod tests {
             color: None,
         };
         let article = Article {
-            note: None,
+            comment: None,
             meta: entry("article"),
             content: String::new(),
             annotations: vec![],

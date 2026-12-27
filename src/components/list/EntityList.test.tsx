@@ -335,6 +335,9 @@ beforeEach(() => {
     __kind: "entry",
     id: "article",
     title: "Pinned article",
+    color: null,
+    comment: null,
+    favicon: null,
     url: "https://example.org/a",
     createdAt: "2026-10-29",
 
@@ -351,7 +354,7 @@ beforeEach(() => {
         reference: "article",
         color: "yellow",
         createdAt: "2026-10-29",
-        content: "",
+        comment: null,
       },
       {
         __kind: "annotation",
@@ -362,7 +365,7 @@ beforeEach(() => {
         reference: "article",
         color: "yellow",
         createdAt: "2026-10-29",
-        content: "",
+        comment: null,
       },
     ],
   };
@@ -651,6 +654,7 @@ it.each(["feed", "topic", "site"] as const)(
   async (kind) => {
     const feed: Feed = {
       __kind: "feed",
+      articleView: null,
       id: "feed",
       title: "Feed",
       createdAt: "2026-01-01",
@@ -664,6 +668,7 @@ it.each(["feed", "topic", "site"] as const)(
     const topic: Topic = {
       ...feed,
       __kind: "topic",
+      threshold: null,
       id: "topic",
       title: "Topic",
     };
@@ -1006,6 +1011,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
     mocks.feeds.feeds = [
       {
         __kind: "feed",
+        articleView: null,
         id: "feed",
         title: "Feed",
         url: "https://example.org/feed",
@@ -1020,6 +1026,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
     mocks.topics.topics = [
       {
         __kind: "topic",
+        threshold: null,
         id: "topic",
         title: "Topic",
         createdAt: "2026-01-01",
@@ -1101,6 +1108,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
     mocks.feeds.feeds = [
       {
         __kind: "feed",
+        articleView: null,
         id: "feed",
         title: "Feed",
         url: "https://example.org/feed",
@@ -1115,6 +1123,7 @@ for (const scope of ["article", "all", "feed", "topic", "tags"] as const) {
     mocks.topics.topics = [
       {
         __kind: "topic",
+        threshold: null,
         id: "topic",
         title: "Topic",
         createdAt: "2026-01-01",
@@ -1176,6 +1185,7 @@ it("retains the current filter through Topic/article Back and Forward without ad
   mocks.topics.topics = [
     {
       __kind: "topic",
+      threshold: null,
       id: "topic",
       title: "Topic",
       createdAt: "2026-01-01",
@@ -1319,6 +1329,7 @@ it("discards a superseded collection result after navigating to another collecti
   mocks.feeds.feeds = [
     {
       __kind: "feed",
+      articleView: null,
       id: "feed",
       title: "Feed",
       url: "https://example.org/feed",
@@ -1390,6 +1401,7 @@ it("saves the displayed viewport with selection and without the article body", a
 it("keeps a live Topic list and its sort when similarity ranking becomes available", async () => {
   const topic = {
     __kind: "topic" as const,
+    threshold: null,
     id: "topic",
     title: "Topic",
     createdAt: "2026-01-01",
@@ -1617,6 +1629,7 @@ it("keeps a Topic marked incomplete until its vectors are built", async () => {
   mocks.topics.topics = [
     {
       __kind: "topic",
+      threshold: null,
       id: "topic",
       title: "Topic",
       createdAt: "2026-01-01",
@@ -1664,6 +1677,7 @@ it("reports a failed read with Retry and keeps the rows of the same list", async
 it("looks for a Collection in Favorites, then in its own place, then opens All Items", async () => {
   const feed: Feed = {
     __kind: "feed",
+    articleView: null,
     id: "feed",
     title: "Feed",
     url: "https://example.org/feed",

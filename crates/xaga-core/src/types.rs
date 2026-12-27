@@ -4,11 +4,11 @@
 use chrono::{DateTime, Utc};
 use serde::{Serialize, Serializer};
 
-use crate::domain::{EntryPayload, effective_at};
+use crate::domain::EntryPayload;
 
 pub use crate::domain::{
-    Annotation, Article, ArticleView, COLOR_NAMES, Colorable, Countable, Document, Entity, Entry,
-    Favoritable, Feed, Kind, ManagedEntity, Note, Reference, Topic, WebResource,
+    Annotation, Article, ArticleView, COLOR_NAMES, Colorable, Commentable, Countable, Document,
+    Entity, Entry, Favoritable, Feed, Kind, ManagedEntity, Note, Reference, Topic, WebResource,
 };
 
 // ── EntityFilter ────────────────────────────────────────────────────────────────
@@ -142,8 +142,6 @@ pub struct ListEntityPayload<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     reference: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "typescript", ts(optional))]
     color: Option<&'a str>,
     #[cfg_attr(feature = "typescript", ts(as = "Option<String>"))]
     effective_at: Option<DateTime<Utc>>,
@@ -162,7 +160,7 @@ impl<'a> From<&'a ListEntity> for ListEntityPayload<'a> {
             is_favorite: entity.is_favorite,
             reference: entity.reference.as_deref(),
             color: entity.color.as_deref(),
-            effective_at: effective_at(entity),
+            effective_at: entity.effective_at(),
         }
     }
 }

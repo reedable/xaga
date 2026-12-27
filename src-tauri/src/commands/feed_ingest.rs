@@ -114,7 +114,7 @@ pub(crate) fn queue_feeds_indexing(
     state.enqueue_entries(Tier::Interactive, articles);
     for mut feed in feeds {
         // After the new articles' rows, on their tier, so those rows get the Feed too.
-        if let Some(members) = feed.member_ids.take() {
+        if let Some(members) = std::mem::take(&mut feed.member_ids).known() {
             state.enqueue(
                 Tier::Interactive,
                 Message::UpdateFeedMembers {
@@ -223,8 +223,8 @@ mod tests {
             saved_count: 0,
             count_pending: false,
             members: Vec::new(),
-            member_ids: None,
-            file: None,
+            member_ids: Default::default(),
+            file: Default::default(),
         };
         let saved = vec![
             (feed("first"), articles.by_ref().take(2).collect()),

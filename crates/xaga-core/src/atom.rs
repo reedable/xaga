@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, FixedOffset, Utc};
 
 use crate::html_text::html_to_text;
-use crate::types::{ArticleView, Entry, Feed};
+use crate::types::{ArticleView, Entry, Feed, ManagedEntity as _};
 use crate::util::{feed_entry_id, normalize_url, url_hash12};
 
 /// Use atom_syndication for serializing and persisting Feed data in .atom (XML) format.
@@ -787,7 +787,7 @@ fn sort_newest_first(feed: &mut Atom) {
 
 /// The date of a saved entry, as `docs/architecture/runtime/entry_timestamps.md` defines it.
 fn entry_date(feed: &Atom, entry: &AtomEntry) -> Option<DateTime<Utc>> {
-    crate::domain::effective_at(&atom_to_entry(feed, entry))
+    atom_to_entry(feed, entry).effective_at()
 }
 
 fn active_entries(feed: &Atom) -> impl Iterator<Item = &AtomEntry> {
@@ -904,8 +904,8 @@ pub(crate) fn atom_to_feed(
             .then(|| feed.updated().to_rfc3339()),
         is_favorite: false,
         members: vec![],
-        member_ids: None,
-        file: None,
+        member_ids: Default::default(),
+        file: Default::default(),
     }
 }
 
@@ -922,11 +922,11 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
 
     Entry {
         resource_reference: Default::default(),
-        imported_at: None,
+        imported_at: Default::default(),
         tag_ids: Default::default(),
         is_trashed: false,
-        has_comment: None,
-        has_annotations: None,
+        has_comment: Default::default(),
+        has_annotations: Default::default(),
         tags: crate::domain::TagValues::Unknown,
         id: entry_article_id(url),
         url: url.to_owned(),
@@ -1114,8 +1114,8 @@ mod tests {
             saved_count: 0,
             count_pending: false,
             members: vec![],
-            member_ids: None,
-            file: None,
+            member_ids: Default::default(),
+            file: Default::default(),
         };
         let atom = feed_to_atom(&feed);
         assert_eq!(atom_to_feed("feed", &atom, 0, 0, String::new()).url, url);
@@ -1264,7 +1264,7 @@ mod tests {
     fn date_of(atom: &Atom, title: &str) -> DateTime<Utc> {
         let rows = unread_entries(atom);
         let row = rows.iter().find(|row| row.title == title).unwrap();
-        crate::domain::effective_at(row).unwrap()
+        row.effective_at().unwrap()
     }
 
     fn titles_in_order(atom: &Atom) -> Vec<String> {
@@ -1437,10 +1437,7 @@ mod tests {
               <xaga:created>last Tuesday</xaga:created></entry></feed>"#,
         )
         .unwrap();
-        assert_eq!(
-            crate::domain::effective_at(&unread_entries(&saved)[0]),
-            None
-        );
+        assert_eq!(unread_entries(&saved)[0].effective_at(), None);
     }
 
     #[test]

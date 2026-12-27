@@ -7,6 +7,7 @@ use super::db::EmbeddingEntry;
 use super::model::Embedder;
 use super::row::{checksum, entry_embed_text, feed_dates_match, feed_embed_text, topic_embed_text};
 use super::{EmbeddingsDb, EmbeddingsError};
+use crate::domain::Knowable;
 use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 
 /// Compares old and new state; sends the entry to the appropriate channels
@@ -22,7 +23,7 @@ fn dispatch_entry_changes(
     let old_comment = old.is_some_and(|row| row.has_comment);
     let new_unread = entry.is_unread;
     let new_color = entry.color.as_deref().unwrap_or("");
-    let new_comment = entry.has_comment.unwrap_or(old_comment);
+    let new_comment = entry.has_comment.known().unwrap_or(old_comment);
     if old_unread != new_unread {
         let _ = unread_tx.send(vec![entry.clone()]);
     }
@@ -49,9 +50,9 @@ pub(super) async fn embed(
 pub(crate) fn annotation_checksum(annotation: &Annotation) -> String {
     let mut h = sha2::Sha256::new();
     h.update(annotation.text.join(" ").as_bytes());
-    if !annotation.content.is_empty() {
+    if let Some(comment) = &annotation.comment {
         h.update(b"\n\n");
-        h.update(annotation.content.as_bytes());
+        h.update(comment.as_bytes());
     }
     hex::encode(h.finalize())
 }
@@ -88,7 +89,7 @@ impl<'a> From<&'a Entry> for EntrySnapshot<'a> {
 /// has computed it. The legacy `topics` column is retained for cache compatibility.
 ///
 /// Each annotation row uses the annotation's own UUID as its DB ID. The title is the
-/// highlighted text; the note (if present) is the embedding body. The `reference` column
+/// highlighted text; the comment (if present) is the embedding body. The `reference` column
 /// holds the parent article ID; `color` holds the highlight color.
 pub(crate) fn annotation_embedding_entry(
     entry: &Entry,
@@ -306,7 +307,11 @@ where
             "update_annotation_vectors: embedding annotation {}",
             annotation.id
         );
-        let vector = embed(annotation.text.join(" "), annotation.content.clone()).await?;
+        let vector = embed(
+            annotation.text.join(" "),
+            annotation.comment.clone().unwrap_or_default(),
+        )
+        .await?;
         row.vector = Some(vector);
         db.upsert(row).await?;
     }
@@ -426,8 +431,13 @@ fn changed_entry_row(
     tag_changes: Option<&std::collections::HashMap<String, bool>>,
 ) -> Option<EmbeddingEntry> {
     let mut row = EmbeddingEntry::from_entry(snapshot.entry, snapshot.body, None, tags);
-    if snapshot.entry.has_comment.is_none() {
-        row.has_comment = existing.is_some_and(|row| row.has_comment);
+    if let Some(existing) = existing {
+        if snapshot.entry.has_comment == Knowable::Unknown {
+            row.has_comment = existing.has_comment;
+        }
+        if snapshot.entry.imported_at == Knowable::Unknown {
+            row.imported_at.clone_from(&existing.imported_at);
+        }
     }
     if let Some(changes) = tag_changes {
         for (id, assigned) in changes {
@@ -460,7 +470,7 @@ fn changed_entry_row(
 }
 
 // Matching membership alone does not prove matching annotation content (e.g.
-// a note edited outside the app). Reconcile rows before queuing vector work;
+// a comment edited outside the app). Reconcile rows before queuing vector work;
 // vector completion must never own creation or restore an older snapshot.
 async fn reconcile_entry_annotations(
     snapshot: EntrySnapshot<'_>,
@@ -576,7 +586,7 @@ pub(crate) async fn update_entry_states(
         if row.color.clone().unwrap_or_default() != color {
             colors.entry(color).or_default().push(entry.clone());
         }
-        if let Some(imported_at) = &entry.imported_at
+        if let Knowable::Known(Some(imported_at)) = &entry.imported_at
             && import_dates.get(&entry.id) != Some(imported_at)
         {
             let ids = imports.entry(imported_at.clone()).or_default();
@@ -757,11 +767,11 @@ fn entry_from_row(row: &EmbeddingEntry) -> Entry {
     let opt = |s: &str| (!s.is_empty()).then(|| s.to_string());
     Entry {
         resource_reference: Default::default(),
-        imported_at: opt(&row.imported_at),
+        imported_at: Knowable::Known(opt(&row.imported_at)),
         tag_ids: crate::domain::TagValues::Known(row.tags.clone()),
         is_trashed: row.is_trashed,
-        has_comment: Some(row.has_comment),
-        has_annotations: Some(!row.entities.is_empty()),
+        has_comment: Knowable::Known(row.has_comment),
+        has_annotations: Knowable::Known(!row.entities.is_empty()),
         tags: crate::domain::TagValues::Unknown,
         id: row.id.clone(),
         url: row.source.clone(),
@@ -1030,8 +1040,8 @@ mod tests {
             saved_count: 0,
             count_pending: false,
             members: vec![],
-            member_ids: None,
-            file: None,
+            member_ids: Default::default(),
+            file: Default::default(),
         };
         let mut wrong_kind = EmbeddingEntry::from_feed(&feed, Some(vec![0.25; 384]));
         wrong_kind.kind = Kind::Topic;
@@ -1095,21 +1105,21 @@ mod tests {
             text: vec!["highlighted".to_string()],
             occurrence: vec![0],
             color: color.to_string(),
-            content: "a note".to_string(),
+            comment: Some("a comment".to_string()),
             created_at: "2026-01-01T00:00:00Z".to_string(),
         }
     }
 
     fn article(annotations: Vec<Annotation>) -> Article {
         Article {
-            note: None,
+            comment: None,
             meta: Entry {
                 resource_reference: Default::default(),
-                imported_at: None,
+                imported_at: Default::default(),
                 tag_ids: Default::default(),
                 is_trashed: false,
-                has_comment: None,
-                has_annotations: None,
+                has_comment: Default::default(),
+                has_annotations: Default::default(),
                 tags: crate::domain::TagValues::Unknown,
                 id: "article-1".to_string(),
                 url: "https://example.com/a".to_string(),
@@ -1541,7 +1551,7 @@ mod tests {
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let queued = article(vec![annotation("edited", "yellow")]);
         let mut current = queued.clone();
-        current.annotations[0].content = "newer note".into();
+        current.annotations[0].comment = Some("newer comment".into());
         let (tx, _) = flume::unbounded();
         reconcile_annotations(&current, &db, &tx).await.unwrap();
 
@@ -1585,7 +1595,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn entry_reconciliation_corrects_note_changes_when_membership_is_unchanged() {
+    async fn entry_reconciliation_corrects_comment_changes_when_membership_is_unchanged() {
         let dir = tempfile::tempdir().unwrap();
         let db = EmbeddingsDb::open(dir.path()).await.unwrap();
         let mut current = article(vec![annotation("edited", "yellow")]);
@@ -1600,7 +1610,7 @@ mod tests {
         )
         .await
         .unwrap();
-        current.annotations[0].content = "a note edited outside the app".into();
+        current.annotations[0].comment = Some("a comment edited outside the app".into());
         reconcile_entry(
             &current,
             &db,
@@ -1611,7 +1621,7 @@ mod tests {
         .await
         .unwrap();
         update_annotation_vectors(&current.annotations, &db, |_, body| async move {
-            assert_eq!(body, "a note edited outside the app");
+            assert_eq!(body, "a comment edited outside the app");
             Ok(vec![0.1; 384])
         })
         .await

@@ -48,7 +48,7 @@ export interface HtmlReaderSelectionRect {
 interface TooltipState {
   annotationId: string;
   color: string | null;
-  note?: string | null;
+  comment?: string | null;
   text: string[];
   occurrence: number[];
   position: { x: number; y: number };
@@ -108,11 +108,11 @@ export function HtmlReader({
   const tooltipAnnotationId = tooltip?.annotationId;
   const savedComment = annotations?.find(
     ({ id }) => id === tooltipAnnotationId
-  )?.content;
+  )?.comment;
   const comment = useCommentEditor(
     tooltip?.color ? entryId : undefined,
     tooltipAnnotationId,
-    tooltip?.note ?? "",
+    tooltip?.comment ?? "",
     isLibraryReadOnly,
     (article) => {
       const saved = article.annotations.find(
@@ -121,7 +121,7 @@ export function HtmlReader({
       if (saved)
         setTooltip((current) =>
           current?.annotationId === saved.id
-            ? { ...current, note: saved.content }
+            ? { ...current, comment: saved.comment }
             : current
         );
     }
@@ -131,8 +131,8 @@ export function HtmlReader({
     setTooltip((current) =>
       current &&
       current.annotationId === tooltipAnnotationId &&
-      current.note !== savedComment
-        ? { ...current, note: savedComment }
+      current.comment !== savedComment
+        ? { ...current, comment: savedComment }
         : current
     );
   }, [savedComment, tooltipAnnotationId]);
@@ -179,7 +179,7 @@ export function HtmlReader({
       setTooltip({
         text: ann.text,
         annotationId,
-        note: ann.content || null,
+        comment: ann.comment,
         color: ann.color,
         occurrence: ann.occurrence,
         position: toViewportPosition(rect),
@@ -189,7 +189,7 @@ export function HtmlReader({
   );
 
   const handleChangeTooltip = useCallback(
-    async (color: string | null, note: string) => {
+    async (color: string | null, draft: string) => {
       if (!tooltip || !entryId || isLibraryReadOnly || savingTooltip.current)
         return;
       savingTooltip.current = true;
@@ -211,7 +211,7 @@ export function HtmlReader({
             text: tooltip.text,
             occurrence: tooltip.occurrence,
             color: color as string,
-            content: note,
+            comment: draft || null,
           });
         } else if (color !== null && color !== tooltip.color) {
           await onSaveAnnotation?.({
@@ -221,7 +221,7 @@ export function HtmlReader({
             text: tooltip.text,
             occurrence: tooltip.occurrence,
             color,
-            content: note,
+            comment: draft || null,
           });
         } else if (color === null && tooltip.color !== null) {
           await onDeleteAnnotation?.({
@@ -245,7 +245,7 @@ export function HtmlReader({
                     text: tooltip.text,
                     occurrence: tooltip.occurrence,
                     color,
-                    note: note || null,
+                    comment: draft || null,
                   },
                 ],
               },
@@ -256,7 +256,7 @@ export function HtmlReader({
 
         setTooltip((prev) =>
           prev?.annotationId === tooltip.annotationId
-            ? { ...prev, annotationId: id, color, note }
+            ? { ...prev, annotationId: id, color, comment: draft || null }
             : prev
         );
       } catch (error) {
@@ -448,10 +448,7 @@ export function HtmlReader({
       frame?.postMessage(
         {
           type: "apply-highlights",
-          annotations: changed.map((annotation) => ({
-            ...annotation,
-            note: annotation.content,
-          })),
+          annotations: changed,
         },
         "*"
       );

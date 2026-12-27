@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::{Knowable, TagValues};
 
 pub(super) const EMBEDDING_DIM: i32 = 384;
 
@@ -331,30 +332,30 @@ impl<'a> BatchSummaryColumns<'a> {
         let publisher_dated = self.kind_at(i) != Kind::Annotation;
         Entry {
             resource_reference: Default::default(),
-            imported_at: None,
-            tag_ids: self.tags.filter(|tags| tags.is_valid(i)).map_or(
-                crate::domain::TagValues::Unknown,
-                |tags| {
+            imported_at: Default::default(),
+            tag_ids: self
+                .tags
+                .filter(|tags| tags.is_valid(i))
+                .map_or(TagValues::Unknown, |tags| {
                     let values = tags.value(i);
                     let values = values
                         .as_any()
                         .downcast_ref::<StringArray>()
                         .expect("tag IDs are strings");
-                    crate::domain::TagValues::Known(
-                        values.iter().flatten().map(str::to_owned).collect(),
-                    )
-                },
-            ),
+                    TagValues::Known(values.iter().flatten().map(str::to_owned).collect())
+                }),
             is_trashed: false,
-            has_comment: self
-                .commented
-                .filter(|values| values.is_valid(i))
-                .map(|values| values.value(i)),
-            has_annotations: self
-                .items
-                .filter(|items| items.is_valid(i))
-                .map(|items| items.value_length(i) > 0),
-            tags: crate::domain::TagValues::Unknown,
+            has_comment: Knowable::from_source(
+                self.commented
+                    .filter(|values| values.is_valid(i))
+                    .map(|values| values.value(i)),
+            ),
+            has_annotations: Knowable::from_source(
+                self.items
+                    .filter(|items| items.is_valid(i))
+                    .map(|items| items.value_length(i) > 0),
+            ),
+            tags: TagValues::Unknown,
             id: self.ids.value(i).to_string(),
             url: self.sources.value(i).to_string(),
             title: self.titles.value(i).to_string(),

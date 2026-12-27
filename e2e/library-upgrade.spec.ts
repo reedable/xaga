@@ -280,3 +280,18 @@ test("backup progress and failure leave upgrade choices available for retry", as
   await backup.click();
   await expect(dialog).toHaveAttribute("data-upgrade-state", "succeeded");
 });
+
+test("files left unconverted are listed until the user restarts", async ({
+  page,
+}) => {
+  const dialog = await openChoice(page, "upgrade-skipped");
+  await control(dialog, "button", "upgrade-library").click();
+  const skipped = dialog.getByTestId("upgrade-skipped");
+  await expect(skipped.getByRole("listitem")).toHaveText(["entries/garden.md"]);
+  // The fixture cannot restart, so an attempt would show an error.
+  await page.waitForTimeout(500);
+  await expect(dialog.getByRole("alert")).toHaveCount(1);
+  await control(dialog, "button", "restart-xaga").click();
+  await expect(dialog.getByRole("alert")).toHaveCount(2);
+  await expect(skipped).toBeVisible();
+});

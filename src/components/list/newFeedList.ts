@@ -15,9 +15,9 @@ const entry = z.object({
   url: z.string(),
   createdAt: z.string(),
   effectiveAt: z.string().nullish(),
-  updatedAt: z.string().optional(),
-  publishedAt: z.string().optional(),
-  summary: z.string().optional(),
+  updatedAt: z.string().nullish(),
+  publishedAt: z.string().nullish(),
+  summary: z.string().nullish(),
   // Lists saved by earlier versions name the summary `description`.
   description: z.string().optional(),
   isUnread: z.boolean().optional(),
@@ -26,7 +26,7 @@ const entry = z.object({
   isFavorite: z.boolean().optional(),
   // Lists saved by versions before 0.33 name `isFavorite` this.
   isPinned: z.boolean().optional(),
-  color: z.string().optional(),
+  color: z.string().nullable().default(null),
 });
 const savedList = z.array(
   entry.transform(({ description, isPinned, ...saved }) => ({

@@ -1,33 +1,31 @@
 // Domain model. Pure: no persistence (.md/.atom), cache (DB row), query (similarity/counts),
 // or UI (filter/nav) concern appears here. types.ts derives its shapes from these.
 
-// ── Entities ────────────────────────────────────────────────────────────────────
-export type Entity = {
-  id: string;
-  title: string;
-};
-
-// An entity with an independent managed record and lifecycle.
-export type ManagedEntity = Entity & {
-  createdAt: string;
-  effectiveAt?: string | null;
-  updatedAt?: string;
-  summary?: string; // any managed entity may have one
-  publishedAt?: string; // any managed entity may be published
-};
-
 // ── Capabilities ─────────────────────────────────────────────────────────────────
-export type WebResource = ManagedEntity & { url: string }; // has a URL
-export type Document = ManagedEntity & { content: string }; // has body content
-export type Countable = {
-  entryCount: number;
-  unreadCount: number;
-  savedCount: number;
-  /** The index could not be read, so counts that come from it are unknown. */
-  countPending?: boolean;
-}; // authoritative summary stats
-export type Favoritable = ManagedEntity & { isFavorite: boolean };
-export type Colorable = ManagedEntity & { color?: string }; // Annotation (highlight), bookmarked Entry, Note
+// Declared once, in Rust, and generated from there: see
+// crates/xaga-core/src/domain/capabilities.rs. In every domain type, `null` means that
+// there is none and `undefined` that it is not known.
+import type {
+  Colorable,
+  Commentable,
+  Countable,
+  Document,
+  Entity,
+  Favoritable,
+  ManagedEntity,
+  WebResource,
+} from "./platform/generated/capabilities";
+
+export type {
+  Colorable,
+  Commentable,
+  Countable,
+  Document,
+  Entity,
+  Favoritable,
+  ManagedEntity,
+  WebResource,
+};
 
 // A typed, branded pointer to an entity (the brand matches the referenced entity's __kind).
 // Value object — NOT an entity. (`Reference`, not `Ref` — avoids React's ref.)
@@ -99,7 +97,7 @@ export type Entry = WebResource &
     isUnread?: boolean;
     isTrashed?: boolean;
     isSaved?: boolean;
-    // summary? / publishedAt? from ManagedEntity; color? (from Colorable) = the bookmark color
+    // color (from Colorable) = the bookmark color
   };
 
 // Feed and Topic are pinnable ManagedCollections with different member types.
@@ -107,16 +105,17 @@ export type Entry = WebResource &
 export type Feed = ManagedCollection<Entry> &
   WebResource &
   Favoritable & {
-    articleView?: "summary" | "reader";
-    readonly __kind: "feed"; // summary? (from ManagedEntity) = the .atom subtitle
+    /** Null follows the default. */
+    articleView: "summary" | "reader" | null;
+    readonly __kind: "feed"; // summary (from ManagedEntity) = the .atom subtitle
     // createdAt is the preserved creation time of the local .atom file.
   };
 
 export type Topic = ManagedCollection<Entry | Annotation | Note> &
   Favoritable & {
     readonly __kind: "topic";
-    threshold?: number; // semantic threshold (Topic only)
-    // NOT a Document — a Topic has no body content; its blurb is summary? (from ManagedEntity)
+    threshold: number | null; // semantic threshold (Topic only)
+    // NOT a Document — a Topic has no body content; its blurb is summary (from ManagedEntity)
   };
 
 // A Collection whose membership derives from stored article URLs, without its own record.
@@ -129,28 +128,26 @@ export type Site = Collection &
 // A loaded, content-bearing entry — Entry & Document; __kind stays "entry" (an Article IS an Entry).
 export type Article = Entry &
   Document & {
-    note?: string;
     annotations: Annotation[];
-    favicon?: string;
+    favicon: string | null;
   };
 
-// The content entity with NO web presence — the counterpart to Article.
+// A standalone document with NO web presence — the counterpart to Article.
 export type Note = Document &
   Colorable & {
     readonly __kind: "note";
   };
 
-export type Annotation = Document &
-  Colorable & {
+// A colored span of an article, which the user can comment on. It has no body of its own.
+export type Annotation = Colorable &
+  Commentable & {
     readonly __kind: "annotation";
     isSaved?: boolean;
     tagIds?: string[];
     reference: ManagedEntity["id"]; // parent article id
     text: string[]; // highlighted span(s); the title derives from these
     occurrence: number[];
-    color: string; // narrows Colorable's optional — a highlight always has one
-    // content (from Document) = the user's comment on the highlight (was `note`); mandatory,
-    // "" for a plain highlight. NOT the `Note` entity.
+    color: string; // narrows Colorable's null — a highlight always has one
   };
 
 // ── Guards (identity = structural shape AND the __kind brand, together) ──────────

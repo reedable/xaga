@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 const platform = {
   readArticleScope: mocks.readArticle,
-  setArticleNote: mocks.saveComment,
+  setArticleComment: mocks.saveComment,
 };
 const sink = { pushError: mocks.pushError };
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => platform }));
@@ -49,14 +49,14 @@ async function changeComment(value: string) {
 it("commits a draft to the original target without replacing the new target's comment", async () => {
   mocks.readArticle.mockImplementation(async (_signal, id) => ({
     id,
-    note: id,
+    comment: id,
     annotations: [],
   }));
   let finish!: () => void;
   mocks.saveComment.mockImplementationOnce(
-    (id, _annotationId, note) =>
+    (id, _annotationId, comment) =>
       new Promise((resolve) => {
-        finish = () => resolve({ id, note, annotations: [] });
+        finish = () => resolve({ id, comment, annotations: [] });
       })
   );
   await act(async () =>
@@ -79,10 +79,10 @@ it("commits a draft to the original target without replacing the new target's co
 });
 
 it("shows the last saved article comment after a rejected edit", async () => {
-  const note = "Committed comment";
+  const comment = "Committed comment";
   mocks.readArticle.mockResolvedValue({
     id: "first",
-    note,
+    comment,
     annotations: [],
   });
   const failure = new Error("Comment write refused");
@@ -98,27 +98,27 @@ it("shows the last saved article comment after a rejected edit", async () => {
     "Rejected edit"
   );
   expect(mocks.pushError).toHaveBeenCalledWith(failure);
-  expect(commentField().value).toBe(note);
+  expect(commentField().value).toBe(comment);
 });
 
 it("keeps a newer draft while an earlier save is pending and commits it next", async () => {
   const id = "article";
   mocks.readArticle.mockResolvedValue({
     id,
-    note: "Original",
+    comment: "Original",
     annotations: [],
   });
   let finish!: () => void;
   mocks.saveComment
     .mockImplementationOnce(
-      (_id, _annotationId, note) =>
+      (_id, _annotationId, comment) =>
         new Promise((resolve) => {
-          finish = () => resolve({ id, note, annotations: [] });
+          finish = () => resolve({ id, comment, annotations: [] });
         })
     )
-    .mockImplementationOnce(async (_id, _annotationId, note) => ({
+    .mockImplementationOnce(async (_id, _annotationId, comment) => ({
       id,
-      note,
+      comment,
       annotations: [],
     }));
   await act(async () =>
@@ -141,4 +141,28 @@ it("keeps a newer draft while an earlier save is pending and commits it next", a
     "Second save"
   );
   expect(commentField().value).toBe("Second save");
+});
+
+it("sends null when the comment is cleared, and shows none", async () => {
+  mocks.readArticle.mockResolvedValue({
+    id: "article",
+    comment: "Original",
+    annotations: [],
+  });
+  mocks.saveComment.mockImplementation(async (id, _annotationId, comment) => ({
+    id,
+    comment,
+    annotations: [],
+  }));
+  await act(async () =>
+    root.render(<ArticleComment entryId="article" readOnly={false} />)
+  );
+  await changeComment("");
+  await act(async () => commentField().blur());
+  expect(mocks.saveComment).toHaveBeenCalledExactlyOnceWith(
+    "article",
+    undefined,
+    null
+  );
+  expect(commentField().value).toBe("");
 });

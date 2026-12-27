@@ -66,7 +66,7 @@ fn by_import(mut entries: Vec<Entry>) -> Vec<ImportedEntry> {
     let mut imported: Vec<ImportedEntry> = entries
         .into_iter()
         .filter_map(|mut entry| {
-            let imported_at = entry.imported_at.take().filter(|date| !date.is_empty())?;
+            let imported_at = std::mem::take(&mut entry.imported_at).known().flatten()?;
             Some(ImportedEntry { entry, imported_at })
         })
         .collect();

@@ -20,7 +20,7 @@ export function ArticleComment({
   const editor = useCommentEditor(
     article ? entryId : undefined,
     undefined,
-    article?.note ?? "",
+    article?.comment ?? "",
     readOnly,
     setArticle
   );

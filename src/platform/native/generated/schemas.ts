@@ -77,7 +77,7 @@ export const annotationSchema = z.object({
     text: z.array(z.string()),
     occurrence: z.array(z.number()),
     color: z.string(),
-    content: z.string(),
+    comment: z.string().nullable(),
     createdAt: z.string()
 });
 
@@ -91,12 +91,12 @@ export const savedAnnotationSchema = z.object({
     text: z.array(z.string()),
     occurrence: z.array(z.number()),
     color: z.string(),
-    content: z.string(),
+    comment: z.string().nullable(),
     createdAt: z.string()
 });
 
 export const articleSchema = z.object({
-    note: z.string().nullable(),
+    comment: z.string().nullable(),
     content: z.string(),
     annotations: z.array(savedAnnotationSchema),
     favicon: z.string().nullable(),
@@ -128,7 +128,7 @@ export const listEntitySchema = z.object({
     isUnread: z.boolean(),
     isFavorite: z.boolean(),
     reference: z.string().optional(),
-    color: z.string().optional(),
+    color: z.string().nullable(),
     effectiveAt: z.string().nullable()
 });
 
@@ -393,6 +393,7 @@ export const upgradeReportSchema = z.object({
     converted: z.number(),
     unchanged: z.number(),
     reconciled: z.number(),
+    skipped: z.array(z.string()),
     errors: z.array(z.string())
 });
 

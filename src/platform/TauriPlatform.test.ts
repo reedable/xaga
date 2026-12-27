@@ -290,7 +290,7 @@ it("maps a Feed's description, and its absence, from the native boundary", async
   );
   expect(feeds.map(({ summary }) => summary)).toEqual([
     "Notes from the field",
-    undefined,
+    null,
   ]);
 });
 
@@ -367,7 +367,7 @@ it("carries bookmark colors through commands, list payloads, and events", async 
     expect(listener).toHaveBeenLastCalledWith(
       expect.objectContaining({
         id: "marked",
-        color: color ?? undefined,
+        color,
         isSaved: color !== null,
       })
     );
@@ -714,7 +714,7 @@ it("reads one count per History period and lists a period under the filter", asy
   );
   expect(visited.map(({ articleView }) => articleView)).toEqual([
     "reader",
-    undefined,
+    null,
   ]);
   expect(visited[0]).toMatchObject({
     entry: { id: "article" },
@@ -878,7 +878,13 @@ it("passes typed library status, selected upgrade path and restart through nativ
   });
   invokeMock.mockResolvedValueOnce({
     state: "succeeded",
-    report: { converted: 0, unchanged: 0, reconciled: 0, errors: [] },
+    report: {
+      converted: 0,
+      unchanged: 0,
+      reconciled: 0,
+      skipped: [],
+      errors: [],
+    },
     restarting: false,
     readError: null,
   });
@@ -1058,22 +1064,24 @@ it("preserves a whole-article comment from native article data", async () => {
     ...samples.article[0],
     id: "article",
     content: "Article body",
-    note: "First line\nSecond line",
+    comment: "First line\nSecond line",
   };
   const platform = new TauriPlatform();
   const signal = new AbortController().signal;
   invokeMock.mockResolvedValueOnce(data);
-  expect((await platform.readArticle(signal, data.id)).note).toBe(data.note);
-  invokeMock.mockResolvedValueOnce({ ...data, note: null });
-  expect((await platform.readArticle(signal, data.id)).note).toBeUndefined();
+  expect((await platform.readArticle(signal, data.id)).comment).toBe(
+    data.comment
+  );
+  invokeMock.mockResolvedValueOnce({ ...data, comment: null });
+  expect((await platform.readArticle(signal, data.id)).comment).toBeNull();
   invokeMock.mockResolvedValueOnce(data);
   expect(
-    (await platform.setArticleNote(data.id, undefined, data.note)).note
-  ).toBe(data.note);
-  expect(invokeMock).toHaveBeenLastCalledWith("set_article_note", {
+    (await platform.setArticleComment(data.id, undefined, data.comment)).comment
+  ).toBe(data.comment);
+  expect(invokeMock).toHaveBeenLastCalledWith("set_article_comment", {
     id: data.id,
     annotationId: undefined,
-    note: data.note,
+    comment: data.comment,
   });
   invokeMock.mockResolvedValueOnce({
     ...data,
@@ -1087,24 +1095,24 @@ it("preserves a whole-article comment from native article data", async () => {
         text: ["Article body"],
         occurrence: [0],
         color: "blue",
-        content: "Passage comment",
+        comment: "Passage comment",
         createdAt: data.createdAt,
       },
     ],
   });
-  const saved = await platform.setArticleNote(
+  const saved = await platform.setArticleComment(
     data.id,
     "passage",
     "Passage comment"
   );
-  expect(saved.annotations[0].content).toBe("Passage comment");
+  expect(saved.annotations[0].comment).toBe("Passage comment");
   expect(saved.isSaved).toBe(true);
   expect(saved.annotations[0].isSaved).toBe(true);
-  expect(saved.note).toBe(data.note);
-  expect(invokeMock).toHaveBeenLastCalledWith("set_article_note", {
+  expect(saved.comment).toBe(data.comment);
+  expect(invokeMock).toHaveBeenLastCalledWith("set_article_comment", {
     id: data.id,
     annotationId: "passage",
-    note: "Passage comment",
+    comment: "Passage comment",
   });
 });
 

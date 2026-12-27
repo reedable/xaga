@@ -1117,7 +1117,7 @@ const TRAINING = {
           "Recognize Xaga’s UI types and use their fields according to their meaning.",
         paragraphs: [
           'Xaga separates an article summary from its loaded contents. `Entry` includes information such as its ID, title, URL, and read status. `Article` adds the body and annotations. Loading the body does not change the object’s role: both use `__kind: "entry"`.',
-          "`Annotation` describes a highlighted passage and its optional comment. Its `content` field stores that comment. This is different from the separate `Note` type. An action on an annotation must identify that annotation, not just its containing article.",
+          "`Annotation` describes a highlighted passage and its optional comment. Its `comment` field stores that comment. This is different from the separate `Note` type. An action on an annotation must identify that annotation, not just its containing article.",
           "Collections share browsing information without sharing every storage detail. `Entity` provides `id` and `title`; `ManagedEntity` adds fields such as `createdAt` for independently managed records. Feed and Topic have their own records and member lists. The `Site` data type describes articles grouped by a normalized website hostname, without its own creation date or saved member list. The Sites navigation section displays those groups; the `SiteList` component renders that sidebar section.",
           "A type guard checks the object’s fields together with its `__kind` value where required. The kind alone is not enough. A loaded member list can also be incomplete: use `entryCount` for the supplied total, rather than counting `members.length`.",
         ],

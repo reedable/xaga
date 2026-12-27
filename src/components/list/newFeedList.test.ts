@@ -22,6 +22,7 @@ import {
 
 const article = (id: string, extra: Partial<Entry> = {}): Entry => ({
   __kind: "entry",
+  color: null,
   id,
   title: `Article ${id}`,
   url: `https://example.com/${id}`,
