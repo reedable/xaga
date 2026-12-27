@@ -19,26 +19,17 @@ import {
   type Counted,
 } from "./collectionCounts";
 
-export type SmartFolderFavorite = Countable &
-  Counted & {
-    __kind: "smart-folder";
-    id: string;
-    title: string;
-    /** A saved Topic or Tag no longer resolves. */
-    unavailable: boolean;
-  };
-export type TagFavorite = Countable &
-  Counted & {
-    __kind: "tag";
-    id: string;
-    title: string;
-  };
+/** The Collection or article that a favorite refers to. */
 export type ResolvedFavorite =
-  | (Collection & Countable)
-  | (Entry & Countable)
-  | SmartFolderFavorite
-  | TagFavorite
-  | HistoryCollection;
+  | (Collection &
+      Countable & {
+        readonly __kind: "feed" | "topic" | "site" | "tag" | "smart-folder";
+        matchCount?: number;
+        /** A Smart Folder whose saved Topic or Tag no longer resolves. */
+        unavailable?: boolean;
+      })
+  | HistoryCollection
+  | (Entry & Countable);
 /** A group's counts are the sums of its children's. Articles contribute zero. */
 export type ResolvedFavoriteNode = Counted & {
   reference: FavoriteNodeRef;

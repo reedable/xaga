@@ -28,9 +28,9 @@ export default function FavoritesProvider({
   const platform = usePlatform();
   const indexing = useEmbeddingStartupState() !== "disabled";
   const { pushError } = useErrorSink();
-  const [tree, setFavorites] = useState<FavoriteNode[]>([]);
+  const [tree, setFavorites] = useState<FavoriteNode[]>();
   const favorites = useMemo(
-    () => (indexing ? favoriteTargets(tree) : []),
+    () => (indexing ? favoriteTargets(tree ?? []) : []),
     [indexing, tree]
   );
   const requests = useRef({ generation: 0, active: false });
@@ -103,7 +103,8 @@ export default function FavoritesProvider({
   const value = useMemo(
     () => ({
       favorites,
-      tree: indexing ? tree : [],
+      tree: indexing ? (tree ?? []) : [],
+      hasLoaded: tree !== undefined,
       setFavorite,
       organizeFavorites,
       refreshFavorites: refresh,

@@ -1062,6 +1062,12 @@ impl EmbeddingsDb {
         Ok(status.iter().map(|kind| kind.total - kind.embedded).sum())
     }
 
+    /// Articles and Feeds that still wait for a vector, as rebuild progress counts them.
+    pub(crate) async fn count_pending_records(&self) -> Result<usize, EmbeddingsError> {
+        let filter = filter::kind_in(&[Kind::Entry, Kind::Feed]).and(filter::lacks_vector());
+        Ok(rows::count(&self.table, Some(filter)).await?)
+    }
+
     /// Read-only per-kind summary: total rows and how many are embedded (non-null
     /// vector). Counts are pushed down to LanceDB (no row materialization). Kinds
     /// with zero rows are omitted.
@@ -1153,6 +1159,32 @@ impl EmbeddingsDb {
             .filter_map(|column| column.as_any().downcast_ref::<StringArray>())
             .flat_map(|ids| ids.iter().flatten().map(str::to_owned))
             .collect())
+    }
+
+    /// Up to `limit` rows without a vector, in table order, after skipping `skip` of them.
+    /// Stops reading at the last one, so it is fast while the rows at the front lack vectors.
+    pub(crate) async fn pending_rows(
+        &self,
+        limit: usize,
+        skip: usize,
+    ) -> Result<Vec<PendingRow>, EmbeddingsError> {
+        let snapshot = rows::snapshot(&self.table).await?;
+        let columns = ["id", "kind", "reference"];
+        let batches =
+            rows::scan_page(&snapshot, &columns, filter::lacks_vector(), limit, skip).await?;
+        let mut pending = Vec::new();
+        for batch in &batches {
+            let [ids, kinds, references] = columns.map(|name| column::<StringArray>(batch, name));
+            let (ids, kinds, references) = (ids?, kinds?, references?);
+            for row in 0..batch.num_rows() {
+                pending.push(PendingRow {
+                    id: ids.value(row).to_owned(),
+                    kind: kinds.value(row).parse().unwrap_or(Kind::Entry),
+                    reference: references.value(row).to_owned(),
+                });
+            }
+        }
+        Ok(pending)
     }
 
     pub(super) async fn meta_batches(

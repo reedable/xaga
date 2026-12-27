@@ -40,9 +40,16 @@ export type Reference<T extends ManagedEntity & { __kind: string }> = {
 // Common browsing contract for supplied or derived membership. A collection does not
 // require an independent persisted record, creation timestamp, or loaded member list.
 // Feed, Topic, and Site carry their summary counts (Countable); a Tag's counts come
-// from the tag counts, which depend on the library index.
+// from the tag counts, which depend on the library index. All Items, Imported, and Trash
+// are Collections of no more specific kind.
 export type Collection = Entity & {
-  readonly __kind: "feed" | "topic" | "site" | "tag";
+  readonly __kind?:
+    | "feed"
+    | "topic"
+    | "site"
+    | "tag"
+    | "smart-folder"
+    | "history";
 };
 
 // Managed collections have their own identity and lifecycle independent of their members.
@@ -241,6 +248,20 @@ export function isTag(o: unknown): o is Tag {
   return isEntity(o) && brandOf(o) === "tag";
 }
 
-export function isCollection(o: unknown): o is Feed | Topic | Site | Tag {
-  return isManagedCollection(o) || isSite(o) || isTag(o);
+export function isCollection(o: unknown): o is Collection {
+  if (!isEntity(o)) return false;
+  switch (brandOf(o)) {
+    case "feed":
+    case "topic":
+      return isManagedCollection(o);
+    case "site":
+      return isSite(o);
+    case "tag":
+    case "smart-folder":
+    case "history":
+    case undefined:
+      return true;
+    default:
+      return false;
+  }
 }

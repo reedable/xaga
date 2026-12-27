@@ -79,7 +79,7 @@ impl From<arrow_schema::ArrowError> for EmbeddingsError {
 // ── Re-exports ────────────────────────────────────────────────────────────────
 
 pub use db::{AllEntitiesCounts, EmbeddingEntry, EmbeddingsDb, KindStatus, TagCounts};
-pub(crate) use db::{EntityCriteria, IndexedRow, TagMatch, topic_threshold};
+pub(crate) use db::{EntityCriteria, IndexedRow, PendingRow, TagMatch, topic_threshold};
 pub use model::{Embedder, load_default_embedder, model_present};
 pub use pipeline::{reconcile_entry, update_topic_vector, upsert_topic_row};
 pub(crate) use rebuild::RebuildReporter;

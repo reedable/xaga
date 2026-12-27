@@ -21,7 +21,7 @@ The UI domain represents this identity as `Site.id`, with `__kind: "site"` and
 summary counts. The platform maps the native `SiteSummary.hostname` field to
 `id` and `title`; there is no separate UI `Site.hostname`. Native commands and
 stored Site favorite references retain their `hostname` fields. Navigation carries
-`Site.id` in `siteHostname`, passing it to backend hostname parameters.
+`Site.id` in `collectionId`, passing it to backend hostname parameters.
 
 ## Membership and counts
 

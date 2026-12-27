@@ -9,8 +9,9 @@ import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { List, MenuItem } from "@mui/material";
 import { Button } from "../controls/Button";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ALL_ENTITIES, IMPORTED, TRASH } from "../../Shortcuts";
+import { ALL_ENTITIES, IMPORTED, TRASH } from "../../collections";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import SidebarEntity from "./SidebarEntity";
 import CollectionCount, { ArticleCount } from "./CollectionCount";
@@ -91,14 +92,10 @@ export function Sidebar({
 
   const { loading, refreshing, feeds, refreshAllFeeds } =
     useFeeds(abortControllerRef);
-  const { selectNavigationTarget, state } = useRouter();
+  const { selectCollection } = useRouter();
+  const { listedId } = useOpenCollection();
   const counts = useAllEntitiesCounts();
   const matches = useLibraryMatches();
-  const allEntities = useMemo(
-    () => ({ ...ALL_ENTITIES, ...counts, matchCount: matches?.all }),
-    [counts, matches]
-  );
-
   const { expandedList, setExpandedList } = useSidebar(abortControllerRef);
   const { sites } = useSites(abortControllerRef);
   const { countKind, libraryFilter } = useCollectionFilter();
@@ -284,16 +281,16 @@ export function Sidebar({
         <SidebarEntity
           testId="all-items"
           icon={AllItemsIcon}
-          collection={allEntities}
-          selected={
-            !state.articleScopeId && state.shortcutId === ALL_ENTITIES.id
-          }
-          onSelectCollection={selectNavigationTarget}
+          collection={ALL_ENTITIES}
+          selected={listedId === ALL_ENTITIES.id}
+          onSelectCollection={selectCollection}
           renderSecondaryAction={
             counts
               ? () =>
                   countKind ? (
-                    <CollectionCount collection={allEntities} />
+                    <CollectionCount
+                      collection={{ ...counts, matchCount: matches?.all }}
+                    />
                   ) : (
                     <ArticleCount count={counts.entryCount} />
                   )
@@ -304,15 +301,15 @@ export function Sidebar({
           testId="imported"
           icon={ImportedIcon}
           collection={IMPORTED}
-          selected={state.shortcutId === IMPORTED.id}
-          onSelectCollection={selectNavigationTarget}
+          selected={listedId === IMPORTED.id}
+          onSelectCollection={selectCollection}
         />
         <SidebarEntity
           testId="trash"
           icon={TrashIcon}
           collection={TRASH}
-          selected={state.shortcutId === TRASH.id}
-          onSelectCollection={selectNavigationTarget}
+          selected={listedId === TRASH.id}
+          onSelectCollection={selectCollection}
         />
       </List>
 

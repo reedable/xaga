@@ -13,6 +13,10 @@ pub enum ShutdownReason {
 
 use crate::types::{Article, Feed, Topic};
 
+pub(crate) mod staged_build;
+
+use staged_build::{Index, Next, RowStage, VectorStage};
+
 use super::model::{Embedder, load_default_embedder};
 use super::pipeline::{
     update_entry_state, update_feed_vector, update_topic_vector, upsert_topic_row,
@@ -162,13 +166,13 @@ pub enum Message {
         response: tokio::sync::oneshot::Sender<bool>,
     },
 
-    /// Every row correction queued ahead of it was applied, so a build that resumed
-    /// goes on to vectors.
+    /// Starts the second stage of a build. `complete` tells whether the first one read
+    /// every file.
     StartVectors {
         complete: bool,
     },
 
-    /// Ends the rebuild whose recovery and embeddings were queued ahead of it.
+    /// Ends the build whose last vector was written.
     FinishRebuild {
         complete: bool,
     },
@@ -192,6 +196,17 @@ pub enum Payload {
     Entry(crate::types::Entry),
     Topic(Topic),
     Feed(Feed),
+}
+
+impl Payload {
+    fn id(&self) -> &str {
+        match self {
+            Self::Article(article) => &article.meta.id,
+            Self::Entry(entry) => &entry.id,
+            Self::Topic(topic) => &topic.id,
+            Self::Feed(feed) => &feed.id,
+        }
+    }
 }
 
 /// Priority tiers. A `Message` is enqueued onto exactly one tier; the loop drains
@@ -604,6 +619,9 @@ async fn run_loop(
     let mut annotation_parents = std::collections::HashSet::new();
     // Set when a record correction fails; cleared when recovery starts.
     let mut correction_failed = false;
+    // The stage of a build that runs now, and who follows its progress.
+    let mut rows: Option<RowStage> = None;
+    let mut vectors: Option<VectorStage> = None;
     let mut rebuild: Option<RebuildReporter> = None;
     // Rows written before the Topics load would keep stale Topic membership.
     load_topics(&db, writer.library_dir()).await;
@@ -624,14 +642,17 @@ async fn run_loop(
 
             // T0 — Control: App-wide commands (and commands only)
             //      Recover, Shutdown, etc
-            result = control_rx.recv_async() => match result {
+            // A recovery waits for the rows of a build. Both would add the same ones.
+            result = control_rx.recv_async(), if rows.is_none() => match result {
                 Ok(Message::Recover { library_dir: dir, reconciled, rebuild: reporter }) => {
-                    rebuild = reporter;
+                    if reporter.is_some() {
+                        rebuild = reporter;
+                    }
                     correction_failed = false;
                     match crate::tags::Tags::read(&dir).await {
                         Ok(store) => remember_merges(&mut merged_tags, &store.snapshot()),
                         Err(error) => {
-                            if let Some(rebuild) = rebuild.take() {
+                            if vectors.is_none() && let Some(rebuild) = rebuild.take() {
                                 rebuild.finish(false);
                             }
                             writer.report_tag_error(error.into());
@@ -642,8 +663,28 @@ async fn run_loop(
                     tag_changes.retain(|_, changes| changes.keys().any(|id| merged_tags.contains(id)));
                     load_topics(&db, &dir).await;
                     log::info!("embedding service: starting recovery for {}", dir.display());
-                    crate::recovery::dispatch::recover_library(&dir, &db, &senders, &writer, reconciled, rebuild.as_ref()).await;
-                    log::info!("embedding service: recovery dispatch complete");
+                    // Clears the version files of previous sessions. Otherwise Lance's own cleanup
+                    // starts during a write and blocks the loop.
+                    db.compact_and_report(
+                        "recovery: pre-recovery compact starting",
+                        "recovery: pre-recovery compact failed",
+                    )
+                    .await;
+                    let fresh = db.count().await.unwrap_or(1) == 0;
+                    let builds = fresh || rebuild.is_some() || vectors.is_some() || BuildStage::read(&dir).is_some();
+                    if !builds {
+                        crate::recovery::dispatch::recover_library(&dir, &db, &senders, &writer, reconciled).await;
+                        log::info!("embedding service: recovery dispatch complete");
+                        continue;
+                    }
+                    // Recorded before the first row, so that quitting cannot make a partial index
+                    // look complete. A build that resumes keeps the stage it had reached.
+                    if fresh {
+                        BuildStage::Rows.save(&dir);
+                    }
+                    vectors = None;
+                    let index = Index { db: &db, writer: &writer, events: &events };
+                    rows = Some(RowStage::start(dir, index, fresh, rebuild.clone(), reconciled));
                 }
                 Ok(_) => log::warn!("control tier: unexpected non-control job"),
                 Err(_) => { log::warn!("control tier: disconnected"); break; }
@@ -654,6 +695,7 @@ async fn run_loop(
 
             result = interactive_rx.recv_async() => match result {
                 Ok(job) => {
+                    let Some(job) = admit(&mut rows, Tier::Interactive, job) else { continue };
                     // Interactive has items — mark that a post-drain compact is needed.
                     compacted_after_drain = false;
                     #[cfg(test)]
@@ -682,10 +724,27 @@ async fn run_loop(
 
             result = regular_rx.recv_async() => match result {
                 Ok(job) => {
+                    let Some(job) = admit(&mut rows, Tier::Regular, job) else { continue };
                     handle_job(job, Tier::Regular, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer, &mut correction_failed).await;
                     background_compaction.record_job(&db, "regular").await;
                 }
                 Err(_) => { log::warn!("regular tier: disconnected"); break; }
+            },
+
+            // The rows of a build, one batch at a time. The rest of Maintenance waits for them.
+
+            found = async { rows.as_ref()?.next().await }, if rows.is_some() => {
+                let index = Index { db: &db, writer: &writer, events: &events };
+                if let (Some(stage), Some(found)) = (&rows, found) {
+                    correction_failed |= !stage.write(found, index).await;
+                } else if let Some(stage) = rows.take() {
+                    if stage.finish(index, &senders, &mut correction_failed).await {
+                        // The inserts left many version files.
+                        compacted_after_drain = false;
+                    } else if let Some(rebuild) = rebuild.take() {
+                        rebuild.finish(false);
+                    }
+                }
             },
 
             // T3 — Maintenance: System maintenance tasks, such as the side effect of recovery
@@ -694,31 +753,15 @@ async fn run_loop(
             //      Feed upserts and embeds for import, refresh, and recovery.
             //      Topic embeds always run at Interactive.
 
-            result = maintenance_rx.recv_async() => match result {
+            result = maintenance_rx.recv_async(), if rows.is_none() => match result {
                 Ok(job) => {
-                    // First maintenance item after the Interactive tier drained: compact
-                    // once so the version files written by interactive work are merged and
-                    // pruned before the (potentially large) batch begins.
                     if !compacted_after_drain {
                         compacted_after_drain = true;
                         background_compaction.reset();
-                        db.compact_and_report(
-                            "maintenance tier: interactive drained — compacting",
-                            "maintenance tier: compact failed",
-                        )
-                        .await;
-
-                        let _ = priority_drained_tx.send(());
+                        compact_after_interactive(&db, &priority_drained_tx).await;
                     }
 
                     let resets_interval = matches!(job, Message::Compact | Message::CreateMissingIndexes);
-                    let embeds = matches!(job, Message::UpdateVector(_));
-                    let corrects_row = matches!(
-                        job,
-                        Message::UpsertSavedEntry { .. }
-                            | Message::UpsertSavedTopic { .. }
-                            | Message::Upsert(Payload::Feed(_))
-                    );
                     let starts_vectors = match job {
                         Message::StartVectors { complete } => Some(complete),
                         _ => None,
@@ -729,25 +772,16 @@ async fn run_loop(
                     };
                     handle_job(job, Tier::Maintenance, &db, &embedder, &senders, &events, &mut tag_changes, &mut merged_tags, &mut annotation_parents, &writer, &mut correction_failed).await;
 
-                    if embeds && let Some(rebuild) = &rebuild {
-                        rebuild.record_vector();
-                    }
-                    if corrects_row && let Some(rebuild) = &rebuild {
-                        rebuild.record_row();
-                    }
-                    if let Some(complete) = starts_vectors
-                        && let Some(rebuild) = &rebuild
-                    {
-                        if !correction_failed {
-                            BuildStage::Vectors.save(writer.library_dir());
+                    if let Some(complete) = starts_vectors {
+                        // Rows that are missing make the next start resume the first stage.
+                        let stage = if correction_failed { BuildStage::Rows } else { BuildStage::Vectors };
+                        stage.save(writer.library_dir());
+                        if let Some(rebuild) = &rebuild {
+                            rebuild.start_vectors(db.count_pending_records().await.unwrap_or(0));
                         }
-                        // The corrections queued their embeddings behind this job.
-                        rebuild.start_vectors(db.count_pending_vectors().await.unwrap_or(0));
-                        senders.enqueue(Tier::Maintenance, Message::FinishRebuild { complete });
+                        vectors = Some(VectorStage::new(complete));
                     }
-                    if let Some(complete) = finishes_rebuild
-                        && let Some(rebuild) = rebuild.take()
-                    {
+                    if let Some(complete) = finishes_rebuild {
                         // An item saved during the rebuild was embedded on a higher tier.
                         let pending = db.count_pending_vectors().await;
                         log::info!("index rebuild: ended, vectors missing: {pending:?}");
@@ -755,7 +789,9 @@ async fn run_loop(
                         if BuildStage::read(writer.library_dir()) == Some(BuildStage::Vectors) {
                             BuildStage::clear(writer.library_dir());
                         }
-                        rebuild.finish(complete && !correction_failed && matches!(pending, Ok(0)));
+                        if let Some(rebuild) = rebuild.take() {
+                            rebuild.finish(complete && !correction_failed && matches!(pending, Ok(0)));
+                        }
                     }
 
                     if resets_interval {
@@ -770,8 +806,72 @@ async fn run_loop(
                 }
                 Err(_) => { log::warn!("maintenance tier: disconnected"); break; }
             },
+
+            // The vectors of a build, one at a time, when nothing else waits.
+
+            _ = std::future::ready(()), if vectors.is_some() => {
+                let Some(stage) = &mut vectors else { continue };
+                if !compacted_after_drain {
+                    compacted_after_drain = true;
+                    background_compaction.reset();
+                    compact_after_interactive(&db, &priority_drained_tx).await;
+                }
+                let row = match stage.next(&db).await {
+                    Ok(Next::Row(row)) => row,
+                    Ok(Next::Topics(ids)) => {
+                        for id in ids {
+                            senders.enqueue(Tier::Interactive, Message::UpsertSavedTopic { id });
+                        }
+                        continue;
+                    }
+                    ended => {
+                        if let Err(error) = ended {
+                            log::error!("index build: finding rows without a vector failed: {error}");
+                            correction_failed = true;
+                            BuildStage::Rows.save(writer.library_dir());
+                        }
+                        if let Some(stage) = vectors.take() {
+                            stage.finish(&senders);
+                        }
+                        continue;
+                    }
+                };
+                let index = Index { db: &db, writer: &writer, events: &events };
+                let embed = |title, body| super::pipeline::embed(&embedder, title, body);
+                let finished = index.update_pending_vectors(&row, embed).await.unwrap_or_else(|error| {
+                    log::error!("index build: a vector failed: {error}");
+                    false
+                });
+                if stage.record(row.kind, finished) && let Some(rebuild) = &rebuild {
+                    rebuild.record_vector();
+                }
+                background_compaction.record_job(&db, "vector").await;
+            },
         }
     }
+    // The scan uses the library, so it ends before the lock can be released.
+    if let Some(stage) = rows {
+        stage.stop().await;
+    }
+}
+
+/// The job to handle now. `None` while the rows of a build have to come first.
+fn admit(rows: &mut Option<RowStage>, tier: Tier, job: Message) -> Option<Message> {
+    match rows {
+        Some(stage) => stage.admit(tier, job),
+        None => Some(job),
+    }
+}
+
+/// Merges and prunes the version files that interactive work wrote, before background work adds
+/// more. Then tells the app that the Interactive tier drained.
+async fn compact_after_interactive(db: &EmbeddingsDb, drained: &flume::Sender<()>) {
+    db.compact_and_report(
+        "maintenance tier: interactive drained — compacting",
+        "maintenance tier: compact failed",
+    )
+    .await;
+    let _ = drained.send(());
 }
 
 fn remember_merges(
@@ -1790,7 +1890,7 @@ async fn handle_job(
                 log::error!("create_missing_indexes failed: {e}");
             }
         }
-        // The Maintenance arm advances or ends the rebuild after this returns.
+        // The Maintenance arm advances or ends the build after this returns.
         Message::StartVectors { .. } | Message::FinishRebuild { .. } => {}
         // Control variants never reach the work dispatcher (handled by the control arm).
         Message::Recover { .. } => {

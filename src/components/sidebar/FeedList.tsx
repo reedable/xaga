@@ -1,6 +1,7 @@
 import { FeedIcon } from "../collectionIcons";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import { type Feed } from "../../types";
 import { sortCollections } from "../../utils/collectionCounts";
@@ -26,17 +27,12 @@ export default function FeedList({
   onClickHeader,
   addActions,
 }: FeedListProps) {
-  const { selectFeed, state } = useRouter();
-  const { feedId } = state;
+  const { selectCollection } = useRouter();
+  const { listedId } = useOpenCollection();
   const { countKind } = useCollectionFilter();
   const sortedFeeds = useMemo(
     () => sortCollections(feeds, countKind),
     [feeds, countKind]
-  );
-
-  const handleSelectFeed = useCallback(
-    (feed: Feed) => selectFeed(feed),
-    [selectFeed]
   );
 
   return (
@@ -59,8 +55,8 @@ export default function FeedList({
             component="div"
             collection={feed}
             icon={FeedIcon}
-            selected={feedId === feed.id}
-            onSelectCollection={handleSelectFeed}
+            selected={listedId === feed.id}
+            onSelectCollection={selectCollection}
             renderSecondaryAction={() => <RowCount collection={feed} />}
           />
         </CollectionContextMenu>

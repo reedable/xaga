@@ -10,6 +10,13 @@ Xaga examples include `md_to_entry`, `find_entry_by_url`,
 [Conventional vocabulary](conventional_vocabulary.md) for Xaga's uses of
 `load` and `map`.
 
+## Collection
+
+A **Collection** is something the user opens to browse the items in it: a Feed, Topic,
+Site, Tag, Smart Folder, or History period, or All Items, Imported, or Trash. Feeds is the
+sidebar section that lists every Feed, not a Collection. Call All Items, Imported, and
+Trash by name; they have no name as a group.
+
 ## Favorite
 
 - A **favorite** is a saved reference to an article, Feed, Topic, Tag, Site, History
@@ -19,8 +26,7 @@ Xaga examples include `md_to_entry`, `find_entry_by_url`,
 - A **favorite folder** is a folder inside Favorites. The code and the file call it a
   `group`.
 
-Use **shortcut** for a keyboard shortcut. The code also uses `shortcutId`, `Shortcut`, and
-`SHORTCUTS` for the built-in All Items, Imported and Trash views, which are not favorites.
+Use **shortcut** only for a keyboard shortcut.
 
 ## Message
 

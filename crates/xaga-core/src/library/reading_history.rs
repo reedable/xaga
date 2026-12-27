@@ -55,6 +55,17 @@ pub enum HistoryPeriod {
 }
 
 impl HistoryPeriod {
+    /// The ID that `favorites.yaml` and the UI use for the period.
+    fn id(self) -> String {
+        match self {
+            Self::Today => "today".into(),
+            Self::LastSevenDays => "lastSevenDays".into(),
+            Self::LastThirtyDays => "lastThirtyDays".into(),
+            Self::YearToDate => "yearToDate".into(),
+            Self::Year { year } => year.to_string(),
+        }
+    }
+
     fn bounds(self, now: DateTime<Utc>, zone: &impl TimeZone) -> Option<Range<DateTime<Utc>>> {
         use crate::util::local_day_start;
         let today = now.with_timezone(zone).date_naive();

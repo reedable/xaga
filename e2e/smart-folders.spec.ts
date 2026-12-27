@@ -1,6 +1,7 @@
 import {
   addFromSidebar,
   expectFilter,
+  reader,
   selectFilter,
   control,
   expect,
@@ -186,7 +187,7 @@ test("deleting a referenced Tag removes it from the folder's criteria", async ({
   ).toHaveCount(0);
 });
 
-test("Back skips a history entry for a deleted Smart Folder", async ({
+test("Back opens an article beside All Items when its Smart Folder is deleted", async ({
   page,
 }) => {
   await control(await openCreation(page), "button", "save").click();
@@ -199,10 +200,42 @@ test("Back skips a history entry for a deleted Smart Folder", async ({
   await folderAction(page, "remove-node");
   await control(page, "button", "confirm-delete").click();
 
+  // The article that the folder listed opens again, beside All Items.
   await page.goBack();
   await expect
     .poll(() => page.evaluate(() => window.history.state?.idx ?? 0))
-    .toBe(0);
+    .toBe(1);
+  await expect(page.getByTestId("all-items").first()).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  await expect(reader(page).getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("saved Back returns to the Smart Folder an article was opened from", async ({
+  page,
+  context,
+}) => {
+  await control(await openCreation(page), "button", "save").click();
+  const settings = await context.newPage();
+  await settings.goto("/?window=settings");
+  await waitForCaptureReady(settings);
+  await control(settings, "switch", "reading-history").check();
+
+  await folderFavorite(page).click();
+  const rows = page.getByTestId("entity-list-scroller").getByRole("button");
+  await rows.first().click();
+  const heading = reader(page).getByRole("heading", { level: 1 });
+  const first = await heading.textContent();
+  await control(page, "button", "all-items").click();
+  await selectFilter(page, "all");
+  await rows.nth(3).click();
+  await expect(heading).not.toHaveText(first!);
+  await expect(folderFavorite(page)).not.toHaveAttribute("aria-current");
+
+  await control(page, "button", "back").click();
+  await expect(heading).toHaveText(first!);
+  await expect(folderFavorite(page)).toHaveAttribute("aria-current", "true");
 });
 
 test("deleting a referenced Topic warns before removing it", async ({

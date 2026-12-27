@@ -43,7 +43,7 @@ const logger = Logger.getLogger("EntityView");
 
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
-  const { state, selectTopic, replaceArticleView } = useRouter();
+  const { state, selectCollection, replaceArticleView } = useRouter();
   const savedHistory = useHistoryNavigation();
   const historyEnabled = savedHistory?.enabled;
   const rememberOpened = savedHistory?.opened;
@@ -625,7 +625,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                   onShowTags={handleShowTags}
                   onViewChange={setInspectorView}
                   onSelectTopic={(id) =>
-                    selectTopic({ __kind: "topic", id }, true)
+                    selectCollection({ id }, { keepReader: true })
                   }
                 />
               </div>
@@ -670,7 +670,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                 showHeading={false}
                 onShowTags={handleShowTags}
                 onSelectTopic={(id) => {
-                  selectTopic({ __kind: "topic", id }, true);
+                  selectCollection({ id }, { keepReader: true });
                   closeInspector();
                 }}
                 view={

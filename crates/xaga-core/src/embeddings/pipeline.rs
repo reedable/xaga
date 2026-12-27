@@ -31,7 +31,7 @@ fn dispatch_entry_changes(
     }
 }
 
-async fn embed(
+pub(super) async fn embed(
     embedder: &Arc<Embedder>,
     title: String,
     body: String,

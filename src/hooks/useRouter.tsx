@@ -13,26 +13,18 @@ import {
   isCollection,
   isEntry,
   isPartialAnnotation,
-  isShortcut,
   type Annotation,
   type Collection,
   type Entry,
-  type Feed,
   type HtmlReaderView,
   type ManagedEntity,
   type NavigationState,
-  type Site,
-  type Shortcut,
-  type Topic,
 } from "../types";
 import Logger from "../utils/Logger";
-import { ALL_ENTITIES } from "../Shortcuts";
-import type {
-  SmartFolderFavorite,
-  TagFavorite,
-} from "../utils/projectFavoriteTree";
+import { ALL_ENTITIES, favoriteArticleId } from "../collections";
+import type { ResolvedFavorite } from "../utils/projectFavoriteTree";
 import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
-import type { HistoryCollection, HistoryPeriod } from "../readingHistory";
+import { historyPeriodOf } from "../readingHistory";
 import validateSearchInput from "../utils/validateSearchInput";
 
 const logger = Logger.getLogger("useRouter");
@@ -47,18 +39,24 @@ let openingRevision = 0;
 function isSameNavigation(a: NavigationState, b: NavigationState) {
   return (
     JSON.stringify(a.tagIds) === JSON.stringify(b.tagIds) &&
-    JSON.stringify(a.historyPeriod) === JSON.stringify(b.historyPeriod) &&
-    a.articleScopeId === b.articleScopeId &&
-    a.topicId === b.topicId &&
-    a.feedId === b.feedId &&
+    a.collectionId === b.collectionId &&
+    !!a.isFavorite === !!b.isFavorite &&
     a.openingFeedId === b.openingFeedId &&
-    a.siteHostname === b.siteHostname &&
-    a.smartFolderId === b.smartFolderId &&
-    a.shortcutId === b.shortcutId &&
     a.entryId === b.entryId &&
     a.annotationId === b.annotationId &&
     a.url === b.url
   );
+}
+
+// Another article is not the favorite whose own items are listed, so All Items opens.
+function leaveFavoriteArticle(
+  state: NavigationState,
+  entryId?: string
+): NavigationState {
+  const listed = favoriteArticleId(state);
+  return listed && listed !== entryId
+    ? { ...state, collectionId: ALL_ENTITIES.id, isFavorite: undefined }
+    : state;
 }
 
 export default function useRouter() {
@@ -87,44 +85,14 @@ export default function useRouter() {
     ? savedHistory.canGoForward
     : currentIdx < maxHistoryIdx;
 
-  const selectTags = useCallback(
-    (ids: string[]) => {
-      const next: NavigationState = {
-        tagIds: [...new Set(ids)].sort(),
-      };
-      if (
-        isSameNavigation(state, next) &&
-        state.tagSelectionRevision === undefined
-      )
-        return;
-      return navigate(`/?${searchParams.toString()}`, { state: next });
-    },
-    [navigate, searchParams, state]
-  );
-
-  // Committed tag identity changes preserve the current list and reader.
-  const replaceTagSelection = useCallback(
-    (ids: string[]) => {
-      const tagIds = [...new Set(ids)].sort();
-      if (
-        !state.tagIds ||
-        JSON.stringify([...state.tagIds].sort()) === JSON.stringify(tagIds)
-      )
-        return;
-      return navigate(`/?${searchParams.toString()}`, {
-        replace: true,
-        state: {
-          ...state,
-          tagIds,
-          tagSelectionRevision: (state.tagSelectionRevision ?? 0) + 1,
-        },
-      });
-    },
-    [navigate, searchParams, state]
-  );
-
   const selectCollection = useCallback(
-    (collection: Pick<Collection, "__kind" | "id">, keepReader = false) => {
+    (
+      collection: Pick<Collection, "id">,
+      {
+        isFavorite,
+        keepReader = false,
+      }: { isFavorite?: boolean; keepReader?: boolean } = {}
+    ) => {
       const next: NavigationState = {
         ...(keepReader && {
           entryId: state.entryId,
@@ -139,122 +107,89 @@ export default function useRouter() {
           savedArticleOnly: state.savedArticleOnly,
           articleView: state.articleView,
         }),
-        ...(collection.__kind === "feed"
-          ? { feedId: collection.id }
-          : collection.__kind === "topic"
-            ? { topicId: collection.id }
-            : collection.__kind === "tag"
-              ? { tagIds: [collection.id] }
-              : { siteHostname: collection.id }),
+        collectionId: collection.id,
+        ...(isFavorite && { isFavorite }),
       };
-      if (isSameNavigation(state, next)) return;
+      if (
+        isSameNavigation(state, next) &&
+        state.tagSelectionRevision === undefined
+      )
+        return;
       return selectCollectionState(next);
     },
     [selectCollectionState, state]
   );
 
-  const selectHistoryPeriod = useCallback(
-    (historyPeriod: HistoryPeriod) => {
-      const next = { historyPeriod };
-      if (!isSameNavigation(state, next)) selectCollectionState(next);
-    },
-    [selectCollectionState, state]
-  );
-
-  const selectTopic = useCallback(
-    (topic: Pick<Topic, "__kind" | "id">, keepReader = false) =>
-      selectCollection(topic, keepReader),
-    [selectCollection]
-  );
-
-  const selectFeed = useCallback(
-    (feed: Feed) => selectCollection(feed),
-    [selectCollection]
-  );
-
-  const selectSite = useCallback(
-    (site: Site) => selectCollection(site),
-    [selectCollection]
-  );
-
-  const selectShortcut = useCallback(
-    (shortcut: Shortcut) => {
-      const next: NavigationState = {
-        shortcutId: shortcut.id,
-      };
-      if (isSameNavigation(state, next)) return;
-      return selectCollectionState(next);
-    },
-    [selectCollectionState, state]
-  );
-
-  const selectSmartFolder = useCallback(
-    (smartFolderId: string) => {
-      const next: NavigationState = { smartFolderId };
-      if (isSameNavigation(state, next)) return;
-      return selectCollectionState(next);
-    },
-    [selectCollectionState, state]
-  );
-
-  // The open folder is gone: list All Items and keep the readable item.
-  const leaveSmartFolder = useCallback(() => {
-    const current = stateRef.current;
-    if (!current.smartFolderId) return;
+  // The open Collection is gone: list All Items and keep the readable item.
+  const leaveCollection = useCallback(() => {
     selectCollectionState({
-      ...current,
-      smartFolderId: undefined,
-      shortcutId: ALL_ENTITIES.id,
+      ...stateRef.current,
+      collectionId: ALL_ENTITIES.id,
+      isFavorite: undefined,
+      tagIds: undefined,
     });
   }, [selectCollectionState]);
 
-  const selectArticleScope = useCallback(
-    (entry: Entry) => {
+  // One Tag is a Collection. Several are browsed together.
+  const selectTags = useCallback(
+    (ids: string[]) => {
+      const tagIds = [...new Set(ids)].sort();
+      if (tagIds.length === 1) return selectCollection({ id: tagIds[0] });
+      const next: NavigationState = { tagIds };
+      if (
+        isSameNavigation(state, next) &&
+        state.tagSelectionRevision === undefined
+      )
+        return;
+      return navigate(`/?${searchParams.toString()}`, { state: next });
+    },
+    [navigate, searchParams, selectCollection, state]
+  );
+
+  // Committed tag identity changes preserve the current list and reader.
+  const replaceTagSelection = useCallback(
+    (ids: string[]) => {
+      const current =
+        state.tagIds ?? (state.collectionId ? [state.collectionId] : []);
+      const tagIds = [...new Set(ids)].sort();
+      if (JSON.stringify([...current].sort()) === JSON.stringify(tagIds))
+        return;
+      // The open Tag was deleted.
+      if (!state.tagIds && !tagIds.length) return leaveCollection();
+      const next: NavigationState = {
+        ...state,
+        ...(tagIds.length === 1
+          ? { collectionId: tagIds[0], tagIds: undefined }
+          : { tagIds }),
+        tagSelectionRevision: (state.tagSelectionRevision ?? 0) + 1,
+      };
+      if (!state.tagIds) return selectCollectionState(next);
+      return navigate(`/?${searchParams.toString()}`, {
+        replace: true,
+        state: next,
+      });
+    },
+    [leaveCollection, navigate, searchParams, selectCollectionState, state]
+  );
+
+  const selectFavorite = useCallback(
+    (target: ResolvedFavorite) => {
+      if (!isEntry(target))
+        return selectCollection(target, { isFavorite: true });
       activateContent?.();
       const next: NavigationState = {
-        articleScopeId: entry.id,
+        isFavorite: true,
         openingOrigin: "ordinary",
         openingRevision: ++openingRevision,
-        entryId: entry.id,
-        entryResourceReference: entry.reference,
+        entryId: target.id,
+        entryResourceReference: target.reference,
         savedArticleOnly: undefined,
-        url: entry.url,
+        url: target.url,
       };
       if (isSameNavigation(state, next)) return;
       return navigate(`/?${searchParams.toString()}`, { state: next });
     },
-    [navigate, searchParams, state, activateContent]
-  );
-
-  const selectNavigationTarget = useCallback(
-    (
-      target:
-        | Collection
-        | Entry
-        | Shortcut
-        | SmartFolderFavorite
-        | TagFavorite
-        | HistoryCollection
-    ) =>
-      "__kind" in target && target.__kind === "smart-folder"
-        ? selectSmartFolder(target.id)
-        : "__kind" in target && target.__kind === "tag"
-          ? selectTags([target.id])
-          : "historyPeriod" in target
-            ? selectHistoryPeriod((target as HistoryCollection).historyPeriod)
-            : isEntry(target)
-              ? selectArticleScope(target)
-              : isShortcut(target)
-                ? selectShortcut(target)
-                : selectCollection(target),
-    [
-      selectArticleScope,
-      selectShortcut,
-      selectCollection,
-      selectSmartFolder,
-      selectTags,
-      selectHistoryPeriod,
-    ]
+    [navigate, searchParams, selectCollection, state, activateContent]
   );
 
   const selectEntry = useCallback(
@@ -266,7 +201,7 @@ export default function useRouter() {
     ) => {
       activateContent?.();
       const next: NavigationState = {
-        ...state,
+        ...leaveFavoriteArticle(state, entry.id),
         openingFeedId,
         openingOrigin: fromHistory ? "history" : "ordinary",
         openingRevision: ++openingRevision,
@@ -294,7 +229,7 @@ export default function useRouter() {
       activateContent?.();
       return navigate(`/?${searchParams.toString()}`, {
         state: {
-          ...state,
+          ...leaveFavoriteArticle(state, entryId),
           entryId,
           entryResourceReference: undefined,
           annotationId,
@@ -303,7 +238,9 @@ export default function useRouter() {
           articleView,
           url: undefined,
           mimeType: undefined,
-          openingOrigin: state.historyPeriod ? "history" : "ordinary",
+          openingOrigin: historyPeriodOf(state.collectionId)
+            ? "history"
+            : "ordinary",
           openingRevision: ++openingRevision,
           localHistoryReplay: undefined,
         } satisfies NavigationState,
@@ -317,7 +254,7 @@ export default function useRouter() {
       activateContent?.();
       const sameArticle = state.entryId === annotation.reference;
       const next: NavigationState = {
-        ...state,
+        ...leaveFavoriteArticle(state, annotation.reference),
         openingFeedId: sameArticle ? state.openingFeedId : undefined,
         openingOrigin: sameArticle ? state.openingOrigin : "ordinary",
         openingRevision: sameArticle
@@ -362,7 +299,7 @@ export default function useRouter() {
       const current = stateRef.current;
       if (!current.entryId || !ids.includes(current.entryId)) return;
       const next = {
-        ...current,
+        ...leaveFavoriteArticle(current),
         entryId: undefined,
         entryResourceReference: undefined,
         annotationId: undefined,
@@ -383,7 +320,7 @@ export default function useRouter() {
     (url: string) => {
       activateContent?.();
       const next: NavigationState = {
-        ...state,
+        ...leaveFavoriteArticle(state),
         url,
         openingOrigin: "ordinary",
         openingRevision: ++openingRevision,
@@ -466,14 +403,13 @@ export default function useRouter() {
       articleView?: HtmlReaderView
     ) => {
       if (isCollection(entity)) return selectCollection(entity);
-      if (isShortcut(entity)) return selectShortcut(entity);
       if (isEntry(entity))
         return selectEntry(entity, openingFeedId, fromHistory, articleView);
       if (isAnnotation(entity) || isPartialAnnotation(entity))
         return selectAnnotation(entity);
       logger.error("Unknown entity type", entity);
     },
-    [selectAnnotation, selectCollection, selectEntry, selectShortcut]
+    [selectAnnotation, selectCollection, selectEntry]
   );
 
   const invokeSearch = useCallback(
@@ -521,18 +457,11 @@ export default function useRouter() {
     selectAnnotation,
     replaceAnnotationSelection,
     replaceArticleView,
-    selectArticleScope,
     selectEntity,
     selectSavedArticle,
     selectCollection,
-    selectShortcut,
-    selectNavigationTarget,
-    selectSmartFolder,
-    leaveSmartFolder,
-    selectFeed,
-    selectHistoryPeriod,
-    selectSite,
-    selectTopic,
+    selectFavorite,
+    leaveCollection,
     selectTags,
     replaceTagSelection,
     selectUrl,

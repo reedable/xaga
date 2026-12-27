@@ -13,8 +13,8 @@ import {
 } from "@mui/material";
 import { useLayoutMotion } from "../../hooks/useLayoutMotion";
 import { IconButton } from "../controls/IconButton";
-import { ALL_ENTITIES, IMPORTED, SHORTCUTS, TRASH } from "../../Shortcuts";
-import { isEntry, isTopic } from "../../types";
+import { ALL_ENTITIES, IMPORTED, TRASH } from "../../collections";
+import { isTopic } from "../../types";
 import cx from "../../utils/cx";
 import MissingFavoritesButton from "../sidebar/MissingFavoritesButton";
 import SidebarAddControl, {
@@ -64,12 +64,6 @@ type HeaderProps = {
   handleCollectionChange: (event: SelectChangeEvent<string[]>) => void;
 };
 
-const shortcutIcons = {
-  [ALL_ENTITIES.id]: AllItemsIcon,
-  [IMPORTED.id]: ImportedIcon,
-  [TRASH.id]: TrashIcon,
-};
-
 export function EntityListHeader({
   data,
   headerRef,
@@ -104,9 +98,8 @@ export function EntityListHeader({
     loadingFeeds,
     handleRefresh,
     favoriteHierarchy,
-    articleScopeId,
-    articleOptions,
-    resolvedFavorites,
+    listedArticleId,
+    favoriteId,
     topics,
     feeds,
     tagOptions,
@@ -116,7 +109,6 @@ export function EntityListHeader({
     tags,
     siteOptions,
     missingFavorites,
-    historyPeriod,
     historyOptions,
     topicSort,
     setTopicSort,
@@ -136,7 +128,7 @@ export function EntityListHeader({
   // What acts on the open collection.
   const collectionButtons = (
     <ToolbarButtonGroup className={css.CollectionButtons}>
-      {(isTopic(selectedScope) || data.topicId) && (
+      {isTopic(selectedScope) && (
         <TopicSortButton
           className={css.SortButton}
           value={topicSort}
@@ -225,7 +217,7 @@ export function EntityListHeader({
                 variant="overline"
                 sx={{ userSelect: "none" }}
               >
-                {selectedScope?.title ?? "All Items"}
+                {selectedScope.title}
               </Typography>
             </Fade>
           </div>
@@ -275,20 +267,19 @@ export function EntityListHeader({
               }}
               onChange={handleCollectionChange}
             >
-              {SHORTCUTS.map((s) => (
-                <MenuItem key={s.id} value={s.id}>
-                  {withIcon(shortcutIcons[s.id])}
-                  <span>{s.title}</span>
-                </MenuItem>
-              ))}
+              <MenuItem value={ALL_ENTITIES.id}>
+                {withIcon(AllItemsIcon)}
+                <span>{ALL_ENTITIES.title}</span>
+              </MenuItem>
+              <MenuItem value={IMPORTED.id}>
+                {withIcon(ImportedIcon)}
+                <span>{IMPORTED.title}</span>
+              </MenuItem>
+              <MenuItem value={TRASH.id}>
+                {withIcon(TrashIcon)}
+                <span>{TRASH.title}</span>
+              </MenuItem>
               {indexing && <ListSubheader>Favorites</ListSubheader>}
-              {historyPeriod &&
-                !historyOptions.some(({ id }) => id === selectedScope.id) && (
-                  <MenuItem value={selectedScope.id}>
-                    {withIcon(HistoryIcon)}
-                    {selectedScope.title}
-                  </MenuItem>
-                )}
               {historyOptions.map(({ id, title }) => (
                 <MenuItem key={id} value={id}>
                   {withIcon(HistoryIcon)}
@@ -296,31 +287,13 @@ export function EntityListHeader({
                 </MenuItem>
               ))}
               {indexing && favoriteOptions(favoriteHierarchy)}
-              {articleScopeId &&
-                !articleOptions.some(
-                  (entry) => entry.id === articleScopeId
-                ) && (
-                  <MenuItem value={`article:${articleScopeId}`} disabled>
-                    Loading Article…
-                  </MenuItem>
-                )}
-              {indexing &&
-                articleOptions
-                  .filter(
-                    (entry) =>
-                      !resolvedFavorites.some(
-                        (target) => isEntry(target) && target.id === entry.id
-                      )
-                  )
-                  .map((entry) => (
-                    <MenuItem
-                      key={`article:${entry.id}`}
-                      value={`article:${entry.id}`}
-                    >
-                      {withIcon(ArticleIcon)}
-                      <span>{entry.title}</span>
-                    </MenuItem>
-                  ))}
+              {/* The open article stays available after it leaves Favorites. */}
+              {listedArticleId && !favoriteId && (
+                <MenuItem value={`article:${listedArticleId}`}>
+                  {withIcon(ArticleIcon)}
+                  <span>{selectedScope.title}</span>
+                </MenuItem>
+              )}
               {indexing && topics.length > 0 && (
                 <ListSubheader>Topics</ListSubheader>
               )}
@@ -389,7 +362,7 @@ export function EntityListHeader({
         {/* After the texts it measures, which are in place by the time it is. */}
         {traveling && (
           <TravelingTitle
-            title={selectedScope?.title ?? "All Items"}
+            title={selectedScope.title}
             toSelector={isSelectableHeader}
             headingRef={headingRef}
             selectorRef={selectorRef}

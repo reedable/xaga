@@ -4,13 +4,15 @@
 //!
 //!   embeddings   — walk the filesystem, stream entities needing embedding to a `CorrectionSink`, return the residue
 //!   inline       — CLI sink: collect, then embed in-process
-//!   dispatch     — service sink: enqueue jobs onto the embedding tiers (or bulk-insert on fresh)
+//!   dispatch     — service sink for routine recovery: enqueue corrections onto the embedding tiers
+//!   staged       — service sink for a build of the whole index: stream the missing rows to the service
 
 pub mod dispatch;
 pub mod embeddings;
 pub mod inline;
 #[cfg(all(test, target_os = "macos"))]
 mod memory_scaling;
+pub(crate) mod staged;
 
 use crate::types::{Article, Entry, Feed, Topic};
 
@@ -27,6 +29,12 @@ pub(crate) trait CorrectionSink {
         tag_ids: Vec<String>,
         annotation_tag_ids: crate::tags::AnnotationTagIds,
     );
+
+    /// The sink of a build of the whole index. The scan then leaves missing vectors to the build's
+    /// second stage, reads Feeds before articles, and writes nothing to the index itself.
+    fn staged(&mut self) -> Option<&mut staged::StagedSink> {
+        None
+    }
 }
 
 /// The post-walk residue of a library scan: the parts that can only be known once every file has been

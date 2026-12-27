@@ -23,8 +23,9 @@ establish the kind as an object enters the UI domain model. Do not assign a new
 kind later merely to make an object pass a guard.
 
 Capability types and generic result wrappers do not need new kinds. `Countable`
-adds counts; `Ranked` adds similarity. A Site has its own kind because collection
-navigation must distinguish it from Feed and Topic.
+adds counts; `Ranked` adds similarity. A Site has its own kind because reading its list
+must distinguish it from Feed and Topic. All Items, Imported, and Trash have no kind,
+because their IDs identify them.
 
 ## Entity and collection guards
 
@@ -34,9 +35,10 @@ requirements rather than concrete entity kinds.
 
 `isSite` requires Entity fields, `__kind: "site"`, and numeric summary counts.
 It does not require managed-lifecycle fields. `isManagedCollection` requires
-Feed or Topic fields and numeric summary counts; `isCollection` accepts a
-managed collection, a Site, or a Tag. An Entry or built-in shortcut does not become a
-collection merely because it has counts.
+Feed or Topic fields and numeric summary counts. `isCollection` accepts a managed
+collection, a Site, a Tag, a Smart Folder, a History period, and an Entity without a
+kind, such as All Items. An Entry does not become a Collection merely because it has
+counts.
 
 The platform adapter supplies Entry, Feed, Topic, Annotation, Site, and Tag kinds from
 validated native payloads. See
