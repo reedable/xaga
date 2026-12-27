@@ -10,7 +10,7 @@ import {
 } from "./fixtures";
 
 /** Records each row animation that starts, without changing it. */
-async function openTopics(page: Page) {
+async function openSection(page: Page, section: string, scenario?: string) {
   await page.addInitScript(() => {
     const moves: { name: string; from: string }[] = [];
     const animate = Element.prototype.animate;
@@ -24,10 +24,10 @@ async function openTopics(page: Page) {
     };
     Object.assign(window, { rowMoves: moves });
   });
-  await page.goto("/?scenario=sidebar-height");
+  await page.goto(scenario ? `/?scenario=${scenario}` : "/");
   await waitForCaptureReady(page);
-  await control(page, "button", "sidebar-topics-toggle").click();
-  const list = control(page, "list", "sidebar-topics-list");
+  await control(page, "button", `sidebar-${section}-toggle`).click();
+  const list = control(page, "list", `sidebar-${section}-list`);
   await expect(list.getByRole("button").first()).toBeVisible();
   return list;
 }
@@ -50,7 +50,7 @@ test.describe("with motion", () => {
   test("rows glide when the list changes, and not when it scrolls", async ({
     page,
   }) => {
-    const list = await openTopics(page);
+    const list = await openSection(page, "topics", "sidebar-height");
     const row = list.getByRole("button", { name: "Collection 05" });
     await expect(row).toBeInViewport();
     await scrollSidebarList(page, "topics", "bottom");
@@ -81,12 +81,38 @@ test.describe("with motion", () => {
       )
       .toBe(0);
   });
+
+  for (const { section, scenario } of [
+    { section: "feeds", scenario: "refresh-many-failures" },
+    { section: "sites", scenario: undefined },
+    { section: "tags", scenario: undefined },
+    { section: "history", scenario: undefined },
+  ])
+    test(`rows glide in ${section}`, async ({ page }) => {
+      // History appears once visits are recorded.
+      await page.addInitScript(() =>
+        localStorage.setItem("capture-reading-history", "true")
+      );
+      const list = await openSection(page, section, scenario);
+      const rows = list.getByRole("listitem");
+      expect(await rows.count()).toBeGreaterThan(1);
+      const name = (await rows
+        .last()
+        .locator(".MuiListItemText-primary")
+        .textContent())!;
+      await filterTo(page, name);
+      await expect
+        .poll(async () =>
+          (await readMoves(page)).some((move) => move.name.includes(name))
+        )
+        .toBe(true);
+    });
 });
 
 test("rows move at once when the user prefers reduced motion", async ({
   page,
 }) => {
-  const list = await openTopics(page);
+  const list = await openSection(page, "topics", "sidebar-height");
   await filterTo(page, "Collection 05");
   await expect(list.getByRole("listitem")).toHaveCount(1);
   expect(await readMoves(page)).toEqual([]);
