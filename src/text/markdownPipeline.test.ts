@@ -151,6 +151,7 @@ describe("summaryToHtml", () => {
       '<form action="https://x.test"><label>ok</label><input><button>Go</button><select><option>1</option></select><textarea></textarea></form>',
       /<(form|label|input|button|select|option|textarea)/,
     ],
+    ["direction overrides", '<bdo dir="rtl">ok</bdo>', /bdo|rtl/],
     ["overlays", "<dialog open>ok</dialog><p popover>ok</p>", /dialog|popover/],
     [
       "the reading pane's classes, data, and IDs",

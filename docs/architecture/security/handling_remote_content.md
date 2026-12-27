@@ -10,8 +10,44 @@ Code: `crates/xaga-core/src/atom.rs`, `crates/xaga-core/src/persistence/feeds.rs
 
 - **No XXE, no entity expansion.** Both parsers — `feed_rs` for incoming fetched XML and `atom_syndication` for locally stored `.atom` files — sit on quick-xml, which does not resolve DTDs or external entities. There is no path from feed XML to local-file reads or request amplification.
 - **Custom entity references are neutralized before parsing.** `fix_bare_ampersands` (`atom.rs`) rewrites any `&` that does not begin one of the five predefined entities or a character reference — so `&xxe;` becomes the inert text `&amp;xxe;`. (Its purpose is lenient parsing of publisher XML with unencoded ampersands; neutralizing custom entities is a property it provides on the way.) CDATA sections are copied through verbatim, never modified.
-- **A feed's description is reduced to text before it is saved.** `html_to_text` (`html_text.rs`) reads the markup with `html5ever`'s tokenizer and keeps only text outside scripts and stylesheets. It builds no document, so nesting depth costs no stack. A description that spells out escaped markup can still contain `<` as text, so the interface renders it as a text node.
 - Parse errors are propagated as strings; malformed feeds fail the refresh, they don't crash it.
+
+### Stripping
+
+Every value taken from a Feed passes through `feed_sanitizer.rs` in `apply_incoming_xml`,
+which every Feed response enters through, before it is saved to `.atom` or `.md`.
+
+| Data                                                | Function        | What is saved                                                |
+| --------------------------------------------------- | --------------- | ------------------------------------------------------------ |
+| Feed title, article title, Feed description         | `strip_to_text` | The text without tags, scripts, and style sheets             |
+| Article summary, article content                    | `strip_html`    | Only the elements, attributes, and addresses on an allowlist |
+| Identifiers, links, author names, emails, addresses | `strip_text`    | The value without hidden characters                          |
+
+- **Nothing is escaped, and the publisher's escaping is not undone.** After the XML is
+  parsed, `Drawing with &lt;canvas&gt;` is saved unchanged, and `Drawing with <canvas>` as
+  `Drawing with`. Text lost because the publisher did not escape it is acceptable: the
+  purpose is to keep readers safe, not to repair the publisher's content. A general HTML
+  sanitizer would write its own escaping, so these functions use `html5ever`'s tokenizer
+  with `&` hidden from it.
+- **Summaries keep structure, links, and images.** Scripts, style sheets, embedded
+  documents, SVG, MathML, audio, video, and choice lists are removed with their contents.
+  Other elements that are not on the list, such as forms, are removed and their text is
+  kept. Links may be relative or use HTTP, HTTPS, `mailto`, or `tel`. Images may also use
+  `data:image/`. `<img src>` is kept because images in a summary are recovered from it.
+- **Hidden characters are removed from every value**, and from titles, descriptions, and
+  summaries also when written as references such as `&#x202E;`. `visible_text.rs` applies
+  the same rules as the display; see
+  [Feed data shown as text](handling_persisted_content.md#feed-data-shown-as-text).
+  `normalize_url` percent-encodes them in article links, so the link leads to the same page.
+- **Stripping repeats until nothing changes**, because removing one part can join the text
+  around it into a tag. A value that still changes after ten passes is saved as empty.
+- **The tokenizer builds no document**, so nesting depth costs no stack.
+- **Identifiers are compared as stripped.** A refresh recognizes an article whose
+  identifier was saved with hidden characters by an earlier version, and does not add it
+  again.
+
+Files saved by earlier versions are not changed. The display sanitizes Feed data again,
+whatever was saved.
 
 ### Identity and file naming
 
@@ -109,7 +145,7 @@ The storage writer and Markdown rendering safeguards apply as before.
 
 ### Persistence
 
-Article markdown is stored in the same `{hash12}.md` files as feed entries, with the same `noyalib` frontmatter validation and serialization for title/summary/annotations (see above). Captured article bodies have been sanitized with DOMPurify; feed-supplied summaries are persisted as supplied. Reading stored content back and rendering it is a separate boundary — see [handling_persisted_content.md](handling_persisted_content.md).
+Article markdown is stored in the same `{hash12}.md` files as feed entries, with the same `noyalib` frontmatter validation and serialization for title/summary/annotations (see above). Captured article bodies have been sanitized with DOMPurify; feed-supplied summaries are [stripped](#stripping) before they are saved. Reading stored content back and rendering it is a separate boundary — see [handling_persisted_content.md](handling_persisted_content.md).
 
 Before HTML leaves the loader, an inert document snapshot records each available
 browser-selected `img.currentSrc` in `data-xaga-selected-src`. Normal, deadline,
@@ -129,8 +165,9 @@ keys the bytes sent to persistence. Failed or disabled capture retains the
 selected remote URL in Markdown without supplying bytes. Only successful image
 writes replace those remote references with local paths.
 
-Feed summaries bypass article conversion and can retain responsive-image HTML.
-Their rendering/recovery policy and externally edited Markdown are unchanged.
+Feed summaries bypass article conversion. [Stripping](#stripping) keeps their
+`<img src>` and removes responsive-image HTML. Their rendering/recovery policy and
+externally edited Markdown are unchanged.
 
 ## Native PDF downloads
 

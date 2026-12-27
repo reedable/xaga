@@ -11,8 +11,8 @@ pub mod embeddings;
 pub mod error;
 pub mod events;
 pub mod favorites;
+mod feed_sanitizer;
 pub mod fs;
-mod html_text;
 pub mod library;
 pub mod library_writer;
 pub(crate) mod md;
@@ -29,3 +29,4 @@ pub mod util;
 
 #[cfg(test)]
 mod test_log;
+mod visible_text;

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, FixedOffset, Utc};
 
-use crate::html_text::html_to_text;
+use crate::feed_sanitizer::{strip_html, strip_text, strip_to_text};
 use crate::types::{ArticleView, Entry, Feed, ManagedEntity as _};
 use crate::util::{feed_entry_id, normalize_url, url_hash12};
 
@@ -575,6 +575,9 @@ pub(crate) fn set_title(feed: &mut Atom, title: &str) {
 /// `fallback_id` when absent), merge in new entries (duplicates skipped, all sorted newest-first),
 /// replace the description, and refresh `<updated>`. Returns the newly-added entries as `AtomEntry`s (storage form — the
 /// caller converts to domain `Entry` only where it needs to). The parse error is returned as a `String`.
+///
+/// Security-critical: every Feed response enters here, and is untrusted. Each value taken from it
+/// must pass through `feed_sanitizer` before it is set on `atom`.
 pub(crate) fn apply_incoming_xml(
     atom: &mut Atom,
     incoming_raw: &str,
@@ -582,13 +585,12 @@ pub(crate) fn apply_incoming_xml(
 ) -> Result<Vec<AtomEntry>, String> {
     let incoming_atom: IncomingAtom = parse_incoming_atom(incoming_raw)?;
 
-    let feed_id = if incoming_atom.id.is_empty() {
+    let feed_id = strip_text(&incoming_atom.id);
+    atom.set_id(if feed_id.is_empty() {
         fallback_id.to_string()
     } else {
-        incoming_atom.id.clone()
-    };
-
-    atom.set_id(feed_id);
+        feed_id
+    });
 
     if atom.title().value.is_empty() {
         let fallback = self_link_url(atom)
@@ -943,26 +945,27 @@ pub(crate) fn atom_to_entry(feed: &Atom, e: &AtomEntry) -> Entry {
 
 // ── atom_parser  → Atom (internal merge helpers) ────────────────────────────────────
 
-/// Returns the title content from a feed-rs `Text`, or `fallback` if absent or empty.
-fn incoming_title<'a>(title: &'a Option<atom_parser::model::Text>, fallback: &'a str) -> &'a str {
+/// The publisher's title without its markup, or `fallback` when it has no text.
+fn incoming_title(title: &Option<atom_parser::model::Text>, fallback: &str) -> String {
     title
         .as_ref()
-        .filter(|t| !t.content.is_empty())
-        .map(|t| t.content.as_str())
-        .unwrap_or(fallback)
+        .map(|t| strip_to_text(&t.content))
+        .filter(|title| !title.is_empty())
+        .unwrap_or_else(|| fallback.to_string())
 }
 
-/// The publisher's description as plain text, or `None` when it has no text. Every
+/// The publisher's description without its markup, or `None` when it has no text. Every
 /// format can carry HTML here, including those that declare plain text.
 fn incoming_description(
     description: &Option<atom_parser::model::Text>,
 ) -> Option<atom_persistence::Text> {
-    let text = html_to_text(&description.as_ref()?.content);
+    let text = strip_to_text(&description.as_ref()?.content);
     (!text.is_empty()).then(|| atom_persistence::Text::plain(text))
 }
 
 /// Normalise every HTTP(S) link `href` on an entry in-place.
-/// Falls back to the raw href when `normalize_url` rejects the URL.
+/// Falls back to the raw href when `normalize_url` rejects the URL. `normalize_url`
+/// percent-encodes hidden characters, so only the raw href can still hold them.
 /// Used as a shared helper by `to_atom_entry`.
 fn normalize_entry_links(entry: &mut AtomEntry) {
     let links: Vec<atom_persistence::Link> = entry
@@ -975,7 +978,7 @@ fn normalize_entry_links(entry: &mut AtomEntry) {
             } else {
                 l.href().to_string()
             };
-            link.set_href(raw);
+            link.set_href(strip_text(&raw));
             link
         })
         .collect();
@@ -984,12 +987,12 @@ fn normalize_entry_links(entry: &mut AtomEntry) {
 
 fn to_atom_person(src: &atom_parser::model::Person) -> atom_persistence::Person {
     let mut person = atom_persistence::Person::default();
-    person.set_name(src.name.clone());
+    person.set_name(strip_text(&src.name));
     if let Some(email) = &src.email {
-        person.set_email(email.clone());
+        person.set_email(strip_text(email));
     }
     if let Some(uri) = &src.uri {
-        person.set_uri(uri.clone());
+        person.set_uri(strip_text(uri));
     }
     person
 }
@@ -1004,16 +1007,11 @@ fn to_atom_entry(
     feed_type: &atom_parser::model::FeedType,
     prefix: &str,
 ) -> AtomEntry {
-    let title = src
-        .title
-        .as_ref()
-        .map(|t| t.content.as_str())
-        .unwrap_or(src.id.as_str());
-
     // Derive a stable id: use the upstream id when present, otherwise hash the
     // first link href so the id is persisted and stays consistent across refreshes.
     let first_link_href = src.links.first().map(|l| l.href.as_str()).unwrap_or("");
-    let entry_id = feed_entry_id(&src.id, first_link_href);
+    let entry_id = feed_entry_id(&strip_text(&src.id), first_link_href);
+    let title = incoming_title(&src.title, &strip_to_text(&src.id));
 
     let mut entry = AtomEntry::default();
     entry.set_id(entry_id);
@@ -1036,18 +1034,22 @@ fn to_atom_entry(
             .map(|l| {
                 let mut link = atom_persistence::Link::default();
                 link.set_href(l.href.clone());
-                link.set_rel(l.rel.clone().unwrap_or_else(|| "alternate".to_string()));
+                link.set_rel(
+                    l.rel
+                        .as_deref()
+                        .map_or_else(|| "alternate".to_string(), strip_text),
+                );
                 link
             })
             .collect::<Vec<_>>(),
     );
     if let Some(summary) = &src.summary {
-        entry.set_summary(atom_persistence::Text::plain(summary.content.clone()));
+        entry.set_summary(atom_persistence::Text::plain(strip_html(&summary.content)));
     }
     if let Some(content) = &src.content {
         if let Some(body) = &content.body {
             let mut c = atom_persistence::Content::default();
-            c.set_value(body.clone());
+            c.set_value(strip_html(body));
             c.set_content_type("html".to_string());
             entry.set_content(c);
         }
@@ -1073,7 +1075,9 @@ fn to_atom_entry(
 /// premise somehow change, this assessment is void and unbounded `.atom`
 /// growth becomes a security risk.
 fn merge_entries(feed: &mut Atom, new_entries: Vec<AtomEntry>) -> Vec<AtomEntry> {
-    let existing_ids: HashSet<String> = feed.entries().iter().map(|e| e.id().to_string()).collect();
+    // Identifiers saved before Feed data was stripped can hold characters that the
+    // incoming ones no longer have.
+    let existing_ids: HashSet<String> = feed.entries().iter().map(|e| strip_text(e.id())).collect();
 
     let deleted_urls = deleted_urls(feed);
 
@@ -1201,8 +1205,8 @@ mod tests {
     }
 
     #[test]
-    fn every_feed_format_saves_its_description_as_plain_text() {
-        let expected = Some("Q&A for <curious> readers Weekly".to_owned());
+    fn every_feed_format_saves_its_description_without_tags_and_with_its_escaping() {
+        let expected = Some("Q&amp;A for &lt;curious&gt; readers Weekly".to_owned());
         for incoming in [
             rss_described(
                 "<description><![CDATA[<p>Q&amp;A for &lt;curious&gt; <b>read</b>ers</p><p>Weekly</p>]]></description>",
@@ -1241,6 +1245,78 @@ mod tests {
             refresh(&mut atom, &rss_described(incoming));
             assert_eq!(saved_description(&atom).as_deref(), expected);
         }
+    }
+
+    // ── Stripping ──────────────────────────────────────────────────────────────
+
+    #[test]
+    fn every_value_from_a_feed_is_stripped_before_it_is_saved() {
+        let hidden = "&#x202E;&#x200B;";
+        let incoming = format!(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>feed{hidden}</id>
+            <title type="html">Notes on &amp;lt;canvas&amp;gt;{hidden}&lt;script&gt;steal()&lt;/script&gt;</title>
+            <subtitle type="html">About &amp;lt;canvas&amp;gt;{hidden}&lt;img src=x onerror=steal()&gt;</subtitle>
+            <updated>2026-01-01T00:00:00Z</updated>
+            <entry><id>entry{hidden}</id>
+              <title type="html">Drawing with &amp;lt;canvas&amp;gt;{hidden}&lt;img src=x onerror=steal()&gt;</title>
+              <updated>2026-01-01T00:00:00Z</updated>
+              <author><name>Jane{hidden}</name><email>jane{hidden}@x.test</email><uri>https://x.test/{hidden}</uri></author>
+              <link rel="alternate{hidden}" href="https://x.test/a"/>
+              <link rel="related" href="not an address{hidden}"/>
+              <summary type="html">&lt;p onclick="steal()"&gt;Learn{hidden} &lt;b&gt;shapes&lt;/b&gt;&lt;/p&gt;&lt;script&gt;steal()&lt;/script&gt;</summary>
+              <content type="html">&lt;p style="x"&gt;Body{hidden}&lt;/p&gt;&lt;form&gt;&lt;input&gt;&lt;/form&gt;</content>
+            </entry></feed>"#
+        );
+        let atom = refreshed(&incoming);
+        let saved = String::from_utf8(atom_to_xml(&atom).unwrap()).unwrap();
+        for danger in ["\u{202E}", "\u{200B}", "steal", "onclick", "style", "input"] {
+            assert!(!saved.contains(danger), "{danger:?} is in {saved}");
+        }
+
+        let atom = parse_atom(&saved).unwrap();
+        assert_eq!(atom.id(), "feed");
+        assert_eq!(atom.title().value, "Notes on &lt;canvas&gt;");
+        assert_eq!(saved_description(&atom).unwrap(), "About &lt;canvas&gt;");
+        let entry = &atom.entries()[0];
+        assert_eq!(entry.id(), "entry");
+        assert_eq!(entry.links()[0].rel(), "alternate");
+        assert_eq!(entry.links()[1].href(), "not an address");
+        let author = &entry.authors()[0];
+        assert_eq!(author.name(), "Jane");
+        assert_eq!(author.email(), Some("jane@x.test"));
+        assert_eq!(author.uri(), Some("https://x.test/"));
+        assert_eq!(entry.content().unwrap().value(), Some("<p>Body</p>"));
+        // The values that go to the article's `.md` file.
+        let article = atom_to_entry(&atom, entry);
+        assert_eq!(article.title, "Drawing with &lt;canvas&gt;");
+        assert_eq!(article.summary.unwrap(), "<p>Learn <b>shapes</b></p>");
+        assert_eq!(article.url, "https://x.test/a");
+    }
+
+    #[test]
+    fn a_title_with_no_text_left_falls_back_as_a_missing_one_does() {
+        let atom = refreshed(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>F</title>
+            <updated>2026-01-01T00:00:00Z</updated>
+            <entry><id>entry</id><title type="html">&lt;img src=x&gt;</title>
+            <updated>2026-01-01T00:00:00Z</updated><link href="https://x.test/a"/></entry></feed>"#,
+        );
+        assert_eq!(atom.entries()[0].title().value, "entry");
+    }
+
+    #[test]
+    fn a_refresh_finds_an_article_saved_with_hidden_characters_in_its_identifier() {
+        let feed = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>f</id><title>F</title>
+            <updated>2026-01-01T00:00:00Z</updated><entry><id>en\u{200B}try</id><title>E</title>
+            <updated>2026-01-01T00:00:00Z</updated><link href=\"https://x.test/a\"/></entry></feed>";
+        let mut saved = parse_atom(feed).unwrap();
+        assert_eq!(saved.entries()[0].id(), "en\u{200B}try");
+        assert!(
+            apply_incoming_xml(&mut saved, feed, "f")
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(saved.entries()[0].id(), "en\u{200B}try");
     }
 
     // ── Entry dates ────────────────────────────────────────────────────────────

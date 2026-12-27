@@ -109,6 +109,7 @@ const SUMMARY_RULES: Config = {
     "meter",
     "progress",
     "dialog",
+    "bdo",
   ],
   FORBID_ATTR: ["style", "class", "popover"],
   ALLOW_DATA_ATTR: false,

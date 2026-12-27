@@ -285,7 +285,7 @@ upgrade pending.
 ## Feed descriptions in 0.33
 
 A saved Feed's `.atom` file gains the publisher's description as its Atom
-`<subtitle>`, in plain text. See [Feed description](../runtime/feed_refresh.md#feed-description).
+`<subtitle>`, without tags. See [Feed description](../runtime/feed_refresh.md#feed-description).
 The explicit upgrade advances the manifest without rewriting Feed files. Each Feed
 gains its description at its next successful refresh.
 
