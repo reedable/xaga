@@ -82,7 +82,11 @@ export default function FavoriteTree({
   const { pushError } = useErrorSink();
   const [storageKey, setStorageKey] = useState<string>();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
-  const [dragging, setDragging] = useState(false);
+  const [dragged, setDragged] = useState<FavoriteNodeRef>();
+  // Where a drop would move the dragged row: a folder's ID, or null for the
+  // top level. Undefined while no drop is possible.
+  const [dropParent, setDropParent] = useState<string | null>();
+  const lastEntered = useRef<EventTarget>(null);
   const [busy, setBusy] = useState(false);
 
   const [folderDraft, setFolderDraft] = useState<FolderDraft>();
@@ -238,11 +242,16 @@ export default function FavoriteTree({
     if (deleted) setDeletion(undefined);
   }
 
+  function endDrag() {
+    setDragged(undefined);
+    setDropParent(undefined);
+  }
+
   function drop(event: DragEvent, parent: string | null) {
     if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
     event.preventDefault();
     event.stopPropagation();
-    setDragging(false);
+    endDrag();
     if (readOnly || busy) return;
 
     try {
@@ -255,12 +264,23 @@ export default function FavoriteTree({
     }
   }
 
-  function allowDrop(event: DragEvent) {
-    if (!readOnly && !busy && event.dataTransfer.types.includes(DRAG_TYPE)) {
-      event.preventDefault();
-      event.stopPropagation();
-      event.dataTransfer.dropEffect = "move";
+  function allowDrop(event: DragEvent, parent: string | null) {
+    if (readOnly || busy || !event.dataTransfer.types.includes(DRAG_TYPE))
+      return;
+    event.stopPropagation();
+    // A folder cannot move into itself or a folder within it.
+    if (
+      dragged?.type === "group" &&
+      event.currentTarget.closest(
+        `[data-favorite-group="${CSS.escape(dragged.id)}"]`
+      )
+    ) {
+      setDropParent(undefined);
+      return;
     }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    setDropParent(parent);
   }
 
   function render(nodes: ResolvedFavoriteNode[], depth = 0): ReactNode {
@@ -272,11 +292,14 @@ export default function FavoriteTree({
       return (
         <div
           key={favoriteKey(node.reference)}
-          className={css.TreeNode}
+          className={cx(
+            css.TreeNode,
+            group && dropParent === group.id && css.DropTarget
+          )}
           data-favorite-group={group?.id}
           draggable={!readOnly && !busy}
           onDragStart={(event) => {
-            setDragging(true);
+            setDragged(node.reference);
             event.stopPropagation();
             event.dataTransfer.setData(
               DRAG_TYPE,
@@ -284,8 +307,8 @@ export default function FavoriteTree({
             );
             event.dataTransfer.effectAllowed = "move";
           }}
-          onDragEnd={() => setDragging(false)}
-          onDragOver={group ? allowDrop : undefined}
+          onDragEnd={endDrag}
+          onDragOver={group ? (event) => allowDrop(event, group.id) : undefined}
           onDrop={group ? (event) => drop(event, group.id) : undefined}
         >
           <div
@@ -364,12 +387,20 @@ export default function FavoriteTree({
     <>
       <div
         ref={rootRef}
-        className={css.RootDrop}
-        onDragOver={allowDrop}
+        className={cx(css.RootDrop, dropParent === null && css.DropTarget)}
+        // Entering a row comes before leaving the last one, so only leaving the
+        // row that was entered last leaves the list.
+        onDragEnter={(event) => {
+          lastEntered.current = event.target;
+        }}
+        onDragLeave={(event) => {
+          if (event.target === lastEntered.current) setDropParent(undefined);
+        }}
+        onDragOver={(event) => allowDrop(event, null)}
         onDrop={(event) => drop(event, null)}
       >
         {render(visibleNodes)}
-        {dragging && (
+        {dragged && (
           <div className={css.RootDestination}>
             Move to top level of Favorites
           </div>

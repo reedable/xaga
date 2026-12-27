@@ -1,3 +1,24 @@
+/* The area that receives a drop: a folder with its contents, or the whole list.
+   It is drawn over the sticky headings, whose backgrounds are opaque. */
+.DropTarget {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    border: 0.125rem solid var(--control-accent);
+    border-radius: 0.375rem;
+    background-color: color-mix(
+      in srgb,
+      var(--control-accent) 15%,
+      transparent
+    );
+    pointer-events: none;
+  }
+}
+
 .RootDrop {
   min-height: 2.5rem;
 
