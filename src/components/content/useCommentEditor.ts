@@ -53,10 +53,10 @@ export function useCommentEditor(
         const done = Promise.resolve(previous).then(async () => {
           let success = false;
           try {
-            const article = await platform.setArticleNote(
+            const article = await platform.setArticleComment(
               entryId,
               annotationId,
-              value
+              value || null
             );
             this.saved = value;
             if (this.active) this.onSaved?.(article);

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use ts_rs::{Config, TS};
 use xaga_core::domain::{
     Annotation, AnnotationPayload, Article, ArticlePayload, ArticleView, Entry, EntryPayload, Feed,
-    Kind, Reference, ResourceReference, TagValues, Topic,
+    Kind, Knowable, Reference, ResourceReference, TagValues, Topic, capabilities_typescript,
 };
 use xaga_core::embeddings::{
     AllEntitiesCounts, EmbeddingStartupState, EmbeddingStartupStatus, RebuildEstimate, TagCounts,
@@ -72,6 +72,11 @@ fn names() -> String {
         list("ERROR_CODE", "ErrorCode", &codes),
     ]
     .concat()
+}
+
+fn capabilities() -> String {
+    let config = Config::new().with_large_int("number");
+    format!("{HEADER}{}", capabilities_typescript(&config))
 }
 
 fn types() -> String {
@@ -219,8 +224,8 @@ fn samples() -> String {
             },
             Reference::Note { id: "note".into() },
         ],
-        member_ids: Some(vec!["never sent".into()]),
-        file: None,
+        member_ids: Knowable::Known(vec!["never sent".into()]),
+        file: Default::default(),
     };
     let entry = || Entry::sample("entry");
     let known_entry = || {
@@ -249,7 +254,7 @@ fn samples() -> String {
         text: vec!["Text".into()],
         occurrence: vec![0],
         color: "yellow".into(),
-        content: String::new(),
+        comment: None,
         created_at: "2026-01-01T00:00:00Z".into(),
     };
     let plain_annotation = || annotation(TagValues::Unknown, vec![]);
@@ -291,6 +296,7 @@ fn samples() -> String {
         converted: 1,
         unchanged: 2,
         reconciled: 3,
+        skipped: vec!["skipped.md".into()],
         errors: vec!["Error".into()],
     };
     let status = |read_only_cause: Option<LibraryReadOnlyCause>| LibraryStatus {
@@ -318,14 +324,14 @@ fn samples() -> String {
         "entry": [entry(), known_entry(), no_resource()],
         "article": [
             Article {
-                note: None,
+                comment: None,
                 meta: entry(),
                 content: "Text".into(),
                 annotations: vec![],
                 favicon: None,
             },
             Article {
-                note: Some("Comment".into()),
+                comment: Some("Comment".into()),
                 meta: known_entry(),
                 content: "Text".into(),
                 annotations: vec![
@@ -583,6 +589,7 @@ fn generated_typescript_is_current() {
     let update = std::env::var_os("XAGA_UPDATE_TYPES").is_some();
     for (file, expected) in [
         ("generated/names.ts", names()),
+        ("generated/capabilities.ts", capabilities()),
         ("native/generated/types.ts", types()),
         ("native/generated/samples.json", samples()),
     ] {

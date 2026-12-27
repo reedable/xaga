@@ -16,6 +16,7 @@ import { emptySite } from "./sites";
 
 const feed: Feed = {
   __kind: "feed",
+  articleView: null,
   id: "feed",
   title: "Feed",
   createdAt: "2026-01-01",
@@ -26,7 +27,7 @@ const feed: Feed = {
   savedCount: 0,
   isFavorite: false,
 };
-const topic: Topic = { ...feed, __kind: "topic", id: "topic" };
+const topic: Topic = { ...feed, __kind: "topic", threshold: null, id: "topic" };
 
 it("recognizes Feed and Topic as managed collections even when loaded members differ from counts", () => {
   for (const value of [feed, topic]) {

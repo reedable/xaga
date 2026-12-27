@@ -10,35 +10,12 @@ use serde::{Deserialize, Serialize, Serializer};
 /// Palette identifiers shared by article markings and annotation swatches.
 pub const COLOR_NAMES: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "violet"];
 
-// ── Entities + capabilities (TS intersections → Rust supertraits) ───────────────
-
-pub trait Entity {
-    fn id(&self) -> &str;
-    fn title(&self) -> &str;
-}
-
-/// An entity with an independent managed record and lifecycle.
-pub trait ManagedEntity: Entity {
-    fn created_at(&self) -> &str;
-    fn updated_at(&self) -> Option<&str>;
-    /// Optional blurb. `None` for entities without one.
-    fn summary(&self) -> Option<&str> {
-        None
-    }
-    /// ISO-8601 publish date, if known.
-    fn published_at(&self) -> Option<&str> {
-        None
-    }
-    /// Whether this is an Entry, whose date never lies in the future.
-    fn is_entry(&self) -> bool {
-        false
-    }
-}
-
-/// The date of an entity as of now. See [`effective_at_as`].
-pub(crate) fn effective_at(entity: &impl ManagedEntity) -> Option<DateTime<Utc>> {
-    effective_at_as(entity, Utc::now())
-}
+mod capabilities;
+#[cfg(feature = "typescript")]
+pub use capabilities::typescript as capabilities_typescript;
+pub use capabilities::{
+    Colorable, Commentable, Countable, Document, Entity, Favoritable, ManagedEntity, WebResource,
+};
 
 /// The date of an entity as of `now`: the update time, else the publication
 /// time, else the creation time, taking the first that parses, is not the Unix
@@ -49,7 +26,7 @@ pub(crate) fn effective_at(entity: &impl ManagedEntity) -> Option<DateTime<Utc>>
 /// criteria use it. `getEntityDate` in `src/utils/formatDate.ts` repeats the
 /// precedence for the WebView; change both together.
 pub(crate) fn effective_at_as(
-    entity: &impl ManagedEntity,
+    entity: &(impl ManagedEntity + ?Sized),
     now: DateTime<Utc>,
 ) -> Option<DateTime<Utc>> {
     let no_future = entity.is_entry();
@@ -88,25 +65,6 @@ fn parse_date(value: &str) -> Option<DateTime<Utc>> {
                 .and_then(|date| date.and_hms_opt(0, 0, 0))
                 .map(|date| date.and_utc())
         })
-}
-
-pub trait WebResource: ManagedEntity {
-    fn url(&self) -> &str;
-}
-pub trait Document: ManagedEntity {
-    fn content(&self) -> &str;
-}
-/// Authoritative summary counts — independent of `members.len()` (live fetch can diverge).
-pub trait Countable {
-    fn entry_count(&self) -> usize;
-    fn unread_count(&self) -> usize;
-    fn saved_count(&self) -> usize;
-}
-pub trait Favoritable: ManagedEntity {
-    fn is_favorite(&self) -> bool;
-}
-pub trait Colorable: ManagedEntity {
-    fn color(&self) -> Option<&str>;
 }
 
 // Collection covers Feed, Topic, and the derived Site grouping. ManagedCollection<T>
@@ -197,6 +155,11 @@ impl From<&Reference> for Kind {
     }
 }
 
+/// Text that may be absent. An empty string from a file or a form means that there is none.
+pub(crate) fn non_empty(text: Option<String>) -> Option<String> {
+    text.filter(|text| !text.is_empty())
+}
+
 // ── Entry ─────────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone)]
@@ -204,10 +167,8 @@ pub struct Entry {
     pub is_trashed: bool,
     pub resource_reference: ResourceReference,
     /// Whether the article has a comment of its own, as opposed to one on an annotation.
-    /// None when the source cannot report it.
-    pub(crate) has_comment: Option<bool>,
-    /// None when the source cannot report whether the article has annotations.
-    pub(crate) has_annotations: Option<bool>,
+    pub(crate) has_comment: Knowable<bool>,
+    pub(crate) has_annotations: Knowable<bool>,
     /// Readable file labels; an empty list explicitly carries no assignments.
     pub tags: TagValues,
     pub tag_ids: TagValues,
@@ -222,30 +183,52 @@ pub struct Entry {
     pub is_favorite: bool,
     /// The bookmark color (from `Colorable`); `None` when uncolored.
     pub color: Option<String>,
-    /// When the latest bookmark import listed the article. `None` when none did, and in
-    /// entries built from the index's summary columns.
-    pub imported_at: Option<String>,
+    /// When the latest bookmark import listed the article. The index's summary columns do
+    /// not report it.
+    pub imported_at: Knowable<Option<String>>,
 }
 
-/// Tag names or IDs carried in an entity snapshot.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// A value that its source may not report. `None` always means that there is none.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum TagValues {
-    Known(Vec<String>),
+pub enum Knowable<T> {
+    Known(T),
     #[default]
     Unknown,
 }
 
-impl TagValues {
-    pub(crate) fn as_deref(&self) -> Option<&[String]> {
+impl<T> Knowable<T> {
+    /// The value from a source that has none when it cannot report one.
+    pub(crate) fn from_source(value: Option<T>) -> Self {
+        value.map_or(Self::Unknown, Self::Known)
+    }
+
+    /// The value, for callers that treat an unreported one as missing.
+    pub fn known(self) -> Option<T> {
         match self {
-            Self::Known(ids) => Some(ids),
+            Self::Known(value) => Some(value),
             Self::Unknown => None,
+        }
+    }
+
+    pub(crate) fn as_ref(&self) -> Knowable<&T> {
+        match self {
+            Self::Known(value) => Knowable::Known(value),
+            Self::Unknown => Knowable::Unknown,
         }
     }
 
     fn is_unknown(&self) -> bool {
         matches!(self, Self::Unknown)
+    }
+}
+
+/// Tag names or IDs carried in an entity snapshot.
+pub type TagValues = Knowable<Vec<String>>;
+
+impl TagValues {
+    pub(crate) fn as_deref(&self) -> Option<&[String]> {
+        self.as_ref().known().map(Vec::as_slice)
     }
 }
 
@@ -274,8 +257,8 @@ impl Entry {
         Self {
             is_trashed: false,
             resource_reference: ResourceReference::Unknown,
-            has_comment: None,
-            has_annotations: None,
+            has_comment: Knowable::Unknown,
+            has_annotations: Knowable::Unknown,
             tags: TagValues::Unknown,
             tag_ids: TagValues::Unknown,
             id: id.into(),
@@ -288,7 +271,7 @@ impl Entry {
             is_unread: true,
             is_favorite: false,
             color: None,
-            imported_at: None,
+            imported_at: Knowable::Unknown,
         }
     }
 }
@@ -362,7 +345,7 @@ impl<'a> EntryPayload<'a> {
             is_trashed: entry.is_trashed,
             is_favorite: entry.is_favorite,
             color: entry.color.as_deref(),
-            effective_at: effective_at(entry),
+            effective_at: entry.effective_at(),
         }
     }
 }
@@ -454,11 +437,11 @@ pub struct Feed {
     /// The article IDs the saved `.atom` lists, when a Feed write read them, so the
     /// index can record each article's Feeds. Never sent to the frontend.
     #[serde(skip)]
-    pub member_ids: Option<Vec<String>>,
+    pub member_ids: Knowable<Vec<String>>,
     /// The saved `.atom` these values came from, so the index can tell whether its copy
     /// is current. Never sent to the frontend.
     #[serde(skip)]
-    pub file: Option<crate::fs::FileStamp>,
+    pub file: Knowable<crate::fs::FileStamp>,
 }
 
 impl Entity for Feed {
@@ -494,6 +477,9 @@ impl Countable for Feed {
     }
     fn saved_count(&self) -> usize {
         self.saved_count
+    }
+    fn count_pending(&self) -> bool {
+        self.count_pending
     }
 }
 impl Favoritable for Feed {
@@ -555,6 +541,9 @@ impl Countable for Topic {
     fn saved_count(&self) -> usize {
         self.saved_count
     }
+    fn count_pending(&self) -> bool {
+        self.count_pending
+    }
 }
 impl Favoritable for Topic {
     fn is_favorite(&self) -> bool {
@@ -566,8 +555,8 @@ impl Favoritable for Topic {
 
 #[derive(Debug, Clone)]
 pub struct Article {
-    /// Whole-article comment from Entry frontmatter `note`, independent of color.
-    pub note: Option<String>,
+    /// Whole-article comment, independent of color.
+    pub comment: Option<String>,
     pub meta: Entry,
     pub content: String,
     pub annotations: Vec<Annotation>,
@@ -579,7 +568,7 @@ pub struct Article {
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS), ts(rename = "Article"))]
 #[serde(rename_all = "camelCase")]
 pub struct ArticlePayload<'a> {
-    note: Option<&'a str>,
+    comment: Option<&'a str>,
     #[serde(flatten)]
     meta: EntryPayload<'a>,
     content: &'a str,
@@ -604,7 +593,7 @@ pub struct AnnotationPayload<'a> {
 impl<'a> From<&'a Article> for ArticlePayload<'a> {
     fn from(article: &'a Article) -> Self {
         Self {
-            note: article.note.as_deref(),
+            comment: article.comment.as_deref(),
             meta: (&article.meta).into(),
             content: &article.content,
             annotations: article
@@ -647,6 +636,9 @@ impl ManagedEntity for Article {
     fn published_at(&self) -> Option<&str> {
         self.meta.published_at()
     }
+    fn is_entry(&self) -> bool {
+        true
+    }
 }
 impl WebResource for Article {
     fn url(&self) -> &str {
@@ -658,13 +650,18 @@ impl Colorable for Article {
         self.meta.color()
     }
 }
+impl Commentable for Article {
+    fn comment(&self) -> Option<&str> {
+        self.comment.as_deref()
+    }
+}
 impl Document for Article {
     fn content(&self) -> &str {
         &self.content
     }
 }
 
-// ── Note (content entity with no web presence; counterpart to Article) ──────────
+// ── Note (a standalone document with no web presence; counterpart to Article) ──────────
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Note {
@@ -672,6 +669,7 @@ pub struct Note {
     pub title: String,
     pub created_at: String,
     pub updated_at: Option<String>,
+    pub comment: Option<String>,
     pub content: String,
     pub color: Option<String>,
 }
@@ -692,6 +690,11 @@ impl ManagedEntity for Note {
         self.updated_at.as_deref()
     }
 }
+impl Commentable for Note {
+    fn comment(&self) -> Option<&str> {
+        self.comment.as_deref()
+    }
+}
 impl Document for Note {
     fn content(&self) -> &str {
         &self.content
@@ -703,7 +706,7 @@ impl Colorable for Note {
     }
 }
 
-// ── Annotation (a Document on a span of an article) ─────────────────────────────
+// ── Annotation (a colored span of an article, with an optional comment) ──────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -726,9 +729,8 @@ pub struct Annotation {
     /// 0-based occurrence index for each corresponding entry in `text`.
     pub occurrence: Vec<u32>,
     pub color: String,
-    /// `content` (from `Document`) = the user's comment on the highlight (was `note`);
-    /// `""` for a plain highlight.
-    pub content: String,
+    /// The user's comment on the highlight.
+    pub comment: Option<String>,
     pub created_at: String,
 }
 
@@ -744,13 +746,10 @@ impl ManagedEntity for Annotation {
     fn created_at(&self) -> &str {
         &self.created_at
     }
-    fn updated_at(&self) -> Option<&str> {
-        None
-    }
 }
-impl Document for Annotation {
-    fn content(&self) -> &str {
-        &self.content
+impl Commentable for Annotation {
+    fn comment(&self) -> Option<&str> {
+        self.comment.as_deref()
     }
 }
 impl Colorable for Annotation {
@@ -772,11 +771,11 @@ mod effective_date_tests {
     fn entry(updated: Option<&str>, published: Option<&str>, created: &str) -> Entry {
         Entry {
             resource_reference: Default::default(),
-            imported_at: None,
+            imported_at: Knowable::Unknown,
             tag_ids: Default::default(),
             is_trashed: false,
-            has_comment: None,
-            has_annotations: None,
+            has_comment: Knowable::Unknown,
+            has_annotations: Knowable::Unknown,
             id: "entry".into(),
             url: "https://example.org".into(),
             title: "Title".into(),

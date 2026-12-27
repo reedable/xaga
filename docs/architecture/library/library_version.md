@@ -83,8 +83,8 @@ upgrade workflow.
 
 ## Article comments in 0.20
 
-The 0.20 format adds optional Entry frontmatter `note` for a whole-article comment,
-independent of bookmark color and passage annotation comments. Existing entries
+The 0.20 format adds optional Entry frontmatter `note` for a whole-article comment
+([`comment` since 0.35](#comments-in-035)), independent of bookmark color and passage annotation comments. Existing entries
 without the field have no comment. Explicit upgrade advances the manifest through
 the shared converter without rewriting existing entries solely to add a field.
 See the [comment storage contract](organization_model.md#reading-state-bookmarks-and-color).
@@ -216,6 +216,24 @@ the library version and leaves existing Feed files readable. Feed writes preserv
 the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
+
+## Comments in 0.35
+
+Explicit upgrade renames the frontmatter `note` of an article, and of each of its
+annotations, to `comment`. It covers Entries, PDF companions, and Trash, and
+replaces only the key, so the comment and the rest of the file keep their bytes. An
+empty string loses its key. Annotations keep their embeddings, because the comment
+text that their checksums cover does not change.
+
+Only the upgrade reads `note`. An older library opened read-only shows no comments
+until it is upgraded.
+
+The upgrade leaves a file unchanged, lists it in the report, and continues when an
+article or one of its annotations has a `comment` property beside `note`, or has one that
+is not text. Another program could have written that property, and Xaga cannot tell which
+one the user wants. A skipped file does not keep the upgrade pending. The app shows the
+list and waits for the user before restarting, and the CLI prints it. A failed write
+leaves the manifest pending, and rerunning the upgrade renames only what is left.
 
 ## Feed details in the index in 0.34
 

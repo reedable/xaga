@@ -13,5 +13,5 @@ it("rejects remote and unrelated references", () => {
     false
   );
   expect(isLocalFaviconReference("../other/favicon.png")).toBe(false);
-  expect(isLocalFaviconReference(undefined)).toBe(false);
+  expect(isLocalFaviconReference(null)).toBe(false);
 });

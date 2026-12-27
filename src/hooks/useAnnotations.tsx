@@ -51,7 +51,7 @@ export function useAnnotations(abortControllerRef: RefObject<AbortController>) {
         setAnnotations((current) =>
           current.map((annotation) => {
             return annotation.id === annotationId && updated
-              ? { ...annotation, content: updated.content }
+              ? { ...annotation, comment: updated.comment }
               : annotation;
           })
         );

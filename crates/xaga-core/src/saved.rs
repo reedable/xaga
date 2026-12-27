@@ -2,14 +2,14 @@
 //! `embeddings::db::filter::saved_derived` mirror them for indexed queries without
 //! materializing rows in Rust.
 
-use crate::domain::{Entry, Kind};
+use crate::domain::{Entry, Kind, Knowable};
 
 pub(crate) const ANNOTATION_IS_SAVED: bool = true;
 
 pub(crate) fn entry_is_saved(entry: &Entry) -> bool {
     entry.color.is_some()
-        || entry.has_comment == Some(true)
-        || entry.has_annotations == Some(true)
+        || entry.has_comment == Knowable::Known(true)
+        || entry.has_annotations == Knowable::Known(true)
         || [&entry.tags, &entry.tag_ids]
             .iter()
             .any(|tags| tags.as_deref().is_some_and(|tags| !tags.is_empty()))

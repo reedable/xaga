@@ -68,7 +68,7 @@ export default function EditFeedDialog({
 
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
-  const [articleView, setArticleView] = useState<Feed["articleView"]>();
+  const [articleView, setArticleView] = useState<Feed["articleView"]>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -87,7 +87,7 @@ export default function EditFeedDialog({
       resetFavorite();
       setTitle(feed?.title ?? "");
       setUrl(feed?.url ?? "");
-      setArticleView(feed?.articleView);
+      setArticleView(feed?.articleView ?? null);
     }
     wasOpen.current = open;
   }, [open, feed, resetFavorite]);
@@ -309,9 +309,7 @@ export default function EditFeedDialog({
                     onChange={(event) => {
                       const value = event.target.value;
                       setArticleView(
-                        value === "summary" || value === "reader"
-                          ? value
-                          : undefined
+                        value === "summary" || value === "reader" ? value : null
                       );
                     }}
                     disabled={busy || readOnly || entitySaved}

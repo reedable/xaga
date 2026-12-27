@@ -140,13 +140,13 @@ pub(super) enum Op {
         article_id: String,
         old_id: String,
         annotation: Annotation,
-        preserve_note: bool,
+        preserve_comment: bool,
         resp: oneshot::Sender<Result<Article, WriterError>>,
     },
-    SetAnnotationNote {
+    SetAnnotationComment {
         article_id: String,
         annotation_id: String,
-        note: String,
+        comment: Option<String>,
         resp: oneshot::Sender<Result<Article, WriterError>>,
     },
     DeleteAnnotation {
@@ -205,9 +205,9 @@ pub(super) enum Op {
         to_trash: bool,
         resp: oneshot::Sender<Result<(), WriterError>>,
     },
-    SetArticleNote {
+    SetArticleComment {
         id: String,
-        note: Option<String>,
+        comment: Option<String>,
         resp: oneshot::Sender<Result<Article, WriterError>>,
     },
     SetEntryColor {
@@ -331,7 +331,7 @@ impl Op {
             | Op::SaveArticle { id, .. }
             | Op::AddAnnotation { article_id: id, .. }
             | Op::ReplaceAnnotation { article_id: id, .. }
-            | Op::SetAnnotationNote { article_id: id, .. }
+            | Op::SetAnnotationComment { article_id: id, .. }
             | Op::DeleteAnnotation { article_id: id, .. }
             | Op::PatchTagLabels { id, .. }
             | Op::SetAnnotationTag { article_id: id, .. }
@@ -340,7 +340,7 @@ impl Op {
             | Op::BeginTrashDeletion { id, .. }
             | Op::FinishTrashDeletion { id, .. }
             | Op::MoveArticle { id, .. }
-            | Op::SetArticleNote { id, .. }
+            | Op::SetArticleComment { id, .. }
             | Op::SetEntryColor { id, .. } => format!("entry/{id}"),
             Op::SavePdf { url, .. }
             | Op::EnsureHistoryPdfIdentity { url, .. }
@@ -393,7 +393,7 @@ impl Op {
             Op::SaveArticle { .. } => "save_article",
             Op::AddAnnotation { .. } => "add_annotation",
             Op::ReplaceAnnotation { .. } => "replace_annotation",
-            Op::SetAnnotationNote { .. } => "set_annotation_note",
+            Op::SetAnnotationComment { .. } => "set_annotation_comment",
             Op::DeleteAnnotation { .. } => "delete_annotation",
             Op::PatchTagLabels { .. } => "patch_tag_labels",
             Op::SetEntryTag { .. } => "set_entry_tag",
@@ -402,7 +402,7 @@ impl Op {
             Op::BeginTrashDeletion { .. } => "begin_trash_deletion",
             Op::FinishTrashDeletion { .. } => "finish_trash_deletion",
             Op::MoveArticle { .. } => "move_article",
-            Op::SetArticleNote { .. } => "set_article_note",
+            Op::SetArticleComment { .. } => "set_article_comment",
             Op::SetEntryColor { .. } => "set_entry_color",
             Op::BookmarkEntry { .. } => "bookmark_entry",
             Op::SaveTopic { .. } => "save_topic",
@@ -451,7 +451,7 @@ impl Op {
             }
             Op::AddAnnotation { resp, .. } => drop(resp.send(Err(error()))),
             Op::ReplaceAnnotation { resp, .. } => drop(resp.send(Err(error()))),
-            Op::SetAnnotationNote { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetAnnotationComment { resp, .. } => drop(resp.send(Err(error()))),
             Op::DeleteAnnotation { resp, .. } => drop(resp.send(Err(error()))),
             Op::PatchTagLabels { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetEntryTag { resp, .. } => drop(resp.send(Err(error()))),
@@ -460,7 +460,7 @@ impl Op {
             Op::BeginTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
             Op::FinishTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
             Op::MoveArticle { resp, .. } => drop(resp.send(Err(error()))),
-            Op::SetArticleNote { resp, .. } => drop(resp.send(Err(error()))),
+            Op::SetArticleComment { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetEntryColor { resp, .. } => drop(resp.send(Err(error()))),
             Op::BookmarkEntry { resp, .. } => drop(resp.send(Err(error()))),
             Op::SaveTopic { resp, .. } => drop(resp.send(Err(error()))),
@@ -852,7 +852,7 @@ impl Op {
                 article_id,
                 old_id,
                 annotation,
-                preserve_note,
+                preserve_comment,
                 resp,
             } => {
                 let r = articles::replace_annotation(
@@ -860,24 +860,24 @@ impl Op {
                     &article_id,
                     &old_id,
                     annotation,
-                    preserve_note,
+                    preserve_comment,
                     token,
                 )
                 .await
                 .map_err(WriterError::from);
                 let _ = resp.send(r);
             }
-            Op::SetAnnotationNote {
+            Op::SetAnnotationComment {
                 article_id,
                 annotation_id,
-                note,
+                comment,
                 resp,
             } => {
-                let result = articles::set_annotation_note(
+                let result = articles::set_annotation_comment(
                     library_dir,
                     &article_id,
                     &annotation_id,
-                    note,
+                    comment,
                     token,
                 )
                 .await
@@ -966,8 +966,8 @@ impl Op {
                     .map_err(WriterError::from);
                 let _ = resp.send(result);
             }
-            Op::SetArticleNote { id, note, resp } => {
-                let result = articles::set_article_note(library_dir, &id, note, token)
+            Op::SetArticleComment { id, comment, resp } => {
+                let result = articles::set_article_comment(library_dir, &id, comment, token)
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(result);

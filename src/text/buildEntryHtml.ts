@@ -97,7 +97,7 @@ export interface SerializedAnnotation {
   text: string[];
   occurrence: number[];
   color: string;
-  note: string | null;
+  comment: string | null;
 }
 
 // ── Builder ───────────────────────────────────────────────────────────────────
@@ -362,7 +362,7 @@ export function buildEntryHtml(
 
     // Apply one segment of an annotation highlight to the document.
     // segText is the exact string to find; targetOcc is the 0-based occurrence index.
-    function applyHighlightSegment(id, segText, targetOcc, color, note) {
+    function applyHighlightSegment(id, segText, targetOcc, color, comment) {
       var walker = makeTextWalker(__ARTICLE__);
       var count = 0;
       var node;
@@ -381,7 +381,7 @@ export function buildEntryHtml(
               mark.dataset.annId = id;
               mark.dataset.annText = segText;
               mark.dataset.annColor = color;
-              if (note) mark.title = note;
+              if (comment) mark.title = comment;
               range.surroundContents(mark);
 
               (function(m) {
@@ -411,7 +411,7 @@ export function buildEntryHtml(
     // Apply all segments of an annotation (ann.text[] / ann.occurrence[]).
     function applyHighlight(ann) {
       for (var i = 0; i < ann.text.length; i++) {
-        applyHighlightSegment(ann.id, ann.text[i], ann.occurrence[i], ann.color, ann.note);
+        applyHighlightSegment(ann.id, ann.text[i], ann.occurrence[i], ann.color, ann.comment);
       }
     }
 

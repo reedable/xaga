@@ -13,26 +13,18 @@ import type {
 } from "../../types";
 
 // The payload shapes are generated from Rust. This module adds only what the UI
-// needs on top of them: `__kind`, `undefined` in place of null, and UI containers.
-
-type NullsToUndefined<T> = {
-  [K in keyof T]: null extends T[K] ? Exclude<T[K], null> | undefined : T[K];
-};
-
-const nullsToUndefined = <T extends object>(payload: T) =>
-  Object.fromEntries(
-    Object.entries(payload).map(([key, value]) => [key, value ?? undefined])
-  ) as NullsToUndefined<T>;
+// needs on top of them: `__kind` and UI containers. A null means that there is none, and
+// an absent key that the value is not known, so neither is turned into the other.
 
 const toFeed = (feed: z.infer<typeof generated.feedSchema>): Feed => ({
-  ...nullsToUndefined(feed),
+  ...feed,
   __kind: "feed",
   members: [],
 });
 export const FeedSchema = generated.feedSchema.transform(toFeed);
 
 const toTopic = (topic: z.infer<typeof generated.topicSchema>): Topic => ({
-  ...nullsToUndefined(topic),
+  ...topic,
   __kind: "topic",
 });
 export const TopicSchema = generated.topicSchema.transform(toTopic);
@@ -43,16 +35,11 @@ export const SimilarTopicsSchema = z
 
 const toEntry = ({
   tags: _tags,
-  reference,
   isTrashed,
-  effectiveAt,
   ...entry
 }: z.infer<typeof generated.entrySchema>): Entry => ({
-  ...nullsToUndefined(entry),
+  ...entry,
   __kind: "entry",
-  // Null is a value here: a saved Entry without a resource.
-  reference,
-  effectiveAt,
   ...(isTrashed && { isTrashed }),
 });
 export const EntrySchema = generated.entrySchema.transform(toEntry);
@@ -67,12 +54,12 @@ const toAnnotation = ({
 });
 
 export const ArticleSchema = generated.articleSchema.transform(
-  ({ note, content, annotations, favicon, ...entry }): Article => ({
+  ({ comment, content, annotations, favicon, ...entry }): Article => ({
     ...toEntry(entry),
-    note: note ?? undefined,
+    comment,
     content,
     annotations: annotations.map(toAnnotation),
-    favicon: favicon ?? undefined,
+    favicon,
   })
 );
 
@@ -90,7 +77,7 @@ const toListEntity = ({
         reference,
         isUnread,
         isFavorite,
-        color: color || undefined,
+        color,
       }
     : { ...entity, __kind: "annotation", reference, color: color ?? "" };
 export const ListEntitySchema =
@@ -148,7 +135,10 @@ export const EmbeddedEntitySchema = z.discriminatedUnion("kind", [
         createdAt,
         updatedAt,
         similarity,
-      }): PartialAnnotation & { updatedAt?: string; similarity: number } => ({
+      }): PartialAnnotation & {
+        updatedAt: string | null;
+        similarity: number;
+      } => ({
         __kind: kind,
         id,
         title,
@@ -157,7 +147,7 @@ export const EmbeddedEntitySchema = z.discriminatedUnion("kind", [
         url,
         isSaved,
         createdAt,
-        updatedAt: updatedAt ?? undefined,
+        updatedAt,
         similarity,
       })
     ),
@@ -204,19 +194,14 @@ export const BookmarkResultSchema = generated.bookmarkResultSchema.extend({
 });
 
 export const VisitedEntriesSchema = z.array(
-  generated.visitedEntrySchema
-    .extend({ entry: EntrySchema })
-    .transform(nullsToUndefined)
+  generated.visitedEntrySchema.extend({ entry: EntrySchema })
 );
 export const ImportedEntriesSchema = z.array(
   generated.importedEntrySchema.extend({ entry: EntrySchema })
 );
-export const HistoryNavigationResultSchema =
-  generated.navigationResultSchema.transform(nullsToUndefined);
+export const HistoryNavigationResultSchema = generated.navigationResultSchema;
 export const SavedHistoryDestinationSchema =
-  generated.savedHistoryDestinationSchema.extend({
-    route: generated.historyDestinationSchema.transform(nullsToUndefined),
-  });
+  generated.savedHistoryDestinationSchema;
 
 export const SmartFoldersSchema = z.array(generated.smartFolderSchema);
 export const SmartFolderEvaluationSchema =

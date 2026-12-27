@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use noyalib::ParserConfig;
 use noyalib::policy::DenyAnchors;
 
+use crate::domain::{Knowable, non_empty};
 use crate::types::{Annotation, Article, Entry, Reference, Topic};
 
 /// The frontmatter parser config. `DenyAnchors` rejects any `&anchor`,
@@ -79,7 +80,12 @@ fn patch_fields(
     let mut fields: std::collections::BTreeMap<String, noyalib::Value> =
         noyalib::from_str_with_config(&quote_numeric_references(&rest[..end]), &FM_PARSER)
             .map_err(|e| MdError::Frontmatter(e.to_string()))?;
+    // A value that there is none of has no key.
     for (key, value) in updates {
+        if value.is_null() {
+            fields.remove(*key);
+            continue;
+        }
         fields.insert(
             (*key).to_owned(),
             noyalib::to_value(value).map_err(|e| MdError::Frontmatter(e.to_string()))?,
@@ -90,16 +96,6 @@ fn patch_fields(
     }
     if cleanup && fields.get("color") == Some(&noyalib::Value::Null) {
         fields.remove("color");
-    }
-    if updates
-        .iter()
-        .any(|(key, value)| matches!(*key, "note" | "reference") && value.is_null())
-    {
-        for (key, value) in updates {
-            if matches!(*key, "note" | "reference") && value.is_null() {
-                fields.remove(*key);
-            }
-        }
     }
     // Unsupported image-map storage is omitted on every save (crash_consistency.md).
     if cleanup {
@@ -174,15 +170,16 @@ pub(crate) fn md_to_topic(md: Markdown) -> Topic {
 pub(crate) fn md_to_article(mut md: Markdown) -> Article {
     let content = std::mem::take(&mut md.body);
     let favicon = md.fm.favicon.take();
-    let note = md.fm.note.clone();
-    let (meta, mut annotations) = md_to_entry_with_annotations(md);
+    let comment = md.fm.comment.take();
+    let (mut meta, mut annotations) = md_to_entry_with_annotations(md);
+    meta.has_comment = Knowable::Known(comment.is_some());
 
     for annotation in &mut annotations {
         annotation.reference.clone_from(&meta.id);
     }
 
     Article {
-        note,
+        comment,
         meta,
         annotations,
         content,
@@ -192,7 +189,7 @@ pub(crate) fn md_to_article(mut md: Markdown) -> Article {
 
 /// Converts .md storage format to Entry domain object
 pub(crate) fn md_to_entry(md: Markdown) -> Entry {
-    let has_comment = md.fm.has_comment();
+    let has_comment = md.fm.comment.is_some();
     let is_unread = md.fm.is_unread.unwrap_or(false);
     let id = md.fm.id.unwrap_or(md.id);
     let resource_reference = md
@@ -210,8 +207,8 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         resource_reference,
         tag_ids: Default::default(),
         is_trashed: false,
-        has_comment: Some(has_comment),
-        has_annotations: Some(!md.fm.annotations.is_empty()),
+        has_comment: Knowable::Known(has_comment),
+        has_annotations: Knowable::Known(!md.fm.annotations.is_empty()),
         id,
         url: md.fm.source,
         title: md.fm.title,
@@ -222,7 +219,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
         is_unread,
         is_favorite: false,
         color: md.fm.color,
-        imported_at: md.fm.imported_at,
+        imported_at: Knowable::Known(md.fm.imported_at),
         tags: crate::domain::TagValues::Known(md.fm.tags),
     }
 }
@@ -230,7 +227,7 @@ pub(crate) fn md_to_entry(md: Markdown) -> Entry {
 pub(crate) fn md_to_entry_with_annotations(mut md: Markdown) -> (Entry, Vec<Annotation>) {
     let annotations = std::mem::take(&mut md.fm.annotations);
     let mut entry = md_to_entry(md);
-    entry.has_annotations = Some(!annotations.is_empty());
+    entry.has_annotations = Knowable::Known(!annotations.is_empty());
     (entry, annotations)
 }
 
@@ -247,7 +244,8 @@ pub struct Frontmatter {
     pub updated_at: Option<String>,
     pub imported_at: Option<String>,
     pub summary: Option<String>,
-    pub note: Option<String>,
+    /// The whole-article comment.
+    pub comment: Option<String>,
     pub annotations: Vec<Annotation>,
     pub threshold: Option<f32>,
     pub tags: Vec<String>,
@@ -257,22 +255,14 @@ pub struct Frontmatter {
     pub entities: Vec<Reference>,
 }
 
-impl Frontmatter {
-    /// Whether the document has a whole-article comment.
-    pub(crate) fn has_comment(&self) -> bool {
-        self.note.as_deref().is_some_and(|note| !note.is_empty())
-    }
-}
-
 /// Parses only the header fields from a `---`-delimited document.
 #[cfg(test)]
 pub(crate) fn parse_frontmatter(raw: &str) -> Result<Frontmatter, MdError> {
     Ok(parse_document(raw)?.0)
 }
 
-/// The `.md` frontmatter storage shape for an annotation. Storage keeps `note`; the domain
-/// `Annotation`'s `title`/`content` are derived here at the boundary (title = highlighted text,
-/// content = note). Mapped to/from the domain type by the `From` impls below.
+/// The `.md` frontmatter storage shape for an annotation, mapped to and from the domain
+/// type by the `From` impls below. The domain `title` is the highlighted text.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct FrontmatterAnnotation {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -284,7 +274,7 @@ pub(crate) struct FrontmatterAnnotation {
     pub occurrence: Vec<u32>,
     pub color: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub note: Option<String>,
+    pub comment: Option<String>,
     pub created_at: String,
 }
 
@@ -294,7 +284,7 @@ impl From<FrontmatterAnnotation> for Annotation {
             tag_ids: Default::default(),
             tags: a.tags,
             title: a.text.join(" "),
-            content: a.note.unwrap_or_default(),
+            comment: non_empty(a.comment),
             id: a.id,
             reference: a.reference,
             text: a.text,
@@ -314,7 +304,7 @@ impl From<&Annotation> for FrontmatterAnnotation {
             text: a.text.clone(),
             occurrence: a.occurrence.clone(),
             color: a.color.clone(),
-            note: (!a.content.is_empty()).then(|| a.content.clone()),
+            comment: non_empty(a.comment.clone()),
             created_at: a.created_at.clone(),
         }
     }
@@ -341,7 +331,7 @@ struct FrontmatterRaw {
     #[serde(default)]
     summary: Option<String>,
     #[serde(default)]
-    note: Option<String>,
+    comment: Option<String>,
     #[serde(default)]
     annotations: Vec<FrontmatterAnnotation>,
     #[serde(default)]
@@ -529,17 +519,17 @@ pub(crate) fn parse_document_with_diagnostic(
             source: fm.source,
             title: fm.title,
             created_at: fm.created,
-            published_at: fm.published,
-            updated_at: fm.updated,
-            imported_at: fm.imported,
-            summary: fm.summary,
-            note: fm.note,
+            published_at: non_empty(fm.published),
+            updated_at: non_empty(fm.updated),
+            imported_at: non_empty(fm.imported),
+            summary: non_empty(fm.summary),
+            comment: non_empty(fm.comment),
             annotations: fm.annotations.into_iter().map(Into::into).collect(),
             threshold: fm.threshold,
             tags: fm.tags,
             is_unread: fm.is_unread,
             color: fm.color,
-            favicon: fm.favicon,
+            favicon: non_empty(fm.favicon),
             entities: fm.entities,
         },
         body,

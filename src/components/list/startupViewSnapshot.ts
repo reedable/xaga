@@ -27,7 +27,7 @@ const row = z.object({
   title: z.string().max(maxTitleLength),
   date: z.iso.datetime().optional(),
   host: z.string().optional(),
-  color: z.string().optional(),
+  color: z.string().nullable().default(null),
   unread: z.boolean().optional(),
   trashed: z.boolean().optional(),
   /** The import that lists the article in Imported. */
@@ -87,7 +87,7 @@ export function summarizeStartupRow(
     title: entity.title.slice(0, maxTitleLength),
     date: getEntityDate(entity)?.toISOString(),
     host: entry && (parse(entry.url).domain ?? undefined),
-    color: (entry ?? annotation)?.color,
+    color: (entry ?? annotation)?.color ?? null,
     unread: entry?.isUnread,
     trashed: entry?.isTrashed,
   };
@@ -113,7 +113,7 @@ export function matchesStartupViewport(
       row.title === fresh.title &&
       row.date === fresh.date &&
       row.host === fresh.host &&
-      (row.color || undefined) === (fresh.color || undefined) &&
+      row.color === fresh.color &&
       !!row.unread === !!fresh.unread &&
       !!row.trashed === !!fresh.trashed
     );

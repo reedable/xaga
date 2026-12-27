@@ -50,6 +50,7 @@ vi.mock("../storage/viewState", () => mocks.storage);
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const feed: Feed = {
   __kind: "feed",
+  articleView: null,
   id: "feed",
   title: "Zulu Feed",
   createdAt: "now",
@@ -63,6 +64,7 @@ const feed: Feed = {
 const topic: Topic = {
   ...feed,
   __kind: "topic",
+  threshold: null,
   id: "topic",
   title: "Alpha Topic",
   unreadCount: 2,
@@ -70,6 +72,7 @@ const topic: Topic = {
 };
 const article: Entry = {
   __kind: "entry",
+  color: null,
   id: "article",
   title: "Article",
   createdAt: "now",

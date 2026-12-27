@@ -587,11 +587,11 @@ async fn retired_criteria_are_read_ignored_and_left_out_of_the_next_write() {
 fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
     let mut entry = crate::types::Entry {
         resource_reference: Default::default(),
-        imported_at: None,
+        imported_at: Default::default(),
         tag_ids: Default::default(),
         is_trashed: false,
-        has_comment: None,
-        has_annotations: None,
+        has_comment: Default::default(),
+        has_annotations: Default::default(),
         id: "entry".into(),
         url: "https://example.org".into(),
         title: "Title".into(),
@@ -616,7 +616,7 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
         entry.updated_at = update.map(str::to_owned);
         entry.published_at = published.map(str::to_owned);
         assert_eq!(
-            crate::domain::effective_at(&entry),
+            crate::types::ManagedEntity::effective_at(&entry),
             Some(expected.parse().unwrap())
         );
         assert_eq!(

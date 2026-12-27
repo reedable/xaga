@@ -47,6 +47,10 @@ lists them. After changing one, run `npm run types:generate` and commit the resu
 generated files are stale.
 
 - `src/platform/generated/names.ts` holds the event names and error codes.
+- `src/platform/generated/capabilities.ts` holds the entity capabilities, such as
+  `Commentable` and `Document`. Each is declared once, in
+  `crates/xaga-core/src/domain/capabilities.rs`, which also defines its Rust trait.
+  `src/domain.ts` builds the UI types from them.
 - `src/platform/native/generated/` holds the payload types, their Zod schemas, and
   sample payloads serialized by Rust. The UI tests parse the samples with the
   schemas.

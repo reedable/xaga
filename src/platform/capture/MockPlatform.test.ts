@@ -143,6 +143,7 @@ describe("capture platform", () => {
       const { feed } = await platform.addFeed(signal(), additionalFeedUrl);
       const topic = await platform.createTopic(signal(), {
         title: "Reading projects",
+        threshold: null,
       });
       const tag = await platform.createTag("Ideas");
       await platform.setEntryTag("garden", tag.id, true);
@@ -154,7 +155,7 @@ describe("capture platform", () => {
         text: ["Small changes"],
         occurrence: [0],
         color: "blue",
-        content: "Remember this",
+        comment: "Remember this",
       });
       return {
         feed,
@@ -210,7 +211,7 @@ describe("capture platform", () => {
     expect(
       (await platform.listAllEntities(signal(), "saved")).map(({ id }) => id)
     ).toEqual(["wood"]);
-    await platform.setArticleNote("wood", undefined, "");
+    await platform.setArticleComment("wood", undefined, null);
     expect(await platform.listAllEntities(signal(), "saved")).toEqual([]);
   });
 

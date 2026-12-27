@@ -154,10 +154,12 @@ export default function LibraryUpgradeControl({
     };
   }, [platform, upgrade.state]);
 
+  // Restarting hides the report, so wait for the user when it lists files.
+  const skipped = upgrade.state === "succeeded" ? upgrade.report.skipped : [];
+  const restartsItself = upgrade.state === "succeeded" && !skipped.length;
   useEffect(() => {
-    if (upgrade.state !== "succeeded") return;
-    void restart();
-  }, [upgrade.state, restart]);
+    if (restartsItself) void restart();
+  }, [restartsItself, restart]);
 
   const start = async (backup: boolean) => {
     if (!status || submitGuard.current) return;
@@ -333,6 +335,24 @@ export default function LibraryUpgradeControl({
               </>
             )}
           </div>
+          {skipped.length > 0 && (
+            <Alert
+              severity="warning"
+              className={css.UpgradeParagraph}
+              data-testid="upgrade-skipped"
+            >
+              These files were not converted, because an article or annotation
+              in them has a <code>comment</code> property beside{" "}
+              <code>note</code>, or one that is not text. Xaga now reads only{" "}
+              <code>comment</code>. Edit these files in another editor to keep
+              the comment you want.
+              <ul>
+                {skipped.map((file) => (
+                  <li key={file}>{file}</li>
+                ))}
+              </ul>
+            </Alert>
+          )}
           {(upgrade.state === "failed" || upgrade.state === "succeeded") &&
             upgrade.readError && (
               <Alert severity="warning" className={css.UpgradeParagraph}>

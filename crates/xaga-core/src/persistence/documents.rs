@@ -382,7 +382,7 @@ pub(crate) fn render_annotation_field(
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ORIGINAL: &str = "---\nsource: https://example.com/a\ntitle: Original\nsummary: Saved summary\ntags: [research]\ncolor: blue\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    note: Irreplaceable\n    created_at: '2026-01-01'\ncustom: {nested: [one, two]}\n---\n\nOriginal body\n\n";
+    const ORIGINAL: &str = "---\nsource: https://example.com/a\ntitle: Original\nsummary: Saved summary\ntags: [research]\ncolor: blue\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    comment: Irreplaceable\n    created_at: '2026-01-01'\ncustom: {nested: [one, two]}\n---\n\nOriginal body\n\n";
 
     #[tokio::test]
     async fn stale_snapshot_preserves_external_edit() {
@@ -431,7 +431,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn annotation_note_patch_preserves_unknown_fields_and_can_clear_the_note() {
+    async fn annotation_comment_patch_preserves_unknown_fields_and_can_clear_the_comment() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("entry.md");
         for mapping in [
@@ -442,12 +442,12 @@ mod tests {
                 "---\nsource: https://example.com/a\nannotations:\n{mapping}\n---\n\nExact body\n"
             );
             std::fs::write(&path, &original).unwrap();
-            let note = "Two lines\n第二行: --";
+            let comment = "Two lines\n第二行: --";
             patch_annotation_field(
                 &path,
                 0,
-                "note",
-                Some(serde_json::json!(note)),
+                "comment",
+                Some(serde_json::json!(comment)),
                 original,
                 WriteToken::for_test(),
             )
@@ -462,10 +462,11 @@ mod tests {
                     .unwrap()
                     .0
                     .annotations[0]
-                    .content,
-                note
+                    .comment
+                    .as_deref(),
+                Some(comment)
             );
-            patch_annotation_field(&path, 0, "note", None, snapshot, WriteToken::for_test())
+            patch_annotation_field(&path, 0, "comment", None, snapshot, WriteToken::for_test())
                 .await
                 .unwrap();
             let cleared = crate::fs::read_md_capped(&path).await.unwrap();
@@ -473,7 +474,7 @@ mod tests {
             assert!(cleared.contains("# retain"));
             assert!(
                 crate::md::frontmatter_json(&cleared).unwrap()["annotations"][0]
-                    .get("note")
+                    .get("comment")
                     .is_none()
             );
         }
@@ -534,9 +535,9 @@ mod tests {
         .unwrap();
         let raw = std::fs::read_to_string(&path).unwrap();
         let (fm, body) = parse_document(&raw).unwrap();
-        assert_eq!(fm.summary.as_deref(), Some(""));
+        assert_eq!(fm.summary, None);
         assert!(fm.tags.is_empty());
-        assert_eq!(fm.annotations[0].content, "Irreplaceable");
+        assert_eq!(fm.annotations[0].comment.as_deref(), Some("Irreplaceable"));
         assert_eq!(body, "Original body");
         assert_eq!(
             crate::md::test_frontmatter_values(&raw)["custom"],
@@ -552,10 +553,10 @@ mod tests {
         .unwrap();
         let raw = std::fs::read_to_string(&path).unwrap();
         let (fm, body) = parse_document(&raw).unwrap();
-        assert!(raw.contains("summary: null"));
+        assert!(!raw.contains("summary"));
         assert_eq!(fm.summary, None);
         assert_eq!(body, "");
-        assert_eq!(fm.annotations[0].content, "Irreplaceable");
+        assert_eq!(fm.annotations[0].comment.as_deref(), Some("Irreplaceable"));
         upsert(
             &path,
             &[("annotations", serde_json::json!([]))],

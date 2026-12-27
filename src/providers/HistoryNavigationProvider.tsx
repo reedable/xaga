@@ -42,13 +42,13 @@ function destination(
   entryId = state.entryId
 ): HistoryDestination {
   return {
-    entryId,
-    annotationId: state.annotationId,
-    openingFeedId: state.openingFeedId,
-    collectionId: state.collectionId,
-    isFavorite: state.isFavorite,
-    tagIds: state.tagIds,
-    articleView: entryId ? state.articleView : undefined,
+    entryId: entryId ?? null,
+    annotationId: state.annotationId ?? null,
+    openingFeedId: state.openingFeedId ?? null,
+    collectionId: state.collectionId ?? null,
+    isFavorite: state.isFavorite ?? null,
+    tagIds: state.tagIds ?? null,
+    articleView: (entryId && state.articleView) || null,
     openedFromHistory: state.openingOrigin === "history",
   };
 }
@@ -164,7 +164,7 @@ export function HistoryNavigationProvider({
         if (visitedAt) setVisitRevision((value) => value + 1);
         if (!isCurrent()) return;
         if (opening && entryId && visitedAt)
-          rememberVisit(opening, entryId, visitedAt, articleView);
+          rememberVisit(opening, entryId, visitedAt, articleView ?? undefined);
         publish({ current, last });
       }),
     [enqueueWrite, platform, publish, rememberVisit]
@@ -283,12 +283,19 @@ export function HistoryNavigationProvider({
             });
         if (!value || revision !== generation.current) return;
         publish(value);
-        const { openedFromHistory, ...route } = target.route;
+        const { route } = target;
         const opening = --replay.current;
         const state: NavigationState = {
-          ...route,
+          // A route leaves out what it does not have.
+          entryId: route.entryId ?? undefined,
+          annotationId: route.annotationId ?? undefined,
+          openingFeedId: route.openingFeedId ?? undefined,
+          collectionId: route.collectionId ?? undefined,
+          isFavorite: route.isFavorite ?? undefined,
+          tagIds: route.tagIds ?? undefined,
+          articleView: route.articleView ?? undefined,
           url: target.url ?? undefined,
-          openingOrigin: openedFromHistory ? "history" : "ordinary",
+          openingOrigin: route.openedFromHistory ? "history" : "ordinary",
           openingRevision: opening,
           localHistoryReplay: true,
         };

@@ -16,6 +16,7 @@ use noyalib::{ParserConfig, Value, policy::DenyAnchors};
 
 use crate::fs::MAX_MD_BYTES;
 
+mod comments;
 mod topic_tags;
 // Bound SQL expression size and cache commits at the multi-million-entry target.
 const CACHE_BATCH_SIZE: usize = 1024;
@@ -53,6 +54,9 @@ pub struct UpgradeReport {
     pub converted: usize,
     pub unchanged: usize,
     pub reconciled: usize,
+    /// Article files left as they were because of a conflicting `comment` in them,
+    /// relative to the library. They do not hold up the upgrade.
+    pub skipped: Vec<String>,
     pub errors: Vec<String>,
 }
 
@@ -242,7 +246,8 @@ fn convert_legacy(raw: &str, convert_reading_state: bool) -> Result<Conversion, 
         Some(_) => return Err("is_unread must be a boolean".into()),
     };
     let is_unread = existing.unwrap_or(legacy_unread);
-    let has_comment = matches!(fields.get("note"), Some(Value::String(note)) if !note.is_empty());
+    let has_comment =
+        matches!(fields.get("comment"), Some(Value::String(comment)) if !comment.is_empty());
     if !legacy_unread
         && !legacy_bookmark
         && existing != Some(false)
@@ -308,7 +313,7 @@ fn convert_legacy(raw: &str, convert_reading_state: bool) -> Result<Conversion, 
     })
 }
 
-pub(super) fn read_capped(path: &Path) -> Result<String, Error> {
+fn read_bounded(path: &Path) -> Result<String, Error> {
     let mut bytes = Vec::new();
     File::open(path)?
         .take(MAX_MD_BYTES + 1)
@@ -316,7 +321,11 @@ pub(super) fn read_capped(path: &Path) -> Result<String, Error> {
     if bytes.len() as u64 > MAX_MD_BYTES {
         return Err("article exceeds the 12 MiB read limit".into());
     }
-    let raw = String::from_utf8(bytes)?;
+    Ok(String::from_utf8(bytes)?)
+}
+
+pub(super) fn read_capped(path: &Path) -> Result<String, Error> {
+    let raw = read_bounded(path)?;
     let rest = raw
         .trim_start_matches('\u{feff}')
         .trim_start()
@@ -680,7 +689,7 @@ async fn record_comments(
                 continue;
             }
             let parsed = read_capped(&path)
-                .and_then(|raw| Ok(crate::md::parse_document(&raw)?.0.has_comment()));
+                .and_then(|raw| Ok(crate::md::parse_document(&raw)?.0.comment.is_some()));
             match parsed {
                 Ok(true) => commented.push(crate::util::entity_id(&path)),
                 Ok(false) => {}
@@ -845,6 +854,9 @@ pub async fn upgrade_library(
         }
         super::layout::rewrite_favicons(dir, lock, &mut report, &progress).await;
     }
+
+    // First, so that every later step reads comments under their current name.
+    comments::rename(dir, lock, source_version, target, &mut report, &progress).await;
 
     // Optional annotation tags (0.16) and nested favorites (0.15) preserve existing
     // source bytes and parent-ID transition checkpoints. Validate both stores
@@ -1050,7 +1062,7 @@ pub async fn upgrade_library(
                     Conversion {
                         rendered: None,
                         is_unread: fm.is_unread.unwrap_or(false),
-                        has_comment: fm.has_comment(),
+                        has_comment: fm.comment.is_some(),
                         color: fm.color,
                         tags: fm.tags,
                     }
@@ -1278,7 +1290,7 @@ mod tests {
 
     fn document(fields: &str) -> String {
         format!(
-            "---\nsource: https://example.org/a\ntitle: Saved\ncreated: yesterday\nupdated: then\ncustom: {{nested: [one, two]}}\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    note: Irreplaceable\n    created_at: then\n{fields}\n---\n\nBody\n\n"
+            "---\nsource: https://example.org/a\ntitle: Saved\ncreated: yesterday\nupdated: then\ncustom: {{nested: [one, two]}}\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    comment: Irreplaceable\n    created_at: then\n{fields}\n---\n\nBody\n\n"
         )
     }
 
@@ -1370,7 +1382,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn upgrade_records_which_articles_have_a_comment_without_changing_their_files() {
+    async fn upgrade_records_which_articles_have_a_comment() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let lock = library::acquire_lock(root).unwrap();
@@ -1431,12 +1443,12 @@ mod tests {
         assert!(row.vector.is_some());
         assert_eq!(
             fs::read_to_string(commented).unwrap(),
-            raw("commented", "note: Mine # kept\n")
+            raw("commented", "comment: Mine # kept\n")
         );
     }
 
     #[tokio::test]
-    async fn article_comment_upgrade_keeps_existing_entry_bytes_without_inventing_notes() {
+    async fn article_comment_upgrade_keeps_existing_entry_bytes_without_inventing_comments() {
         let dir = tempfile::tempdir().unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
@@ -1460,7 +1472,7 @@ mod tests {
             crate::persistence::articles::read_article(dir.path(), "saved")
                 .await
                 .unwrap()
-                .note,
+                .comment,
             None
         );
         assert!(
@@ -1964,7 +1976,7 @@ custom:
         )
         .await
         .unwrap();
-        seed(dir.path(), "read-entry", "color: blue\nnote: Mine");
+        seed(dir.path(), "read-entry", "color: blue\ncomment: Mine");
         let mut read_article = read_article(dir.path(), "read-entry").await.unwrap();
         read_article.annotations.clear();
         crate::embeddings::reconcile_entry(

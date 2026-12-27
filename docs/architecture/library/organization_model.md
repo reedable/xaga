@@ -294,17 +294,22 @@ Trash. The file carries color and the article's own tags, but no comment or anno
 so an article Saved only for one of those is not Saved where it is imported. Saved includes marked articles,
 stored PDFs, and annotations. Article marking uses swatch interaction without
 comment input; whole-article comments are stored independently in optional Entry
-frontmatter `note`. A missing field means no comment. Setting a nonempty comment
-stores its exact text; clearing with null or an empty string removes the field.
+frontmatter `comment`. A missing field means no comment. Setting a nonempty comment
+stores its exact text; clearing with null removes the field. An empty value in a file also means no comment.
 Recoloring and deleting a bookmark preserve the comment, and a commented article
 stays Saved; editing or clearing the comment preserves color, article body, and
-passage annotations. Loaded `Article.note` carries the comment. The trusted
-`set_article_note` command uses the serialized Entry writer lane and requires a
+passage annotations. Loaded `Article.comment` carries the comment. The trusted
+`set_article_comment` command uses the serialized Entry writer lane and requires a
 writable library. Whole-article comments are not copied into LanceDB or
 embedded; the index records only that the article [has one](#saved). The
 [bookmark pop-up](../interface/article_inspector.md#comments-and-colors) edits
-the comment for the open article or stored PDF. Passage comments are stored with
+the comment for the open article or stored PDF. Passage comments are stored as `comment` with
 the Annotation and enter its embedding.
+
+An article and an annotation are both `Commentable`: a managed record with an optional
+`comment`. A `Document` is a `Commentable` with `content` of its own, such as an
+article or a standalone `Note`. An annotation is not a `Document`, because its text
+belongs to the article. A comment is never called a note.
 
 ## Tags
 

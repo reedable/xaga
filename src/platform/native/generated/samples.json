@@ -138,6 +138,7 @@
     {
       "annotations": [],
       "color": null,
+      "comment": null,
       "content": "Text",
       "createdAt": "2026-01-01T00:00:00Z",
       "effectiveAt": "2026-01-01T00:00:00Z",
@@ -147,7 +148,6 @@
       "isSaved": false,
       "isTrashed": false,
       "isUnread": true,
-      "note": null,
       "publishedAt": null,
       "summary": null,
       "title": "Entry",
@@ -158,7 +158,7 @@
       "annotations": [
         {
           "color": "yellow",
-          "content": "",
+          "comment": null,
           "createdAt": "2026-01-01T00:00:00Z",
           "id": "annotation",
           "isSaved": true,
@@ -173,7 +173,7 @@
         },
         {
           "color": "yellow",
-          "content": "",
+          "comment": null,
           "createdAt": "2026-01-01T00:00:00Z",
           "id": "annotation",
           "isSaved": true,
@@ -194,6 +194,7 @@
         }
       ],
       "color": "red",
+      "comment": "Comment",
       "content": "Text",
       "createdAt": "2026-01-01T00:00:00Z",
       "effectiveAt": "2026-01-02T00:00:00Z",
@@ -203,7 +204,6 @@
       "isSaved": true,
       "isTrashed": true,
       "isUnread": true,
-      "note": "Comment",
       "publishedAt": "2026-01-01T00:00:00Z",
       "reference": "../pdfs/entry",
       "summary": "Summary",
@@ -966,6 +966,9 @@
           "Error"
         ],
         "reconciled": 3,
+        "skipped": [
+          "skipped.md"
+        ],
         "unchanged": 2
       },
       "restarting": true,
@@ -974,6 +977,7 @@
   ],
   "listEntity": [
     {
+      "color": null,
       "createdAt": "2026-01-01T00:00:00Z",
       "effectiveAt": "2026-01-01T00:00:00Z",
       "id": "entry",
@@ -1226,6 +1230,7 @@
     {
       "entities": [
         {
+          "color": null,
           "createdAt": "2026-01-01T00:00:00Z",
           "effectiveAt": "2026-01-01T00:00:00Z",
           "id": "entry",

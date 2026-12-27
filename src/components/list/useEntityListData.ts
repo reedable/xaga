@@ -316,7 +316,9 @@ export function useEntityListData({
       const visit = visits.get(entryId);
       return (
         visit &&
-        (findSavedVisitView?.(entryId, visit.visitedAt) ?? visit.articleView)
+        (findSavedVisitView?.(entryId, visit.visitedAt) ??
+          visit.articleView ??
+          undefined)
       );
     },
     [visits, findSavedVisitView]

@@ -10,7 +10,7 @@ fn annotation(id: &str) -> Annotation {
         text: vec!["highlighted".to_string()],
         occurrence: vec![0],
         color: "yellow".to_string(),
-        content: String::new(),
+        comment: None,
         created_at: String::new(),
     }
 }
@@ -209,9 +209,9 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
         original.replacen("---\n", "---\ncustom: {nested: [one, two]}\n", 1),
     )
     .unwrap();
-    let mut note = annotation("keep");
-    note.content = "Irreplaceable note".into();
-    w.add_annotation(Tier::Interactive, id.clone(), note)
+    let mut kept = annotation("keep");
+    kept.comment = Some("Irreplaceable comment".into());
+    w.add_annotation(Tier::Interactive, id.clone(), kept)
         .await
         .unwrap();
     w.set_entry_color(Tier::Interactive, id.clone(), Some("blue".into()))
@@ -238,7 +238,10 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
     assert!(saved.meta.color.is_some());
     assert!(saved.meta.is_unread);
     assert_eq!(saved.annotations.len(), 1);
-    assert_eq!(saved.annotations[0].content, "Irreplaceable note");
+    assert_eq!(
+        saved.annotations[0].comment.as_deref(),
+        Some("Irreplaceable comment")
+    );
     let before_feed = std::fs::read_to_string(&path).unwrap();
     assert_eq!(
         crate::md::test_frontmatter_values(&before_feed)["custom"],
@@ -266,7 +269,10 @@ async fn download_and_user_edits_preserve_persisted_metadata() {
     let saved = articles::read_article(dir.path(), &id).await.unwrap();
     assert_eq!(saved.meta.summary.as_deref(), Some("Feed summary"));
     assert_eq!(saved.annotations.len(), 1);
-    assert_eq!(saved.annotations[0].content, "Irreplaceable note");
+    assert_eq!(
+        saved.annotations[0].comment.as_deref(),
+        Some("Irreplaceable comment")
+    );
     assert_eq!(
         crate::md::test_frontmatter_values(&std::fs::read_to_string(&path).unwrap())["custom"],
         crate::md::test_frontmatter_values(&before_feed)["custom"]
@@ -665,38 +671,44 @@ async fn article_comments_preserve_bookmarks_content_and_annotations_across_reop
     let writer = start_writer(dir.path());
     seed_article(&writer, "saved").await;
     let mut passage = annotation("highlight");
-    passage.content = "Passage comment".into();
+    passage.comment = Some("Passage comment".into());
     writer
         .add_annotation(Tier::Interactive, "saved".into(), passage)
         .await
         .unwrap();
     let original = articles::read_article(dir.path(), "saved").await.unwrap();
-    assert_eq!(original.note, None);
-    let note = "First line\n第二行\r\n---\ncolor: red\n  Indented";
-    let (comment, bookmark) = tokio::join!(
-        writer.set_article_note(Tier::Interactive, "saved".into(), Some(note.into())),
+    assert_eq!(original.comment, None);
+    let comment = "First line\n第二行\r\n---\ncolor: red\n  Indented";
+    let (commented, bookmark) = tokio::join!(
+        writer.set_article_comment(Tier::Interactive, "saved".into(), Some(comment.into())),
         writer.set_entry_color(Tier::Interactive, "saved".into(), Some("blue".into())),
     );
-    comment.unwrap();
+    commented.unwrap();
     bookmark.unwrap();
     writer.shutdown().await;
     let writer = start_writer(dir.path());
     let saved = articles::read_article(dir.path(), "saved").await.unwrap();
-    assert_eq!(saved.note.as_deref(), Some(note));
+    assert_eq!(saved.comment.as_deref(), Some(comment));
     assert_eq!(saved.meta.color.as_deref(), Some("blue"));
     assert_eq!(saved.content, original.content);
-    assert_eq!(saved.annotations[0].content, "Passage comment");
+    assert_eq!(
+        saved.annotations[0].comment.as_deref(),
+        Some("Passage comment")
+    );
     seed_article(&writer, "saved").await;
     let mut passage = annotation("highlight");
-    passage.content = "Updated passage comment".into();
+    passage.comment = Some("Updated passage comment".into());
     writer
         .add_annotation(Tier::Interactive, "saved".into(), passage)
         .await
         .unwrap();
     let refreshed = articles::read_article(dir.path(), "saved").await.unwrap();
-    assert_eq!(refreshed.note.as_deref(), Some(note));
+    assert_eq!(refreshed.comment.as_deref(), Some(comment));
     assert_eq!(refreshed.meta.color.as_deref(), Some("blue"));
-    assert_eq!(refreshed.annotations[0].content, "Updated passage comment");
+    assert_eq!(
+        refreshed.annotations[0].comment.as_deref(),
+        Some("Updated passage comment")
+    );
     for color in [Some("green".into()), None] {
         writer
             .set_entry_color(Tier::Interactive, "saved".into(), color)
@@ -706,16 +718,16 @@ async fn article_comments_preserve_bookmarks_content_and_annotations_across_reop
             articles::read_article(dir.path(), "saved")
                 .await
                 .unwrap()
-                .note
+                .comment
                 .as_deref(),
-            Some(note)
+            Some(comment)
         );
     }
     let updated = writer
-        .set_article_note(Tier::Interactive, "saved".into(), Some("Updated".into()))
+        .set_article_comment(Tier::Interactive, "saved".into(), Some("Updated".into()))
         .await
         .unwrap();
-    assert_eq!(updated.note.as_deref(), Some("Updated"));
+    assert_eq!(updated.comment.as_deref(), Some("Updated"));
     assert_eq!(updated.meta.color, None);
     writer
         .set_entry_color(Tier::Interactive, "saved".into(), Some("violet".into()))
@@ -723,24 +735,27 @@ async fn article_comments_preserve_bookmarks_content_and_annotations_across_reop
         .unwrap();
     for cleared in [None, Some(String::new())] {
         writer
-            .set_article_note(Tier::Interactive, "saved".into(), Some(note.into()))
+            .set_article_comment(Tier::Interactive, "saved".into(), Some(comment.into()))
             .await
             .unwrap();
         let saved = writer
-            .set_article_note(Tier::Interactive, "saved".into(), cleared)
+            .set_article_comment(Tier::Interactive, "saved".into(), cleared)
             .await
             .unwrap();
-        assert_eq!(saved.note, None);
+        assert_eq!(saved.comment, None);
         assert_eq!(saved.meta.color.as_deref(), Some("violet"));
         let raw = std::fs::read_to_string(crate::library::entry_path(dir.path(), "saved")).unwrap();
-        assert!(!crate::md::test_frontmatter_values(&raw).contains_key("note"));
+        assert!(!crate::md::test_frontmatter_values(&raw).contains_key("comment"));
         assert_eq!(saved.content, original.content);
-        assert_eq!(saved.annotations[0].content, "Updated passage comment");
+        assert_eq!(
+            saved.annotations[0].comment.as_deref(),
+            Some("Updated passage comment")
+        );
     }
     writer.shutdown().await;
     assert!(matches!(
         writer
-            .set_article_note(Tier::Interactive, "saved".into(), Some("Refused".into()))
+            .set_article_comment(Tier::Interactive, "saved".into(), Some("Refused".into()))
             .await,
         Err(WriterError::ShuttingDown)
     ));
@@ -753,18 +768,18 @@ async fn article_comment_refuses_invalid_missing_and_malformed_entries() {
     for id in ["../outside", "missing"] {
         assert!(
             writer
-                .set_article_note(Tier::Interactive, id.into(), Some("Comment".into()))
+                .set_article_comment(Tier::Interactive, id.into(), Some("Comment".into()))
                 .await
                 .is_err()
         );
     }
     let path = crate::library::entry_path(dir.path(), "broken");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    let raw = "---\nid: broken\nnote: [invalid]\n---\nBody\n";
+    let raw = "---\nid: broken\ncomment: {invalid: true}\n---\nBody\n";
     std::fs::write(&path, raw).unwrap();
     assert!(
         writer
-            .set_article_note(Tier::Interactive, "broken".into(), None)
+            .set_article_comment(Tier::Interactive, "broken".into(), None)
             .await
             .is_err()
     );
@@ -783,16 +798,16 @@ async fn annotation_comment_requires_a_live_id_and_survives_recoloring() {
         .unwrap();
     let original = &article.annotations[0];
     let edited = writer
-        .set_annotation_note(
+        .set_annotation_comment(
             Tier::Interactive,
             "saved".into(),
             original.id.clone(),
-            "Latest comment".into(),
+            Some("Latest comment".into()),
         )
         .await
         .unwrap();
     let mut expected = serde_json::to_value(original).unwrap();
-    expected["content"] = serde_json::json!("Latest comment");
+    expected["comment"] = serde_json::json!("Latest comment");
     assert_eq!(
         serde_json::to_value(&edited.annotations[0]).unwrap(),
         expected
@@ -802,7 +817,7 @@ async fn annotation_comment_requires_a_live_id_and_survives_recoloring() {
     replacement.id = "replacement".into();
     replacement.color = "blue".into();
     let recolored = writer
-        .replace_annotation_with_note_policy(
+        .replace_annotation_with_comment_policy(
             Tier::Interactive,
             "saved".into(),
             original.id.clone(),
@@ -811,7 +826,10 @@ async fn annotation_comment_requires_a_live_id_and_survives_recoloring() {
         )
         .await
         .unwrap();
-    assert_eq!(recolored.annotations[0].content, "Latest comment");
+    assert_eq!(
+        recolored.annotations[0].comment.as_deref(),
+        Some("Latest comment")
+    );
 
     for id in ["original", "replacement"] {
         if id == "replacement" {
@@ -822,11 +840,11 @@ async fn annotation_comment_requires_a_live_id_and_survives_recoloring() {
         }
         assert!(matches!(
             writer
-                .set_annotation_note(
+                .set_annotation_comment(
                     Tier::Interactive,
                     "saved".into(),
                     id.into(),
-                    "Stale draft".into()
+                    Some("Stale draft".into())
                 )
                 .await,
             Err(WriterError::Entry(EntryError::AnnotationNotFound))

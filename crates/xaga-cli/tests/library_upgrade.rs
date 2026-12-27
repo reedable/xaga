@@ -63,6 +63,32 @@ async fn cli_process_excludes_other_writers_and_matches_shared_converter() {
 }
 
 #[test]
+fn cli_lists_article_files_that_were_not_converted() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(library::open(dir.path(), LibraryVersion::new(0, 34)).unwrap());
+    let path = library::entry_path(dir.path(), "conflicting");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        "---\nsource: https://example.org/a\nnote: Mine\ncomment: Theirs\n---\n\nBody\n",
+    )
+    .unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
+        .arg("--data-dir")
+        .arg(dir.path())
+        .args(["library", "upgrade"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let file = path.strip_prefix(dir.path()).unwrap().display().to_string();
+    assert!(String::from_utf8(result.stdout).unwrap().contains(&file));
+}
+
+#[test]
 fn cli_refuses_browsing_and_upgrade_on_old_layout_without_creating_new_stores() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("library.yaml"), "format_version: '0.16'\n").unwrap();

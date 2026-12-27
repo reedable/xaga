@@ -206,7 +206,7 @@ export function Toolbar({
 
   // Only persisted local references may supply an icon. Never render a stored
   // remote URL directly: that would fetch from the privileged main window.
-  const storedFavicon = isArticle(entry) ? entry.favicon : undefined;
+  const storedFavicon = isArticle(entry) ? entry.favicon : null;
   const isLocalFaviconRef = isLocalFaviconReference(storedFavicon);
   const displayFavicon =
     isLocalFaviconRef && favicon && favicon.reference === storedFavicon

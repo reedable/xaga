@@ -101,7 +101,7 @@ through these storage contracts:
 
 - **`.atom` files** own feed membership (the entry id-set per feed).
 - **Entry `.md` files** own entry content and state (`is_unread` frontmatter,
-  optional article `color`, whole-article comment `note` and `imported` date, organizational tags, annotations and their direct readable-name tag assignments). Reading state is independent of organizational
+  optional article `color`, whole-article `comment` and `imported` date, organizational tags, annotations and their direct readable-name tag assignments). Reading state is independent of organizational
   tags: `is_unread: true` means unread; an absent field or explicit false means
   read. Writers omit read state rather than persisting false. Collection unread
   counts aggregate member Entry booleans.

@@ -13,6 +13,7 @@ use crate::{
         count_feed_entries_in, entry_ids, feed_created_at, feed_to_atom, parse_atom, self_link_url,
         set_feed_created_at, set_title, unread_entries,
     },
+    domain::Knowable,
     embeddings::{EmbeddingsDb, EmbeddingsError},
     fs::FileStamp,
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
@@ -350,8 +351,8 @@ fn seed_atom(id: String, url: String) -> Atom {
         saved_count: 0,
         count_pending: false,
         members: vec![],
-        member_ids: None,
-        file: None,
+        member_ids: Default::default(),
+        file: Default::default(),
     })
 }
 
@@ -505,8 +506,8 @@ impl SavedAtom {
     /// The Feed with the article IDs it lists.
     fn into_feed(self, id: &str, ids: &FeedStateIds, created_at: String) -> Feed {
         let mut feed = atom_to_feed_with_ids(id, &self.atom, ids, created_at);
-        feed.member_ids = Some(entry_ids(&self.atom));
-        feed.file = self.file;
+        feed.member_ids = Knowable::Known(entry_ids(&self.atom));
+        feed.file = Knowable::from_source(self.file);
         feed
     }
 }
@@ -708,7 +709,7 @@ pub(crate) async fn discover_feeds(
         operation,
         |path, stamp| {
             let feed = indexed.and_then(|feeds| feeds.get(&crate::util::entity_id(path)));
-            let feed = feed.filter(|feed| feed.file == Some(stamp));
+            let feed = feed.filter(|feed| feed.file == Knowable::Known(stamp));
             current.extend(feed.cloned());
             feed.is_some()
         },
@@ -723,9 +724,9 @@ pub(crate) async fn discover_feeds(
                 created_at(&path, &atom_feed),
             );
             if with_members {
-                feed.member_ids = Some(entry_ids(&atom_feed));
+                feed.member_ids = Knowable::Known(entry_ids(&atom_feed));
             }
-            feed.file = Some(stamp);
+            feed.file = Knowable::Known(stamp);
             feeds.push(feed);
         },
         writer,
@@ -788,7 +789,7 @@ pub(crate) async fn update_feed_settings(
     crate::atom::set_feed_article_view(&mut feed, article_view);
     let saved = write_atom_atomic(library_dir, id, &feed, false, token).await?;
     let mut feed = atom_to_feed_with_ids(id, &saved.atom, ids, created_at);
-    feed.file = saved.file;
+    feed.file = Knowable::from_source(saved.file);
     Ok(project_saved_feed(library_dir, feed).await)
 }
 
@@ -833,7 +834,7 @@ pub(crate) async fn mark_articles_deleted(
     let contents = atom_to_xml(&atom).map_err(FeedError::AtomParse)?;
     crate::fs::write_atomic_async(path.clone(), contents, token).await?;
     let mut feed = atom_to_feed(feed_id, &atom, 0, 0, created_at);
-    feed.file = Some(FileStamp::read(&path).await?);
+    feed.file = Knowable::Known(FileStamp::read(&path).await?);
     Ok(Some(project_saved_feed(library_dir, feed).await))
 }
 
@@ -1845,7 +1846,7 @@ mod tests {
         );
         // The index records each article's Feeds from these.
         assert_eq!(feed.member_ids.as_deref(), Some(&[][..]));
-        assert!(feed.file.is_some());
+        assert!(feed.file.known().is_some());
 
         let failure = results.iter().find(|(id, _, _)| id == "bad").unwrap();
         assert_eq!(failure.1, "Unavailable feed");
@@ -2020,7 +2021,7 @@ mod tests {
         let mut created = Vec::new();
         for (_, _, result) in results {
             let (feed, articles) = result.unwrap();
-            assert_eq!(feed.member_ids.unwrap(), [article("shared")]);
+            assert_eq!(feed.member_ids.known().unwrap(), [article("shared")]);
             created.extend(articles);
         }
         assert_eq!(created.len(), 1);
@@ -2057,7 +2058,7 @@ mod tests {
         let (mut feed, created) = results.remove(0).2.unwrap();
         writer.shutdown().await;
         assert_eq!(created.len(), 1);
-        let mut members = feed.member_ids.take().unwrap();
+        let mut members = std::mem::take(&mut feed.member_ids).known().unwrap();
         members.sort();
         let mut expected = ["known", "new"].map(article);
         expected.sort();
@@ -2163,7 +2164,9 @@ mod tests {
         let rows = list_atom_entries(library, id, None).await.unwrap();
         let row = rows.iter().find(|row| row.title == "First").unwrap();
         assert_eq!(
-            crate::domain::effective_at(row).unwrap().to_rfc3339(),
+            crate::types::ManagedEntity::effective_at(row)
+                .unwrap()
+                .to_rfc3339(),
             "2024-01-01T10:00:00+00:00"
         );
         writer.shutdown().await;
@@ -2207,7 +2210,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(created.len(), 1);
-        let mut members = feed.member_ids.unwrap();
+        let mut members = feed.member_ids.known().unwrap();
         members.sort();
         let mut expected = ["https://example.test/a", "https://example.test/b"]
             .map(crate::util::url_hash12)
@@ -2300,8 +2303,8 @@ mod tests {
             saved_count: 0,
             count_pending: false,
             members: vec![],
-            member_ids: None,
-            file: None,
+            member_ids: Default::default(),
+            file: Default::default(),
         });
         let path = crate::library::feed_path(lib, id);
 

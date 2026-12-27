@@ -182,7 +182,7 @@ it("restores annotation occurrences only within the article", async () => {
     text: ["Repeated"],
     occurrence: [1],
     color: "yellow",
-    note: null,
+    comment: null,
   };
   const dom = await render("<p>Repeated and Repeated</p>", "Repeated", [
     annotation,
@@ -222,7 +222,7 @@ it("keeps restored annotation clicking and scrolling functional", async () => {
     text: ["Target"],
     occurrence: [0],
     color: "yellow",
-    note: "Note",
+    comment: "Comment",
   };
   const dom = await render("<p>Target</p>", "Title", [annotation]);
   const mark = dom.window.document.querySelector("article mark") as HTMLElement;

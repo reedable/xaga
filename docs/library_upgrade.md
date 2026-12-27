@@ -47,6 +47,14 @@ Rewritten fields can change formatting, and converting an article from an old
 format also removes unsupported `images` frontmatter. Upgrading does not require
 or download an embedding model.
 
+## Files that are not converted
+
+The upgrade to 0.35 renames the `note` property of articles and annotations to
+`comment`. It leaves an article file as it is when an article or annotation in it already
+has a `comment` property that conflicts. The upgrade still completes, and lists these
+files. Edit them in another editor to keep the comment you want under `comment`. Xaga no
+longer reads `note`, and it cannot open an article whose `comment` is not text.
+
 ## Failure and retry
 
 Independent files continue converting when one fails, while a failure that other
@@ -72,7 +80,8 @@ restore the complete backup you made before upgrading.
 3. Choose **Backup and Upgrade** to create a backup before conversion, or choose
    **Upgrade** if you have already made a backup.
 4. Keep Xaga open while it reports progress. After success, Xaga restarts and
-   checks the same library’s version and write lock again.
+   checks the same library’s version and write lock again. If some files were not
+   converted, Xaga lists them and waits for you to choose **Restart Xaga**.
 
 **Backup and Upgrade** saves a compressed archive beside the library folder.
 For example, `MyLibrary-0.123-20261217_090000.tgz` uses the library’s version from

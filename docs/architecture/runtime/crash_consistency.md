@@ -81,7 +81,7 @@ overtaken by a committed deletion, replacement, or edit. Vector completion skips
 absent rows and rows whose checksum differs from its input, and changes only the
 vector on a matching pending row. It must not recreate a deleted row or restore
 older content or metadata. Entry reconciliation covers Annotation content as well as
-IDs, so same-ID note edits discovered by recovery have current rows before embedding.
+IDs, so same-ID comment edits discovered by recovery have current rows before embedding.
 
 If a batch of rows cannot be written during a build of the index, vector completion does
 not create the missing rows. The next start resumes the build and adds them.

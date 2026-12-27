@@ -92,27 +92,32 @@ export function matchesHistoryCount(
   return kind === "unread" || matchesCount(collection, kind);
 }
 
-export type HistoryDestination = Omit<
+type SavedRoute = Omit<
   NavigationState,
   | "url"
   | "mimeType"
+  | "entryResourceReference"
   | "tagSelectionRevision"
   | "openingRevision"
   | "openingOrigin"
   | "localHistoryReplay"
   | "savedArticleOnly"
-> & { openedFromHistory: boolean };
+>;
+/** Where the user was, as saved. Null: the destination has none. */
+export type HistoryDestination = {
+  [K in keyof SavedRoute]-?: SavedRoute[K] | null;
+} & { openedFromHistory: boolean };
 export type HistoryNavigationPosition = { current: number; last: number };
 export type HistoryNavigationResult = HistoryNavigationPosition & {
   /** The visit the edit recorded. */
-  visitedAt?: string;
+  visitedAt: string | null;
 };
 /** An article in a History Collection, with the visit that places it there. */
 export type VisitedEntry = {
   entry: Entry;
   visitedAt: string;
-  /** Undefined: the visit has no recorded view, so use the current default. */
-  articleView?: HtmlReaderView;
+  /** Null: the visit has no recorded view, so use the current default. */
+  articleView: HtmlReaderView | null;
 };
 export type HistoryNavigationEdit =
   | {

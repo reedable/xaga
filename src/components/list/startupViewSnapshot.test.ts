@@ -108,6 +108,7 @@ it("restores Imported with the date of each import", async () => {
     articleId: "article",
     kind: "entry" as const,
     title: "Article",
+    color: null,
     // Rust writes the offset and microseconds.
     importedAt: "2026-12-26T10:00:00.123456+00:00",
   };
