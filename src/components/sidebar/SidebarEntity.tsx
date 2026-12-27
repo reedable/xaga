@@ -5,9 +5,10 @@ import {
   ListItemText,
   type ListItemProps,
 } from "@mui/material";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import { forwardRef, type ElementType, type ReactNode } from "react";
 import cx from "../../utils/cx";
+import { useRowMotion } from "./useRowMotion";
 import css from "./SidebarEntity.module.css";
 import HighlightedName from "./HighlightedName";
 
@@ -43,17 +44,12 @@ export default function SidebarEntity<T extends { title: string }>({
   renderSecondaryAction,
 }: SidebarEntityProps<T>) {
   // Virtuoso owns virtual row geometry; layout transforms would compete with it.
+  // useRowRearrangement animates those rows instead.
   const Row = component === "li" ? MotionListItem : DivListItem;
-  // Rows move to their new place at once when the user prefers reduced motion.
-  const reducedMotion = useReducedMotion();
+  const rowMotion = useRowMotion();
   return (
     <Row
-      {...(component === "li" && !reducedMotion
-        ? {
-            layout: true,
-            transition: { duration: 0.3, ease: "easeOut" as const },
-          }
-        : {})}
+      {...(component === "li" ? rowMotion : {})}
       disablePadding
       secondaryAction={renderSecondaryAction?.(collection)}
     >

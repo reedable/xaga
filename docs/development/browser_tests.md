@@ -226,6 +226,10 @@ a layout-free Virtuoso mock for row interactions; browser tests exercise the rea
 virtualizer. Favorites remains a nonvirtual nested tree, covered by the sticky
 group and height suites.
 
+`e2e/sidebar-rearrangement.spec.ts` checks that rows glide when a virtual list changes and
+when a Favorites folder is renamed, that scrolling moves nothing, and that rows move at once
+with reduced motion.
+
 `e2e/sidebar-filter.spec.ts` checks keyboard entry to the filter panel and arrow-key selection. It checks that each choice filters, counts, and orders collections and
 items together, and that a count equals the number of rows that opening the collection
 lists, for All Items, Feeds, Tags, and History, and that History has no count under

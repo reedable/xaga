@@ -32,5 +32,11 @@ shrinks as buttons come and go, and closes when it has none, with the same timin
 it conditional children rather than animating a button where it is used.
 [Button group](../../../src/components/ToolbarButtonGroup.tsx)
 
+Rows in the Sidebar's sections glide to their new places when a list rearranges, unless
+the user prefers reduced motion. Favorites and their folder headings use `useRowMotion`.
+The virtual lists use `useRowRearrangement`, with the same timing.
+[Favorites rows](../../../src/components/sidebar/useRowMotion.ts) ·
+[Virtual rows](../../../src/components/sidebar/useRowRearrangement.ts)
+
 The Inspector drawer, tab indicator, and topic rearrangement follow the
 user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).

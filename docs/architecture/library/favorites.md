@@ -378,6 +378,9 @@ and the section header when the focused control is replaced by resizing.
 sections. The existing expanded content element owns scrolling in both tall and
 compact layouts; Virtuoso measures variable-height rows and renders the viewport
 plus a small overscan. React keys preserve row identity when collections reorder.
+`useRowRearrangement` glides the mounted rows to their new places when their order
+changes. It only draws them with an offset, so Virtuoso keeps the geometry, and scrolling
+moves nothing.
 Empty results omit the virtualizer. Mounted rows expose their position and total
 list size to assistive technology, and Tab/Shift+Tab scroll and focus adjacent rows
 as needed so keyboard traversal can reach items outside the rendered viewport.
