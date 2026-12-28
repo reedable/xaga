@@ -42,7 +42,7 @@ settling on it, such as a border color or UI copy.
 
 1. Commit the change on its own branch and add it to the local `develop` branch
    with the
-   [preview-branches](https://github.com/reedable/reedable/blob/main/skills/preview-branches/SKILL.md)
+   [rapid-iteration](https://github.com/reedable/reedable/blob/main/skills/rapid-iteration/SKILL.md)
    skill. Do this _before_ running test suites or the completion gate. Run at
    most a quick check, such as `npm run typecheck`.
 2. Tell the user what to look at. Commit each adjustment on the branch and
