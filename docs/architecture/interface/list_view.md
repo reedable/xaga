@@ -114,7 +114,8 @@ have a fixed order and no sort button.
 ## Collection Edit button
 
 The Edit button in the ListView header is the one place that offers every action
-on the open collection, and the only one left when the Sidebar is hidden. It
+on the open collection except the [footer's bulk actions](#footer-bulk-actions). Both
+remain when the Sidebar is hidden. It
 appears for a Feed, Topic, Site, and Smart Folder, and, with indexing on, for a
 History Collection and a Tag list that selects exactly one Tag. A list of several Tags, or of none, has no
 Edit button. Each Edit dialog offers a **Favorite destination**:
@@ -139,6 +140,9 @@ The ListView footer holds the actions that apply to the whole list. In Trash it
 shows **Empty Trash…**, styled as destructive, where other lists show **Mark All
 Read**. An article-scoped list has no footer. The footer stays at the bottom while the
 list is empty or loading. Add later bulk actions to the footer.
+
+**Mark All as Read** in a Collection's [Sidebar menu](app_layout.md) marks what
+opening the Collection would list.
 
 ## Article context menu
 

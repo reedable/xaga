@@ -253,6 +253,10 @@ keyboard and performs each item without opening the article. It covers a partial
 save failure, annotations, Trash, a read-only library, and indexing off. It also
 marks the articles above a date heading and checks that the first has no menu.
 
+`e2e/collection-mark-all-read.spec.ts` marks Collections as read from their Sidebar
+menus without opening them. It covers the Saved and library filters, a partial save
+failure, a read-only library, and indexing off.
+
 `e2e/library-filter.spec.ts` sets the library filter to a tag and to a word, and
 checks the Collections that remain, their numbers, the list each opens, and
 removing a tag from the keyboard. It also checks the tag menu, the words that stay

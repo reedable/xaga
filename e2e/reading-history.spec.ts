@@ -66,7 +66,7 @@ test("records successful opens after opt-in and leaves visit order unchanged whe
   // The row's menu adds its favorite, as other collection rows do.
   const today = control(page, "button", "history:today");
   await today.click({ button: "right" });
-  await expect(page.getByRole("menuitem")).toHaveCount(1);
+  await expect(page.getByRole("menuitem")).toHaveCount(2);
   await control(page, "menuitem", "collection-favorite").click();
   await page.getByTestId("favorite-location").selectOption("root");
   await control(page, "button", "save-favorite").click();

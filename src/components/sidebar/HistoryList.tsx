@@ -66,9 +66,9 @@ export default function HistoryList({
         return (
           <CollectionContextMenu
             key={collection.id}
-            name={collection.title}
+            collection={collection}
             target={{ type: "history", id }}
-            enabled={indexing}
+            offerFavorite={indexing}
           >
             <SidebarEntity
               testId={collection.id}

@@ -89,7 +89,7 @@ export default function TagList({
           />
         );
         return definitions.some((item) => item.id === tag.id) ? (
-          <TagContextMenu key={tag.id} tag={tag}>
+          <TagContextMenu key={tag.id} tag={tag} counted={counted}>
             {row}
           </TagContextMenu>
         ) : (

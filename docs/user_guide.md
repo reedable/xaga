@@ -209,6 +209,11 @@ article above it in the list, including those you have scrolled past. In a list
 grouped by date, right-click a date and choose **Mark Above as Read** to mark
 everything above that date. The first date has nothing above it, so it has no menu.
 
+To mark a whole collection, open it and choose **Mark All Read** below the list. To do it
+without opening the collection, right-click it in the sidebar and choose **Mark All as
+Read**. Both mark only the articles that the collection lists under your **All**,
+**Unread**, or **Saved** choice and **Filter library**. Articles those hide stay unread.
+
 If another editor changes an article or Topic file while Xaga is saving it,
 Xaga keeps the other editor’s change and tells you the save was rejected. Xaga
 tries to reload the affected open view so you can review the saved content
@@ -602,13 +607,16 @@ favorite.
 Right-click a row under **Topics**, **Feeds**, **Sites**, **Tags**, or **Favorites** to open
 its context menu, or Control-click it, or focus it and press the Menu key or
 **Shift+F10**. The first item opens its form, such as **Edit Topic…** or
-**Site Settings…**. Choose **Add to Favorites…** to give it a favorite, or
+**Site Settings…**. Choose **Mark All as Read** to
+[mark its articles](#find-and-read-an-article) without opening it. **All Items**, **Imported**, and
+**History** Collections offer it too. Choose **Add to Favorites…** to give it a favorite, or
 **Move in Favorites…** once it has one. Press Escape or click elsewhere to
 close the menu, and focus returns to the row. A secondary click does not select
 the row. Right-click the header of **Favorites**, **Topics**, or **Feeds** to add to
 that section, as with **New** at the top of the sidebar. The menu never deletes a collection; use the **Edit** button above the
-list for that. The **Edit** button also offers every other action on the open
-collection, so it remains available when the sidebar is hidden. The **Edit**
+list for that. The **Edit** button also offers the other actions on the open
+collection, and **Mark All Read** is below the list, so they remain available when the
+sidebar is hidden. The **Edit**
 button for a tag is available when exactly one tag is open. Choose **Edit Tag…**
 on a tag to rename, merge, or delete it, or to
 [export its articles](#move-articles-to-another-library). Opening a tag favorite selects only

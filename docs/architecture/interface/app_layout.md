@@ -77,7 +77,16 @@ without selecting the row. Escape or an outside click closes it and returns focu
 to the row. An article in the ListView opens its own
 [context menu](list_view.md#article-context-menu) the same way. The menu of a
 collection is a convenience that offers no action that deletes a
-collection; the Edit button remains the source of every collection action.
+collection. The Edit button offers its other actions on the open collection, and the
+[ListView footer](list_view.md#footer-bulk-actions) offers its bulk action.
+
+**Mark All as Read** is in the menu of every Collection except Trash, including
+favorites and Smart Folders (`useMarkCollectionRead`). It is the only item for All Items
+and Imported, and for a History Collection while indexing is off. It marks the articles
+that opening the Collection would list under the current
+[collection and library filters](../library/favorites.md#collection-filter), without
+opening it, and saves them with `mark_entries_read`. A read-only library disables it, as
+does a complete index that counts nothing to mark.
 
 The remaining `ReadingSpace` container has a zero minimum width so flex content
 cannot impose its intrinsic width on the surrounding columns. Its inner width,

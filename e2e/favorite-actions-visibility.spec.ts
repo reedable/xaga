@@ -127,7 +127,7 @@ test("a tag row has no actions button, keeps its count on hover, and opens a con
   await tag.focus();
   await page.keyboard.press("ContextMenu");
   await expect(menu(page)).toBeVisible();
-  await expect(page.getByRole("menuitem")).toHaveCount(3);
+  await expect(page.getByRole("menuitem")).toHaveCount(4);
   await page.mouse.click(1000, 400);
   await expect(menu(page)).toHaveCount(0);
   await expect(tag).toBeFocused();
@@ -158,7 +158,7 @@ for (const [section, name] of [
         await row.focus();
         await page.keyboard.press("ContextMenu");
       } else await row.click({ button: "right" });
-      await expect(page.getByRole("menuitem")).toHaveCount(2);
+      await expect(page.getByRole("menuitem")).toHaveCount(3);
       await control(page, "menuitem", item).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();

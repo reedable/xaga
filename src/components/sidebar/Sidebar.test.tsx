@@ -96,6 +96,10 @@ const mocks = vi.hoisted(() => ({
   ],
 }));
 
+vi.mock("../../platform/Platform", () => ({ usePlatform: () => ({}) }));
+vi.mock("../../hooks/useErrorSink", () => ({
+  useErrorSink: () => ({ pushError: vi.fn() }),
+}));
 vi.mock("../../hooks/useCollectionFilter", () => ({
   useCollectionFilter: () => mocks.collectionFilter,
 }));

@@ -102,6 +102,30 @@ export function mergeNewFeedList(
   return { entries, complete };
 }
 
+/**
+ * Lists a Feed. One added moments ago may not be fully indexed, so its saved
+ * articles fill in for the ones the index lacks until it has them all. `library`
+ * is absent while indexing is off.
+ */
+export async function listFeedEntries(
+  feedId: string,
+  filter: Filter,
+  library: string | undefined,
+  listEntries: (filter: Filter) => Promise<Entry[]>
+): Promise<Entry[]> {
+  const saved = library ? await readNewFeedList(library, feedId) : undefined;
+  if (library && saved) {
+    const { entries, complete } = mergeNewFeedList(
+      (await listEntries("all")).filter(isEntry),
+      saved
+    );
+    if (!complete)
+      return entries.filter((entry) => matchesFilter(entry, filter));
+    void removeNewFeedList(library, feedId);
+  }
+  return listEntries(filter);
+}
+
 export function matchesFilter(entity: ListEntity, filter: Filter | undefined) {
   if (filter === "saved") return entity.isSaved === true;
   if (filter === "unread") return isEntry(entity) && !!entity.isUnread;

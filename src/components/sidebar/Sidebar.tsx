@@ -13,6 +13,7 @@ import { ALL_ENTITIES, IMPORTED, TRASH } from "../../collections";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
+import LibraryRowContextMenu from "./LibraryRowContextMenu";
 import SidebarEntity from "./SidebarEntity";
 import CollectionCount, { ArticleCount } from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
@@ -278,32 +279,40 @@ export function Sidebar({
       <SidebarFilterPanel />
 
       <List dense disablePadding className={css.AllItems}>
-        <SidebarEntity
-          testId="all-items"
-          icon={AllItemsIcon}
-          collection={ALL_ENTITIES}
-          selected={listedId === ALL_ENTITIES.id}
-          onSelectCollection={selectCollection}
-          renderSecondaryAction={
-            counts
-              ? () =>
-                  countKind ? (
-                    <CollectionCount
-                      collection={{ ...counts, matchCount: matches?.all }}
-                    />
-                  ) : (
-                    <ArticleCount count={counts.entryCount} />
-                  )
-              : undefined
-          }
-        />
-        <SidebarEntity
-          testId="imported"
-          icon={ImportedIcon}
-          collection={IMPORTED}
-          selected={listedId === IMPORTED.id}
-          onSelectCollection={selectCollection}
-        />
+        <LibraryRowContextMenu
+          collection={{ ...ALL_ENTITIES, ...counts, matchCount: matches?.all }}
+        >
+          <SidebarEntity
+            component="div"
+            testId="all-items"
+            icon={AllItemsIcon}
+            collection={ALL_ENTITIES}
+            selected={listedId === ALL_ENTITIES.id}
+            onSelectCollection={selectCollection}
+            renderSecondaryAction={
+              counts
+                ? () =>
+                    countKind ? (
+                      <CollectionCount
+                        collection={{ ...counts, matchCount: matches?.all }}
+                      />
+                    ) : (
+                      <ArticleCount count={counts.entryCount} />
+                    )
+                : undefined
+            }
+          />
+        </LibraryRowContextMenu>
+        <LibraryRowContextMenu collection={IMPORTED}>
+          <SidebarEntity
+            component="div"
+            testId="imported"
+            icon={ImportedIcon}
+            collection={IMPORTED}
+            selected={listedId === IMPORTED.id}
+            onSelectCollection={selectCollection}
+          />
+        </LibraryRowContextMenu>
         <SidebarEntity
           testId="trash"
           icon={TrashIcon}

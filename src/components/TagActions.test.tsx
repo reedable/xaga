@@ -20,6 +20,9 @@ const mocks = vi.hoisted(() => ({
   renaming: [] as string[],
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks }));
+vi.mock("../hooks/useCollectionFilter", () => ({
+  useCollectionFilter: () => ({ filter: "all", libraryFiltering: false }),
+}));
 vi.mock("../hooks/useLibraryReadOnly", () => ({
   useLibraryReadOnly: () => mocks.readOnly,
 }));
@@ -92,7 +95,7 @@ async function openMenu() {
 const renderActions = () =>
   root.render(
     <FavoritesContext.Provider value={noFavorites}>
-      <TagContextMenu tag={tag}>
+      <TagContextMenu tag={tag} counted={{ unreadCount: 0, savedCount: 0 }}>
         <button type="button">Row</button>
       </TagContextMenu>
     </FavoritesContext.Provider>
@@ -230,8 +233,9 @@ it("disables conflicting actions while deleting", async () => {
   const items = [
     ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
   ];
-  // Editing is blocked, and so are exporting and changing the favorite.
+  // Editing is blocked, and so are marking, exporting, and changing the favorite.
   expect(items.map((item) => item.getAttribute("aria-disabled"))).toEqual([
+    "true",
     "true",
     "true",
     "true",
@@ -348,7 +352,7 @@ async function openWithFavorites(favorites: FavoriteNode[], testId: string) {
           organizeFavorites: vi.fn(),
         }}
       >
-        <TagContextMenu tag={tag}>
+        <TagContextMenu tag={tag} counted={{ unreadCount: 0, savedCount: 0 }}>
           <button type="button">Row</button>
         </TagContextMenu>
       </FavoritesContext.Provider>

@@ -314,7 +314,8 @@ internally; they cannot advance or retire newer progress.
 Sidebar tag rows and the tag options of the hidden-Sidebar collection dropdown
 share one context menu and prefilled edit dialog. A secondary click,
 Control-click, or the Menu key or Shift+F10 on a tag row or option opens the
-menu, whose items are **Edit Tag…**, **Export Articles…**, and the favorite action. The row has no
+menu, whose items are **Edit Tag…**, **Export Articles…**, and the favorite action.
+A sidebar row also offers [**Mark All as Read**](../interface/app_layout.md). The row has no
 actions button, and its count stays visible. The favorite action reads **Add
 to Favorites…** or **Move in Favorites…** by whether the favorite exists.
 Feed, Topic, Site, and History rows use the same kind of menu. Closing the menu
