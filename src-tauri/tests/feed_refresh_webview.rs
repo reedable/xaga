@@ -63,6 +63,7 @@ fn main() {
     context.config_mut().build.dev_url = Some("http://127.0.0.1:1422".parse().unwrap());
     tauri::Builder::default()
         .manage(state)
+        .manage(article_processor::PendingProcessors::default())
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(log::LevelFilter::Info)
@@ -74,7 +75,9 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::feeds::list_feeds,
             commands::feeds::update_feed_settings,
-            commands::feeds::refresh_all_feeds
+            commands::feeds::refresh_all_feeds,
+            article_processor::read_processor_capture,
+            article_processor::receive_sanitized_feed
         ])
         .setup(move |app| {
             let library = app.state::<AppState>().library_path();

@@ -9,6 +9,7 @@ use std::{
 
 use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tokio::sync::oneshot;
+use xaga_core::atom::FeedHtml;
 
 use crate::{
     article_diagnostics::ArticleLoadAttempt, article_loader::LoaderCapture, error::AppError,
@@ -63,32 +64,52 @@ struct ProcessorFavicon {
 }
 
 #[cfg(test)]
-impl ProcessorCapture {
-    /// A capture without and with a favicon, for the generated UI samples.
-    pub(crate) fn samples() -> [Self; 2] {
+impl ProcessorInput {
+    /// A capture without and with a favicon, and a Feed, for the generated UI samples.
+    pub(crate) fn samples() -> [Self; 3] {
         let favicon = ProcessorFavicon {
             url: "https://example.com/favicon.ico".into(),
             data_uri: "data:,".into(),
         };
-        [None, Some(favicon)].map(|favicon| Self {
-            use_declared_favicon: favicon.is_none(),
-            url: "https://example.com/".into(),
-            html: "<html></html>".into(),
-            favicon,
-        })
+        let [plain, with_favicon] = [None, Some(favicon)].map(|favicon| {
+            Self::Article(ProcessorCapture {
+                use_declared_favicon: favicon.is_none(),
+                url: "https://example.com/".into(),
+                html: "<html></html>".into(),
+                favicon,
+            })
+        });
+        let feed = Self::Feed(FeedHtml {
+            text: vec!["Title".into()],
+            html: vec!["<p>Summary</p>".into()],
+        });
+        [plain, with_favicon, feed]
     }
 }
 
-struct ProcessorResult {
-    phases: Vec<String>,
-    article: Option<ProcessedArticle>,
+/// What a processor window reads: a captured page, or the HTML of a fetched Feed.
+#[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub(crate) enum ProcessorInput {
+    Article(ProcessorCapture),
+    Feed(FeedHtml),
+}
+
+enum ProcessorResult {
+    Article {
+        phases: Vec<String>,
+        article: Option<ProcessedArticle>,
+    },
+    /// `None` when DOMPurify failed.
+    Feed(Option<FeedHtml>),
 }
 
 #[derive(Default)]
 pub(crate) struct PendingProcessors(Mutex<HashMap<String, PendingProcessor>>);
 
 struct PendingProcessor {
-    capture: Option<ProcessorCapture>,
+    input: Option<ProcessorInput>,
     result: oneshot::Sender<ProcessorResult>,
 }
 
@@ -192,6 +213,45 @@ async fn process<R: Runtime>(
     if attempt.is_cancelled() {
         return Err(AppError::Message("load cancelled".into()));
     }
+    let id = attempt.get_id();
+    let result = tokio::select! {
+        biased;
+        _ = attempt.cancelled() => return Err(AppError::Message("load cancelled".into())),
+        result = run_window(app, &id, ProcessorInput::Article(capture)) => result?,
+    };
+    let ProcessorResult::Article { phases, article } = result else {
+        return Err(AppError::Unauthorized);
+    };
+
+    let mut phases = phases.iter().peekable();
+    while let Some(phase) = phases.next() {
+        attempt.add_started_event(phase);
+        if phases.peek().is_some() || article.is_some() {
+            attempt.add_succeeded_event(phase);
+        }
+    }
+    article.ok_or_else(|| AppError::ArticleProcessing(NO_ARTICLE_CONTENT.into()))
+}
+
+/// Runs the HTML of one fetched Feed through DOMPurify.
+pub(crate) async fn sanitize_feed<R: Runtime>(
+    app: &AppHandle<R>,
+    feed: FeedHtml,
+) -> Result<FeedHtml, String> {
+    match run_window(app, "feed", ProcessorInput::Feed(feed)).await {
+        Ok(ProcessorResult::Feed(Some(feed))) => Ok(feed),
+        Ok(_) => Err("DOMPurify could not sanitize the Feed".into()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Opens a processor window for `input` and returns its result. Dropping the future closes
+/// the window.
+async fn run_window<R: Runtime>(
+    app: &AppHandle<R>,
+    name: &str,
+    input: ProcessorInput,
+) -> Result<ProcessorResult, AppError> {
     let bundled_origin = if cfg!(any(windows, target_os = "android")) {
         "http://tauri.localhost"
     } else {
@@ -205,7 +265,7 @@ async fn process<R: Runtime>(
         .and_then(|origin| origin.join(PAGE))
         .map_err(|error| AppError::ArticleProcessing(error.to_string()))?;
     let request_id = PROCESSOR_COUNTER.fetch_add(1, Ordering::Relaxed);
-    let label = format!("{WINDOW_PREFIX}{}-{request_id}", attempt.get_id());
+    let label = format!("{WINDOW_PREFIX}{name}-{request_id}");
     let (tx, rx) = oneshot::channel();
     app.state::<PendingProcessors>()
         .0
@@ -214,7 +274,7 @@ async fn process<R: Runtime>(
         .insert(
             label.clone(),
             PendingProcessor {
-                capture: Some(capture),
+                input: Some(input),
                 result: tx,
             },
         );
@@ -233,40 +293,25 @@ async fn process<R: Runtime>(
             AppError::ArticleProcessing(format!("Could not open article processor: {error}"))
         })?;
 
-    let result = tokio::select! {
-        biased;
-        _ = attempt.cancelled() => return Err(AppError::Message("load cancelled".into())),
-        result = tokio::time::timeout(Duration::from_secs(30), rx) => result,
-    };
-    let result = result
+    tokio::time::timeout(Duration::from_secs(30), rx)
+        .await
         .map_err(|_| AppError::ArticleProcessing("Article processing timed out".into()))?
         .map_err(|_| {
             AppError::ArticleProcessing("Article processor closed before returning a result".into())
-        })?;
-
-    let mut phases = result.phases.iter().peekable();
-    while let Some(phase) = phases.next() {
-        attempt.add_started_event(phase);
-        if phases.peek().is_some() || result.article.is_some() {
-            attempt.add_succeeded_event(phase);
-        }
-    }
-    result
-        .article
-        .ok_or_else(|| AppError::ArticleProcessing(NO_ARTICLE_CONTENT.into()))
+        })
 }
 
 #[tauri::command]
 pub(crate) async fn read_processor_capture<R: Runtime>(
     window: WebviewWindow<R>,
     pending: State<'_, PendingProcessors>,
-) -> Result<ProcessorCapture, AppError> {
+) -> Result<ProcessorInput, AppError> {
     pending
         .0
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .get_mut(window.label())
-        .and_then(|request| request.capture.take())
+        .and_then(|request| request.input.take())
         .ok_or(AppError::Unauthorized)
 }
 
@@ -287,16 +332,38 @@ pub(crate) async fn receive_processed_article<R: Runtime>(
     {
         return Err(AppError::Unauthorized);
     }
+    finish(
+        &window,
+        &pending,
+        ProcessorResult::Article { phases, article },
+    )
+}
+
+#[tauri::command]
+pub(crate) async fn receive_sanitized_feed<R: Runtime>(
+    window: WebviewWindow<R>,
+    pending: State<'_, PendingProcessors>,
+    feed: Option<FeedHtml>,
+) -> Result<(), AppError> {
+    finish(&window, &pending, ProcessorResult::Feed(feed))
+}
+
+/// Accepts one result from a window, after it has read its input.
+fn finish<R: Runtime>(
+    window: &WebviewWindow<R>,
+    pending: &PendingProcessors,
+    result: ProcessorResult,
+) -> Result<(), AppError> {
     let mut requests = pending.0.lock().unwrap_or_else(|error| error.into_inner());
     if !requests
         .get(window.label())
-        .is_some_and(|request| request.capture.is_none())
+        .is_some_and(|request| request.input.is_none())
     {
         return Err(AppError::Unauthorized);
     }
     let request = requests
         .remove(window.label())
         .ok_or(AppError::Unauthorized)?;
-    let _ = request.result.send(ProcessorResult { phases, article });
+    let _ = request.result.send(result);
     Ok(())
 }

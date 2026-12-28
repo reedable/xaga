@@ -80,6 +80,7 @@ async fn add(dir: &Path, writer: &LibraryWriter, xml: &str, address: &str) -> St
         &FeedStateIds::default(),
         10,
         1 << 20,
+        &async |html| Ok(html),
     )
     .await
     .unwrap();

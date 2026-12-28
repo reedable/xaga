@@ -400,6 +400,18 @@ export type ErrorConsoleSnapshot = { groups: Array<{ id: string, count: number, 
 
 export type ProcessorCapture = { useDeclaredFavicon: boolean, url: string, html: string, favicon: { url: string, dataUri: string, } | null, };
 
+export type FeedHtml = { 
+/**
+ * Titles, the Feed's name and author names, which keep no tags.
+ */
+text: Array<string>, 
+/**
+ * Summaries, article content and the Feed's description.
+ */
+html: Array<string>, };
+
+export type ProcessorInput = { "kind": "article" } & ProcessorCapture | { "kind": "feed" } & FeedHtml;
+
 export type ProcessedArticle = { title: string, markdown: string, favicon: string | null, imageData: Record<string, string>, };
 
 export type LoadArticleResult = { mimeType: string, article: ProcessedArticle | null, 

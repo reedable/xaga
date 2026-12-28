@@ -10,7 +10,8 @@
   ],
   "processor": [
     "article_processor::read_processor_capture",
-    "article_processor::receive_processed_article"
+    "article_processor::receive_processed_article",
+    "article_processor::receive_sanitized_feed"
   ],
   "trusted": [
     "error_console::retain_error_notification",

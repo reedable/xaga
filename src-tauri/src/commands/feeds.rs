@@ -1,4 +1,4 @@
-use tauri::State;
+use tauri::{Manager as _, State};
 use xaga_core::embeddings::{Message, Payload, Tier};
 use xaga_core::library_writer::Tier as WriteTier;
 use xaga_core::persistence::feeds;
@@ -87,6 +87,7 @@ pub async fn add_feed(
     url: String,
     saved_id: Option<String>,
     state: State<'_, AppState>,
+    app: tauri::AppHandle,
 ) -> Result<AddedFeed, AddFeedError> {
     // Re-adding a feed that is already saved refreshes it, and its list is read from
     // the index as before. Only a new feed, or the retry of a saved feed whose first
@@ -98,6 +99,7 @@ pub async fn add_feed(
         };
     let fetch = super::feed_ingest::FeedFetch::new(&state).await?;
     let feed = super::feed_ingest::add_feed_and_index(
+        &app,
         &state,
         &fetch,
         &url,
@@ -178,6 +180,7 @@ pub async fn refresh_all_feeds(
         &bookmarked,
         timeout_secs,
         max_body_bytes,
+        &|html| crate::article_processor::sanitize_feed(window.app_handle(), html),
     )
     .await;
     let mut outcome = FeedRefreshOutcome::default();

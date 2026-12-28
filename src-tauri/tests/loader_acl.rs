@@ -142,6 +142,10 @@ fn loader_authority_remains_the_reviewed_callbacks() {
 fn processor_authority_is_limited_to_its_capture_and_result() {
     assert_eq!(
         command_policy::PROCESSOR_COMMANDS,
-        &["read_processor_capture", "receive_processed_article"]
+        &[
+            "read_processor_capture",
+            "receive_processed_article",
+            "receive_sanitized_feed"
+        ]
     );
 }

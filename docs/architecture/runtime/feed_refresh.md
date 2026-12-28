@@ -9,6 +9,9 @@ without naming the feed.
 A refresh fetches and saves up to eight feeds at once (`REFRESH_CONCURRENCY`,
 `crates/xaga-core/src/persistence/feeds.rs`). When one finishes, the next starts, so a
 slow feed holds up only its own place. Feeds on the same host have no separate limit.
+For each feed, [DOMPurify sanitizes the HTML](../security/handling_remote_content.md#parsing)
+in a hidden window before anything is saved, within 30 seconds. A feed that cannot be
+sanitized fails its refresh, and its saved files do not change.
 For each feed, new articles are saved before its `.atom` file. An article that is new in
 two feeds is created once, and both list it. Results, failures, and queued articles
 follow the order the feeds were read, not the order they finished. The
@@ -62,7 +65,7 @@ the fetch.
 
 A refresh saves the publisher's description as the Atom `<subtitle>`: the RSS
 `<description>`, the Atom `<subtitle>`, or the JSON Feed `description`. The saved
-value is one line of escaped text. `html_to_text` (`crates/xaga-core/src/html_text.rs`)
+value is one line of escaped text. After DOMPurify, `html_to_text` (`crates/xaga-core/src/html_text.rs`)
 removes tags and decodes character references, and `escape_html` escapes the result:
 `<p>Q&amp;A for &lt;curious&gt; readers</p>` is saved as
 `Q&amp;A for &lt;curious&gt; readers`. The embedding and **Edit Feed** use the text

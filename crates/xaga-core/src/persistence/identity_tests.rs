@@ -470,6 +470,7 @@ async fn refresh_repairs_missing_local_id_preserving_owned_fields_and_publisher_
         &HashSet::new(),
         2,
         65536,
+        &async |html| Ok(html),
     )
     .await;
     assert_eq!(results.len(), 1);

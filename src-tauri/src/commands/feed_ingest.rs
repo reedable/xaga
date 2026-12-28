@@ -8,12 +8,14 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use tauri::{AppHandle, Runtime};
 use xaga_core::embeddings::{Message, Payload, Tier};
 use xaga_core::library_writer::LibraryWriter;
 use xaga_core::persistence::feeds::{self, FeedError, FeedStateIds};
 use xaga_core::types::{Entry, Feed};
 
 use crate::AppState;
+use crate::article_processor::sanitize_feed;
 use crate::error::AppError;
 
 /// What fetching a feed needs, read once so that a caller adding several feeds
@@ -56,9 +58,11 @@ impl FeedFetch {
     /// refreshed again from its saved address when `saved_id` names it.
     async fn save(
         &self,
+        app: &AppHandle<impl Runtime>,
         url: &str,
         saved_id: Option<&str>,
     ) -> Result<(Feed, Vec<Entry>), FeedError> {
+        let sanitize = |html| sanitize_feed(app, html);
         match saved_id {
             Some(id) => {
                 feeds::refresh_saved_feed(
@@ -69,6 +73,7 @@ impl FeedFetch {
                     &self.ids,
                     self.timeout_secs,
                     self.max_body_bytes,
+                    &sanitize,
                 )
                 .await
             }
@@ -82,6 +87,7 @@ impl FeedFetch {
                     &self.bookmarked,
                     self.timeout_secs,
                     self.max_body_bytes,
+                    &sanitize,
                 )
                 .await
             }
@@ -92,13 +98,14 @@ impl FeedFetch {
 /// Adds a feed, or refreshes the saved feed `saved_id`, and queues the index work
 /// for what it saved.
 pub(crate) async fn add_feed_and_index(
+    app: &AppHandle<impl Runtime>,
     state: &AppState,
     fetch: &FeedFetch,
     url: &str,
     saved_id: Option<&str>,
     feed_tier: Tier,
 ) -> Result<Feed, FeedError> {
-    let (feed, created) = fetch.save(url, saved_id).await?;
+    let (feed, created) = fetch.save(app, url, saved_id).await?;
     queue_feeds_indexing(state, vec![(feed.clone(), created)], feed_tier);
     Ok(feed)
 }

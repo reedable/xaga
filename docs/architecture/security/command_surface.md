@@ -31,9 +31,10 @@ Native loader creation registers the original source URL against its window labe
 `receive_html`, `receive_favicon`, and `receive_image` retain their invoking-window/request-ID ownership checks. Loader diagnostics derive the request ID from the invoking window. Callback regression tests supply forged identity fields and verify native attribution and rejection after session removal; these tests use Tauri's mock runtime and do not replace a native webview smoke test.
 
 The local `article_processor-*` webview has only
-`read_processor_capture` and `receive_processed_article`. Rust uses the invoking
-label to associate both calls with one pending capture. The capture can be read
-once, and a result is accepted only after that read. Neither callback accepts
+`read_processor_capture`, `receive_processed_article`, and `receive_sanitized_feed`.
+Each window handles one page capture or the HTML of one fetched Feed. Rust uses the
+invoking label to associate its calls with that pending request. The input can be read
+once, and one result is accepted, only after that read. No callback accepts
 a destination label or a capture ID. Completion, cancellation, and timeout
 remove the pending request. The processor cannot call loader or trusted UI
 commands. See [capture processing](handling_remote_content.md#processing-capture--markdown).
