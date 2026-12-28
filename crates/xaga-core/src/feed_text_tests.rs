@@ -427,11 +427,10 @@ async fn the_upgrade_escapes_only_what_is_not_escaped_yet() {
     upgrade(dir).await;
 
     for (id, _, expected) in titles {
-        for path in [
-            library::entry_path(dir, id),
-            library::entry_path(&trash, &format!("{id}-trash")),
-            library::pdf_entry_path(dir, &format!("{id}-pdf")),
-        ] {
+        let article = library::entry_path(dir, id);
+        let trashed = library::entry_path(&trash, &format!("{id}-trash"));
+        let companion = library::pdf_entry_path(dir, &format!("{id}-pdf"));
+        for path in [article, trashed, companion] {
             assert_eq!(article_title(&path), expected, "{}", path.display());
             // Nothing but the title changes.
             let raw = std::fs::read_to_string(&path).unwrap();
