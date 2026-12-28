@@ -7,6 +7,7 @@ import {
 } from "@mui/material";
 import { motion } from "framer-motion";
 import { forwardRef, type ElementType, type ReactNode } from "react";
+import { isEntry } from "../../types";
 import cx from "../../utils/cx";
 import { useRowMotion } from "./useRowMotion";
 import css from "./SidebarEntity.module.css";
@@ -61,7 +62,12 @@ export default function SidebarEntity<T extends { title: string }>({
         onClick={() => onSelectCollection(collection)}
       >
         <ListItemIcon className={css.ListItemIcon}>
-          <Icon className={css.Icon} />
+          <Icon
+            className={cx(
+              css.Icon,
+              selected && !isEntry(collection) && css.SelectedCollection
+            )}
+          />
         </ListItemIcon>
 
         <ListItemText

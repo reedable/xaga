@@ -13,4 +13,9 @@
 .Icon {
   font-size: 1rem !important;
   color: var(--text-secondary);
+
+  /* An article in Favorites is not a Collection, so its icon stays gray. */
+  &.SelectedCollection {
+    color: var(--accent);
+  }
 }
