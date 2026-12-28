@@ -9,7 +9,7 @@ use tokio::sync::oneshot;
 
 use super::*;
 use crate::domain::Knowable;
-use crate::embeddings::pipeline::{annotation_checksum, upsert_feed_row};
+use crate::embeddings::pipeline::{annotation_checksum, annotation_embed_text, upsert_feed_row};
 use crate::embeddings::row::{checksum, entry_embed_text, feed_embed_text};
 use crate::embeddings::{EmbeddingEntry, PendingRow};
 use crate::library_writer::LibraryWriter;
@@ -106,7 +106,7 @@ impl Index<'_> {
             Kind::Entry => read_saved_entry(library, &pending.id, &mut unreadable)
                 .await
                 .map(|article| {
-                    let body = entry_embed_text(&article.meta, &article.content).to_owned();
+                    let body = entry_embed_text(&article.meta, &article.content).into_owned();
                     let title = article.meta.title_text();
                     Source::Text(Input {
                         checksum: checksum(&title, &body),
@@ -119,10 +119,11 @@ impl Index<'_> {
                 .map(|article| {
                     let annotation = article.annotations.into_iter().find(|a| a.id == pending.id);
                     annotation.map_or(Source::Removed, |annotation| {
+                        let (title, comment) = annotation_embed_text(&annotation);
                         Source::Text(Input {
                             checksum: annotation_checksum(&annotation),
-                            title: annotation.text.join(" "),
-                            body: annotation.comment.unwrap_or_default(),
+                            title,
+                            body: comment.unwrap_or_default(),
                         })
                     })
                 }),

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use tauri::{AppHandle, State};
+use xaga_core::atom::FeedHtml;
 use xaga_core::library::reading_history::{self, HistoryPeriod, VisitedEntry};
 use xaga_core::query::history::count_unread;
 use xaga_core::query::library_filter::{LibraryFilter, list_matching_entry_ids};
@@ -456,6 +457,7 @@ pub async fn start_library_upgrade(
                 target,
                 backup,
                 &reader,
+                &|html| crate::article_processor::sanitize_feed(&app, html),
                 |progress| {
                     *operation.lock().unwrap() = UpgradeState::Running {
                         progress: Some(progress),
@@ -561,11 +563,12 @@ fn reserve_upgrade(
     *operation = UpgradeState::Running { progress: None };
     Ok(())
 }
-async fn perform_upgrade(
+async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
     dir: &std::path::Path,
     target: xaga_core::library::LibraryVersion,
     backup: bool,
     reader: &std::sync::Mutex<IndexHandle>,
+    sanitize: &impl Fn(FeedHtml) -> F,
     progress: impl Fn(xaga_core::library::UpgradeProgress) + Send + Sync,
 ) -> UpgradeState {
     use xaga_core::library;
@@ -591,7 +594,7 @@ async fn perform_upgrade(
         }
     }
     *reader.lock().unwrap() = Err(ClosedIndex::Preparing);
-    let report = library::upgrade_library(dir, &lock, target, progress).await;
+    let report = library::upgrade_library(dir, &lock, target, sanitize, progress).await;
     let read_error = restore_reader(dir, reader).await;
     if report.errors.is_empty() {
         UpgradeState::Succeeded {
@@ -621,6 +624,9 @@ mod tests {
     use crate::library_index::IndexStatus;
     use std::sync::Mutex;
     use xaga_core::library::{self, LibraryManifest, LibraryVersion};
+    async fn unchanged(html: FeedHtml) -> Result<FeedHtml, String> {
+        Ok(html)
+    }
     fn fixture() -> (tempfile::TempDir, crate::LibraryHandle) {
         let dir = tempfile::tempdir().unwrap();
         let _lock = library::open(dir.path(), LibraryVersion::new(0, 18))
@@ -702,7 +708,7 @@ mod tests {
 
         let permissions = std::fs::metadata(parent.path()).unwrap().permissions();
         std::fs::set_permissions(parent.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
-        let result = perform_upgrade(&dir, target, true, &reader, |progress| {
+        let result = perform_upgrade(&dir, target, true, &reader, &unchanged, |progress| {
             phases.lock().unwrap().push(progress.phase);
         })
         .await;
@@ -721,7 +727,7 @@ mod tests {
                 .matches_version(source)
         );
 
-        let result = perform_upgrade(&dir, target, true, &reader, |_| {}).await;
+        let result = perform_upgrade(&dir, target, true, &reader, &unchanged, |_| {}).await;
         assert!(matches!(result, UpgradeState::Succeeded { .. }));
         assert!(
             LibraryManifest::read(&dir)
@@ -750,8 +756,15 @@ mod tests {
         *state.embeddings_read.lock().unwrap() = Ok(db);
         drop(lock);
         std::fs::write(library::favorites_path(dir.path()), "bad: [").unwrap();
-        let failed =
-            perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
+        let failed = perform_upgrade(
+            dir.path(),
+            target,
+            false,
+            &state.embeddings_read,
+            &unchanged,
+            |_| {},
+        )
+        .await;
         assert!(matches!(
             failed,
             UpgradeState::Failed {
@@ -765,8 +778,15 @@ mod tests {
         assert!(index.read(|_| async { Ok(()) }).await.is_ok());
         drop(index);
         std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
-        let success =
-            perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
+        let success = perform_upgrade(
+            dir.path(),
+            target,
+            false,
+            &state.embeddings_read,
+            &unchanged,
+            |_| {},
+        )
+        .await;
         assert!(matches!(
             success,
             UpgradeState::Succeeded {
@@ -821,8 +841,15 @@ mod tests {
         let target = LibraryVersion::new(0, 19);
         std::fs::write(library::index_path(dir.path()), "fixture corrupt cache").unwrap();
         std::fs::write(library::favorites_path(dir.path()), "bad: [").unwrap();
-        let failed =
-            perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
+        let failed = perform_upgrade(
+            dir.path(),
+            target,
+            false,
+            &state.embeddings_read,
+            &unchanged,
+            |_| {},
+        )
+        .await;
         assert!(matches!(
             failed,
             UpgradeState::Failed {
@@ -845,8 +872,15 @@ mod tests {
                 .unwrap(),
         );
         drop(lock);
-        let retry =
-            perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
+        let retry = perform_upgrade(
+            dir.path(),
+            target,
+            false,
+            &state.embeddings_read,
+            &unchanged,
+            |_| {},
+        )
+        .await;
         assert!(matches!(
             retry,
             UpgradeState::Succeeded {
@@ -888,8 +922,15 @@ mod tests {
         let (dir, _) = fixture();
         let state = crate::test_app_state::test_state(dir.path().into());
         let target = LibraryVersion::new(0, 19);
-        *state.library_upgrade.lock().unwrap() =
-            perform_upgrade(dir.path(), target, false, &state.embeddings_read, |_| {}).await;
+        *state.library_upgrade.lock().unwrap() = perform_upgrade(
+            dir.path(),
+            target,
+            false,
+            &state.embeddings_read,
+            &unchanged,
+            |_| {},
+        )
+        .await;
         let account = tempfile::tempdir().unwrap();
         let settings_path = account.path().join("settings.json");
         let result_path = account.path().join("successor.json");
@@ -955,7 +996,7 @@ mod tests {
         let lock = library::acquire_lock(dir.path()).unwrap();
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         assert!(matches!(
-            perform_upgrade(dir.path(), target, false, &reader, |_| {}).await,
+            perform_upgrade(dir.path(), target, false, &reader, &unchanged, |_| {}).await,
             UpgradeState::Failed { .. }
         ));
         assert_eq!(
@@ -973,7 +1014,7 @@ mod tests {
         );
         drop(lock);
         assert!(matches!(
-            perform_upgrade(dir.path(), target, false, &reader, |_| {}).await,
+            perform_upgrade(dir.path(), target, false, &reader, &unchanged, |_| {}).await,
             UpgradeState::Failed { .. }
         ));
         assert_eq!(
@@ -992,13 +1033,13 @@ mod tests {
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         std::fs::write(library::favorites_path(app_dir.path()), "bad: [").unwrap();
         assert!(matches!(
-            perform_upgrade(app_dir.path(), target, false, &reader, |_| {}).await,
+            perform_upgrade(app_dir.path(), target, false, &reader, &unchanged, |_| {}).await,
             UpgradeState::Failed { .. }
         ));
         assert!(library::open(app_dir.path(), target).unwrap().is_none());
         std::fs::remove_file(library::favorites_path(app_dir.path())).unwrap();
         let phases = Mutex::new(Vec::new());
-        let result = perform_upgrade(app_dir.path(), target, false, &reader, |p| {
+        let result = perform_upgrade(app_dir.path(), target, false, &reader, &unchanged, |p| {
             phases.lock().unwrap().push(p.phase)
         })
         .await;
@@ -1007,7 +1048,8 @@ mod tests {
         };
         assert!(!phases.lock().unwrap().is_empty());
         let lock = library::acquire_lock(cli_dir.path()).unwrap();
-        let cli_report = library::upgrade_library(cli_dir.path(), &lock, target, |_| {}).await;
+        let cli_report =
+            library::upgrade_library(cli_dir.path(), &lock, target, &unchanged, |_| {}).await;
         assert_eq!(
             serde_json::to_value(report).unwrap(),
             serde_json::to_value(cli_report).unwrap()

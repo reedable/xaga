@@ -8,6 +8,7 @@ use super::model::Embedder;
 use super::row::{checksum, entry_embed_text, feed_dates_match, feed_embed_text, topic_embed_text};
 use super::{EmbeddingsDb, EmbeddingsError};
 use crate::domain::Knowable;
+use crate::html_text::html_to_text;
 use crate::types::{Annotation, Article, Entry, Feed, Kind, ListEntity, Topic};
 
 /// Compares old and new state; sends the entry to the appropriate channels
@@ -48,13 +49,22 @@ pub(super) async fn embed(
 /// SHA-256 checksum of an annotation's embeddable content. `pub(crate)` so the recovery
 /// diff can compare every annotation row's stored checksum against the `.md`.
 pub(crate) fn annotation_checksum(annotation: &Annotation) -> String {
+    let (title, comment) = annotation_embed_text(annotation);
     let mut h = sha2::Sha256::new();
-    h.update(annotation.text.join(" ").as_bytes());
-    if let Some(comment) = &annotation.comment {
+    h.update(title.as_bytes());
+    if let Some(comment) = &comment {
         h.update(b"\n\n");
         h.update(comment.as_bytes());
     }
     hex::encode(h.finalize())
+}
+
+/// The text embedded for an annotation: its highlighted text and its comment.
+pub(crate) fn annotation_embed_text(annotation: &Annotation) -> (String, Option<String>) {
+    (
+        html_to_text(&annotation.text.join(" ")),
+        annotation.comment.as_deref().map(html_to_text),
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -307,11 +317,8 @@ where
             "update_annotation_vectors: embedding annotation {}",
             annotation.id
         );
-        let vector = embed(
-            annotation.text.join(" "),
-            annotation.comment.clone().unwrap_or_default(),
-        )
-        .await?;
+        let (title, comment) = annotation_embed_text(annotation);
+        let vector = embed(title, comment.unwrap_or_default()).await?;
         row.vector = Some(vector);
         db.upsert(row).await?;
     }
@@ -706,13 +713,13 @@ where
     if should_embed_entry && let Some(mut row) = db.find_entry_by_id(&snapshot.entry.id).await? {
         let title = snapshot.entry.title_text();
         let text = entry_embed_text(snapshot.entry, snapshot.body);
-        if awaits_vector(&row, || checksum(&title, text)) {
+        if awaits_vector(&row, || checksum(&title, &text)) {
             log::debug!(
                 "update_entry_vector: embedding id={} title={:?}",
                 row.id,
                 title
             );
-            row.vector = Some(embed(title, text.to_string()).await?);
+            row.vector = Some(embed(title, text.into_owned()).await?);
             db.upsert(row).await?;
         }
     }
@@ -746,8 +753,8 @@ where
     let Some(mut row) = db.find_entry_by_id(&topic.id).await? else {
         return Ok(false);
     };
-    let text = topic_embed_text(topic);
-    let input_checksum = checksum(&topic.title, text);
+    let (title, text) = (topic.title_text(), topic_embed_text(topic));
+    let input_checksum = checksum(&title, &text);
     if row.checksum != input_checksum {
         return Ok(false);
     }
@@ -755,9 +762,9 @@ where
         log::debug!(
             "update_topic_vector: embedding id={} title={:?}",
             topic.id,
-            topic.title
+            title
         );
-        row.vector = Some(embed(topic.title.clone(), text.to_string()).await?);
+        row.vector = Some(embed(title, text).await?);
         db.upsert(row).await?;
     }
     Ok(true)

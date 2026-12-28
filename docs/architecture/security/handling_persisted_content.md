@@ -19,12 +19,12 @@ incomplete, so recovery withholds absence-based deletions from the derived
 index. The warnings are diagnostic log entries. Identity conflicts follow the
 [persisted entity identity](../library/persisted_entity_identity.md) contract.
 
-## Titles, Feed names, Feed descriptions, and author names
+## Titles, names, descriptions, and the user's own text
 
 - **Saved values are untrusted HTML, and the app shows their text.** A Feed is [sanitized before it is saved](handling_remote_content.md#parsing), but files saved earlier or changed outside Xaga can hold anything. `sanitizeText` (`src/text/sanitizeText.ts`) runs DOMPurify with no tags kept and returns the text of the result. A saved `Drawing with &lt;canvas&gt;<script>steal()</script>` is shown as `Drawing with <canvas>`.
 - **Each value is sanitized once, where it enters the app from Rust**: in `src/platform/native/payloads.ts`, and in `readArticleAuthors` for author names. Lists, search, sorting, menus, and dialogs use the result. Do not sanitize it again: that would remove `<canvas>` from the text. The [Error Console](../interface/error_console.md) receives a Feed name that the app already sanitized, so its payload is not sanitized.
-- **Annotations, Topics, and Tags are the user's own text.** They are saved and shown as typed, without escaping or sanitizing. React and the reader page insert them as text.
-- **Rust uses the same text** for exports, text filters, the CLI, and embeddings. `html_to_text` (`html_text.rs`) makes it from the saved value, and is not a sanitizer. The index keeps [both forms](../library/library_layout.md#data-ownership-and-derived-indexes).
+- **The user's own text is treated the same way.** Topics, annotations, comments, and the names of Tags, Smart Folders and folders in Favorites are [escaped and sanitized before they are saved](handling_user_supplied_content.md#text-that-the-user-types), and pass through `sanitizeText` once when they enter the app. React and the reader page insert the result as text.
+- **Rust uses the same text** for exports, text filters, the CLI, embeddings, and comparing Tag names. `html_to_text` (`html_text.rs`) makes it from the saved value, and is not a sanitizer. The index keeps [both forms](../library/library_layout.md#data-ownership-and-derived-indexes).
 
 ## Rendering (markdown → reading pane)
 

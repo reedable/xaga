@@ -180,7 +180,7 @@ from the source file.
 
 ## LanceDB write paths
 
-The process lock restricts database updates to one process. During normal operation, LanceDB has two permitted producers: command handlers, which apply saved user actions, and recovery, which reconciles the database with files. Adding another runtime database write path violates this rule. Explicit library upgrades use the shared core converter under the exclusive library lock, with ordinary runtime writers absent. This migration boundary reconciles derived rows from authoritative files before completing the manifest; app and CLI call the same implementation.
+The process lock restricts database updates to one process. During normal operation, LanceDB has two permitted producers: command handlers, which apply saved user actions, and recovery, which reconciles the database with files. Adding another runtime database write path violates this rule. Explicit library upgrades use the shared core converter under the exclusive library lock, with ordinary runtime writers absent. This migration boundary reconciles derived rows from authoritative files before completing the manifest. The app and the CLI call the same implementation, but the CLI [refuses a library older than 0.37](../library/library_version.md#sanitized-feed-data-and-escaped-user-text-in-037).
 
 Within that process, file lanes prevent lost updates and the embedding service
 serializes database writes. See [Data ownership and derived indexes](../library/library_layout.md#data-ownership-and-derived-indexes)

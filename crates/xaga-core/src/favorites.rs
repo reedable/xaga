@@ -459,7 +459,9 @@ impl Favorites {
                         || edited_group.as_deref() == Some(first_id)
                     {
                         return Err(FavoritesError::DuplicateGroupPath(
-                            path.iter().map(|title| (*title).to_owned()).collect(),
+                            path.iter()
+                                .map(|title| crate::html_text::html_to_text(title))
+                                .collect(),
                         ));
                     }
                 }
@@ -474,6 +476,24 @@ impl Favorites {
         )
         .await?;
         Ok(store)
+    }
+
+    /// The store that the 0.37 upgrade writes, or `None` when no title needs escaping.
+    pub(crate) fn with_escaped_titles(mut self) -> Result<Option<String>, FavoritesError> {
+        fn escape(nodes: &mut [FavoriteNode]) {
+            for node in nodes {
+                if let FavoriteNode::Group {
+                    title, children, ..
+                } = node
+                {
+                    *title = crate::html_text::escape_text(title);
+                    escape(children);
+                }
+            }
+        }
+        let before = self.clone();
+        escape(&mut self.favorites);
+        (self != before).then(|| self.serialize()).transpose()
     }
 
     /// Validated encoding shared with the explicit offline converter.

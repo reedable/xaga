@@ -86,17 +86,6 @@ async fn escape_library(
         }
     }
     correct_rows(db.as_ref(), Kind::Feed, &mut saved).await?;
-
-    // The user's own text is not escaped, and its rows gain only the text that filters match.
-    if let Some(db) = db {
-        db.update_saved_text(
-            filter::kind_in(&[Kind::Annotation, Kind::Topic]),
-            &|_, title| title.to_owned(),
-            None,
-        )
-        .await?;
-        db.maintain().await?;
-    }
     Ok(())
 }
 

@@ -130,8 +130,10 @@ async fn scan_library_with<S: CorrectionSink>(
             if let Some(staged) = sink.staged() {
                 staged.record_read();
             }
-            if needs_embedding(&topic.id, &checksum(&topic.title, topic_embed_text(&topic)))
-                || favorite_topics.contains(&topic.id) != topic.is_favorite
+            if needs_embedding(
+                &topic.id,
+                &checksum(&topic.title_text(), &topic_embed_text(&topic)),
+            ) || favorite_topics.contains(&topic.id) != topic.is_favorite
             {
                 match sink.staged() {
                     Some(staged) if db_meta.contains_key(&topic.id) => {
@@ -315,7 +317,7 @@ async fn scan_library_with<S: CorrectionSink>(
         }
         fs_ids.insert(article.meta.id.clone());
         fs_ids.extend(article.annotations.iter().map(|a| a.id.clone()));
-        let article_checksum = checksum(&article.meta.title_text(), article_embed_text(&article));
+        let article_checksum = checksum(&article.meta.title_text(), &article_embed_text(&article));
         let trash_differs = std::iter::once(article.meta.id.as_str())
             .chain(
                 article

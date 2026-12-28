@@ -22,6 +22,7 @@ import {
   EntryFailuresSchema,
   EntrySchema,
   ErrorConsoleSnapshotSchema,
+  FavoritesSchema,
   FeedImportOutcomeSchema,
   FeedRefreshOutcomeSchema,
   FeedSchema,
@@ -44,6 +45,7 @@ import {
   TopicSchema,
   VisitedEntriesSchema,
 } from "./native/payloads";
+import { sanitizeUserText } from "../text/sanitizeText";
 import type { FetchSettings, FetchSettingChange } from "./fetchSettings";
 import type { CollectionFilter } from "../collectionFilter";
 import type {
@@ -84,7 +86,6 @@ import {
   entryTagChangeSchema,
   exportOutcomeSchema,
   favoriteEditSchema,
-  favoritesSchema,
   favoriteStatusChangeSchema,
   fetchSettingsSchema,
   htmlReaderPrefsSchema,
@@ -191,6 +192,9 @@ function listen<T>(
 ): Promise<UnlistenFn> {
   return nativeListen<T>(name, handler, options);
 }
+
+const sanitizeOptional = (text: string | null | undefined): string | null =>
+  text == null ? null : sanitizeUserText(text);
 
 /** Deliver an event's payload once it matches its schema; log and drop it otherwise. */
 function listenPayload<T>(
@@ -1037,10 +1041,10 @@ export class TauriPlatform implements Platform {
     const result = await invoker<unknown>("add_annotation", {
       articleId: annotation.reference,
       id: annotation.id,
-      text: annotation.text,
+      text: annotation.text.map(sanitizeUserText),
       occurrence: annotation.occurrence,
       color: annotation.color,
-      comment: annotation.comment,
+      comment: sanitizeOptional(annotation.comment),
     });
 
     return ArticleSchema.parse(result);
@@ -1060,10 +1064,10 @@ export class TauriPlatform implements Platform {
       articleId: annotation.reference,
       oldId,
       id: annotation.id,
-      text: annotation.text,
+      text: annotation.text.map(sanitizeUserText),
       occurrence: annotation.occurrence,
       color: annotation.color,
-      comment: annotation.comment,
+      comment: sanitizeOptional(annotation.comment),
       ...(preserveComment && { preserveComment }),
     });
 
@@ -1078,7 +1082,7 @@ export class TauriPlatform implements Platform {
     const result = await documentSave("entry", id)("set_article_comment", {
       id,
       annotationId,
-      comment,
+      comment: sanitizeOptional(comment),
     });
     return ArticleSchema.parse(result);
   }
@@ -1109,8 +1113,8 @@ export class TauriPlatform implements Platform {
       .with(logged, { logger, name: "create_topic" });
 
     const result = await invoker<unknown>("create_topic", {
-      title: topic.title,
-      summary: topic.summary ?? null,
+      title: sanitizeUserText(topic.title),
+      summary: sanitizeOptional(topic.summary),
       threshold: topic.threshold ?? null,
     });
     return TopicSchema.parse(result);
@@ -1123,8 +1127,8 @@ export class TauriPlatform implements Platform {
 
     const result = await invoker<unknown>("save_topic", {
       id: topic.id,
-      title: topic.title,
-      summary: topic.summary ?? null,
+      title: sanitizeUserText(topic.title),
+      summary: sanitizeOptional(topic.summary),
       threshold: topic.threshold ?? null,
     });
 
@@ -1689,7 +1693,9 @@ export class TauriPlatform implements Platform {
   }
 
   async renameTag(id: string, name: string): Promise<TagSnapshot> {
-    return TagSnapshotSchema.parse(await invoke("rename_tag", { id, name }));
+    return TagSnapshotSchema.parse(
+      await invoke("rename_tag", { id, name: sanitizeUserText(name) })
+    );
   }
 
   async deleteTag(id: string, smartFolderIds: string[]): Promise<TagSnapshot> {
@@ -1734,7 +1740,11 @@ export class TauriPlatform implements Platform {
   }
 
   editSmartFolder(edit: SmartFolderEdit): Promise<void> {
-    return invoke("edit_smart_folder", { edit });
+    if (edit.action === "delete") return invoke("edit_smart_folder", { edit });
+    const name = sanitizeUserText(edit.folder.name);
+    return invoke("edit_smart_folder", {
+      edit: { ...edit, folder: { ...edit.folder, name } },
+    });
   }
 
   async evaluateSmartFolder(
@@ -1765,7 +1775,9 @@ export class TauriPlatform implements Platform {
   }
 
   async createTag(name: string): Promise<Tag> {
-    return TagSchema.parse(await invoke("create_tag", { name }));
+    return TagSchema.parse(
+      await invoke("create_tag", { name: sanitizeUserText(name) })
+    );
   }
 
   async exportTaggedArticles(tagId: string): Promise<void> {
@@ -1782,11 +1794,15 @@ export class TauriPlatform implements Platform {
   async listFavorites(signal: AbortSignal): Promise<FavoriteNode[]> {
     const result = await invoke("list_favorites");
     signal.throwIfAborted();
-    return favoritesSchema.parse(result).favorites;
+    return FavoritesSchema.parse(result).favorites;
   }
 
   organizeFavorites(edit: FavoriteEdit): Promise<void> {
-    return invoke("organize_favorites", { edit });
+    if (edit.action !== "createGroup" && edit.action !== "renameGroup")
+      return invoke("organize_favorites", { edit });
+    return invoke("organize_favorites", {
+      edit: { ...edit, title: sanitizeUserText(edit.title) },
+    });
   }
 
   setFavorite(

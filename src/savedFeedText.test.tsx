@@ -248,13 +248,14 @@ it.each([
 
 it("the list shows an annotation exactly as the user marked it", async () => {
   const text = "the <canvas> & &lt;video&gt; elements";
+  const saved = "the &lt;canvas&gt; &amp; &amp;lt;video&amp;gt; elements";
   native.results.list_all_entities = [
     {
       ...LISTED,
       id: "annotation",
       reference: "entry",
       color: "blue",
-      title: text,
+      title: saved,
     },
   ];
   const [entity] = await platform.listAllEntities(signal, "all");

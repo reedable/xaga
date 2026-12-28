@@ -24,7 +24,7 @@ use crate::{
 };
 
 /// How many feeds one refresh fetches and saves at once. Each can hold a response body and
-/// a second copy of it, so this also bounds the memory a refresh uses.
+/// copies of it, also while DOMPurify runs, so this also bounds the memory a refresh uses.
 const REFRESH_CONCURRENCY: usize = 8;
 
 /// The indexed article IDs a Feed's counts join with its Atom entries. The Atom file

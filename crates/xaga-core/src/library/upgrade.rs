@@ -10,15 +10,19 @@ use std::{
 };
 
 use crate::embeddings::db::{filter, rows};
-use crate::{embeddings::EmbeddingsDb, fs::FileLock, library};
+use crate::{atom::FeedHtml, embeddings::EmbeddingsDb, fs::FileLock, library};
 use futures::StreamExt;
 use noyalib::{ParserConfig, Value, policy::DenyAnchors};
 
 use crate::fs::MAX_MD_BYTES;
 
 mod comments;
+mod feed_html;
+#[cfg(test)]
+mod saved_text_tests;
 mod titles;
 mod topic_tags;
+mod user_text;
 // Bound SQL expression size and cache commits at the multi-million-entry target.
 const CACHE_BATCH_SIZE: usize = 1024;
 // Match the service's periodic maintenance pattern, counting conversion batch operations.
@@ -804,6 +808,7 @@ fn complete_upgrade(
 ) -> Result<(), Error> {
     checkpoint(dir, "manifest_complete")?;
     upgrade.complete()?;
+    user_text::finish(dir);
     if target >= library::LibraryVersion::new(0, 17) {
         super::retire_legacy_lock(dir);
     }
@@ -812,10 +817,13 @@ fn complete_upgrade(
 
 /// Convert under the caller's exclusive lock. Progress is advisory; only an
 /// error-free report means the manifest was completed. No model is loaded.
-pub async fn upgrade_library(
+///
+/// `sanitize` runs saved Feed data through DOMPurify, as in a refresh.
+pub async fn upgrade_library<F: Future<Output = Result<FeedHtml, String>>>(
     dir: &Path,
     lock: &FileLock,
     target: library::LibraryVersion,
+    sanitize: &impl Fn(FeedHtml) -> F,
     progress: impl Fn(UpgradeProgress) + Send + Sync,
 ) -> UpgradeReport {
     progress(UpgradeProgress {
@@ -882,6 +890,17 @@ pub async fn upgrade_library(
         rename_favorites_store(dir, lock, target, &mut report).await;
         record_comments(dir, lock, source_version, target, &mut report).await;
         titles::escape(dir, lock, source_version, target, &mut report, &progress).await;
+        user_text::escape(dir, lock, source_version, target, &mut report, &progress).await;
+        feed_html::sanitize(
+            dir,
+            lock,
+            source_version,
+            target,
+            sanitize,
+            &mut report,
+            &progress,
+        )
+        .await;
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report
@@ -1188,6 +1207,17 @@ pub async fn upgrade_library(
     migrate_resource_references(dir, lock, source_version, target, &mut report).await;
     retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
     rename_favorites_store(dir, lock, target, &mut report).await;
+    user_text::escape(dir, lock, source_version, target, &mut report, &progress).await;
+    feed_html::sanitize(
+        dir,
+        lock,
+        source_version,
+        target,
+        sanitize,
+        &mut report,
+        &progress,
+    )
+    .await;
     progress(UpgradeProgress::from_report(
         UpgradePhase::Finishing,
         &report,
@@ -1200,6 +1230,35 @@ pub async fn upgrade_library(
         }
     }
     report
+}
+
+/// The version that saves what the user types escaped, and Feed data sanitized.
+fn escapes_user_text(
+    source: Option<library::LibraryVersion>,
+    target: library::LibraryVersion,
+) -> bool {
+    let version = library::LibraryVersion::new(0, 37);
+    source.is_none_or(|source| source < version) && target >= version
+}
+
+/// The files with this extension in a folder that may not exist.
+fn files(
+    folder: &Path,
+    extension: &'static str,
+) -> std::io::Result<impl Iterator<Item = std::io::Result<std::path::PathBuf>>> {
+    let entries = match fs::read_dir(folder) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        entries => Some(entries?),
+    };
+    let paths = entries
+        .into_iter()
+        .flatten()
+        .map(|entry| entry.map(|entry| entry.path()));
+    Ok(paths.filter(move |path| {
+        path.as_ref().map_or(true, |path| {
+            path.extension().is_some_and(|own| own == extension)
+        })
+    }))
 }
 
 fn should_migrate_topic_tags(
@@ -2153,6 +2212,7 @@ custom:
                 dir.path(),
                 &lock,
                 library::LibraryVersion::new(0, 16),
+                &async |html| Ok(html),
                 |_| {},
             )
             .await;
@@ -2185,6 +2245,7 @@ custom:
                 dir.path(),
                 &lock,
                 library::LibraryVersion::new(0, 17),
+                &async |html| Ok(html),
                 |_| {},
             )
             .await;
@@ -2223,6 +2284,7 @@ custom:
                 dir.path(),
                 &lock,
                 library::LibraryVersion::new(0, 17),
+                &async |html| Ok(html),
                 |_| {},
             )
             .await;
@@ -2624,7 +2686,8 @@ custom:
         // A prior process committed this file, then stopped before the next one.
         fs::write(&first, convert(&raw).unwrap().rendered.unwrap()).unwrap();
         let target = application_version();
-        let report = upgrade_library(dir.path(), &lock, target, |_| {}).await;
+        let report =
+            upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {}).await;
         assert!(report.errors.is_empty(), "{report:?}");
         let manifest = library::LibraryManifest::read(dir.path()).unwrap().unwrap();
         assert!(manifest.matches_version(target));
@@ -2640,7 +2703,7 @@ custom:
             assert!(content.contains("Irreplaceable"));
         }
         assert!(
-            upgrade_library(dir.path(), &lock, target, |_| {})
+            upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
                 .await
                 .errors
                 .is_empty()
@@ -2804,7 +2867,14 @@ fn application_version() -> library::LibraryVersion {
 }
 #[cfg(test)]
 async fn run_upgrade(dir: &Path, lock: &FileLock) -> UpgradeReport {
-    upgrade_library(dir, lock, application_version(), |_| {}).await
+    upgrade_library(
+        dir,
+        lock,
+        application_version(),
+        &async |html| Ok(html),
+        |_| {},
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -2845,7 +2915,7 @@ Exact body
             .lock()
             .unwrap()
             .insert((trashed.clone(), "resource_reference".into()));
-        let failed = upgrade_library(root, &lock, target, |_| {}).await;
+        let failed = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
         assert_eq!(failed.errors.len(), 1);
         assert_eq!(
             library::LibraryManifest::read(root)
@@ -2854,7 +2924,7 @@ Exact body
                 .format_version(),
             Some(old)
         );
-        let converted = upgrade_library(root, &lock, target, |_| {}).await;
+        let converted = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
         assert!(converted.errors.is_empty(), "{:?}", converted.errors);
         assert_eq!(converted.converted, 1);
         for path in [live, trashed] {
@@ -2904,9 +2974,9 @@ mod smart_folder_criteria_tests {
             .lock()
             .unwrap()
             .insert((path.clone(), "smart_folder_criteria".into()));
-        let failed = upgrade_library(root, &lock, target, |_| {}).await;
+        let failed = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
         assert_eq!(failed.errors.len(), 1, "{failed:?}");
-        let upgraded = upgrade_library(root, &lock, target, |_| {}).await;
+        let upgraded = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
         assert!(upgraded.errors.is_empty(), "{upgraded:?}");
         assert_eq!(upgraded.converted, 1);
 
@@ -2969,10 +3039,10 @@ mod reading_history_tests {
             .lock()
             .unwrap()
             .insert((folder.clone(), "history_converted".into()));
-        let failed = upgrade_library(root, &lock, target, |_| {}).await;
+        let failed = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
         assert_eq!(failed.errors.len(), 1, "{failed:?}");
         assert!(folder.is_dir());
-        let upgraded = upgrade_library(root, &lock, target, |_| {}).await;
+        let upgraded = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
         assert!(upgraded.errors.is_empty(), "{upgraded:?}");
         assert_eq!(upgraded.converted, 1);
         assert!(!folder.exists());

@@ -14,6 +14,8 @@ use crate::persistence::feeds::{FeedStateIds, refresh_all_feeds, refresh_saved_f
 enum StandIn {
     /// Returns the HTML with each [`UNSAFE`] replaced by [`SAFE`].
     Replaces,
+    /// Returns the HTML as it is, as before capture sanitized it.
+    Keeps,
     /// Returns an error, as when DOMPurify fails or times out.
     Fails,
 }
@@ -22,8 +24,20 @@ impl StandIn {
     fn sanitize(self, html: &str) -> Result<String, String> {
         match self {
             Self::Replaces => Ok(html.replace(UNSAFE, SAFE)),
+            Self::Keeps => Ok(html.to_owned()),
             Self::Fails => Err("the stand-in failed".into()),
         }
+    }
+
+    fn sanitize_feed(self, feed: FeedHtml) -> Result<FeedHtml, String> {
+        let all = |values: Vec<String>| {
+            let each = values.iter().map(|html| self.sanitize(html));
+            each.collect::<Result<Vec<_>, _>>()
+        };
+        Ok(FeedHtml {
+            text: all(feed.text)?,
+            html: all(feed.html)?,
+        })
     }
 }
 
@@ -45,16 +59,7 @@ async fn refresh(
     way: Refresh,
     stand_in: StandIn,
 ) -> Result<(), String> {
-    let sanitize = async |feed: FeedHtml| {
-        let all = |values: Vec<String>| {
-            let each = values.iter().map(|html| stand_in.sanitize(html));
-            each.collect::<Result<Vec<_>, _>>()
-        };
-        Ok(FeedHtml {
-            text: all(feed.text)?,
-            html: all(feed.html)?,
-        })
-    };
+    let sanitize = async |feed: FeedHtml| stand_in.sanitize_feed(feed);
     let client = reqwest::Client::new();
     let ids = FeedStateIds::default();
     match way {
@@ -273,4 +278,52 @@ async fn refreshing_twice_adds_no_article_twice() {
         }
         writer.shutdown().await;
     }
+}
+
+#[tokio::test]
+async fn a_refresh_after_the_upgrade_adds_no_article_twice() {
+    let library = tempfile::tempdir().unwrap();
+    let dir = library.path();
+    let body = atom(&["first", "second"]);
+    let writer = save_feed(dir, vec![body.clone(), body]);
+    // Before capture sanitized a Feed, it was saved as the publisher sent it.
+    refresh(dir, &writer, Refresh::One, StandIn::Keeps)
+        .await
+        .unwrap();
+    writer.shutdown().await;
+    std::fs::create_dir_all(dir.join("metadata")).unwrap();
+    std::fs::write(
+        dir.join("metadata/library.yaml"),
+        "format_version: \"0.36\"\n",
+    )
+    .unwrap();
+    let paths = |files: HashMap<PathBuf, String>| files.into_keys().collect::<HashSet<_>>();
+    let before = paths(files(dir));
+    let articles = |feed: atom_syndication::Feed| -> Vec<_> {
+        let entries = feed.entries().iter();
+        entries
+            .map(|entry| (entry.id().to_owned(), entry.links().to_vec()))
+            .collect()
+    };
+    let saved = articles(saved_feed(dir));
+    assert_eq!(saved.len(), 2);
+
+    let lock = library::acquire_lock(dir).unwrap();
+    let target = library::LibraryVersion::new(0, 37);
+    let sanitize = async |feed: FeedHtml| StandIn::Replaces.sanitize_feed(feed);
+    let report = library::upgrade_library(dir, &lock, target, &sanitize, |_| {}).await;
+    assert!(report.errors.is_empty(), "{report:?}");
+    let content = |feed: atom_syndication::Feed| {
+        let content = feed.entries()[0].content().unwrap();
+        content.value().unwrap().to_owned()
+    };
+    assert_eq!(content(saved_feed(dir)), "<p>Content safe</p>");
+
+    let writer = LibraryWriter::start(dir.into(), lock);
+    refresh(dir, &writer, Refresh::One, StandIn::Replaces)
+        .await
+        .unwrap();
+    writer.shutdown().await;
+    assert_eq!(articles(saved_feed(dir)), saved);
+    assert_eq!(paths(files(dir)), before);
 }

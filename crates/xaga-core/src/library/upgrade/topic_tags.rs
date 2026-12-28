@@ -309,7 +309,8 @@ mod tests {
             .lock()
             .unwrap()
             .insert((dir.to_owned(), "manifest_complete".into()));
-        let report = super::super::upgrade_library(dir, &lock, new, |_| {}).await;
+        let report =
+            super::super::upgrade_library(dir, &lock, new, &async |html| Ok(html), |_| {}).await;
         assert_eq!(report.converted, 2, "{report:?}");
         assert_eq!(report.errors.len(), 1, "{report:?}");
         let ad_upgraded = std::fs::read_to_string(&ad).unwrap();
@@ -317,7 +318,8 @@ mod tests {
         let manifest = library::LibraryManifest::read(dir).unwrap().unwrap();
         assert_eq!(manifest.format_version(), Some(old));
 
-        let report = super::super::upgrade_library(dir, &lock, new, |_| {}).await;
+        let report =
+            super::super::upgrade_library(dir, &lock, new, &async |html| Ok(html), |_| {}).await;
         assert!(report.errors.is_empty(), "{report:?}");
         assert_eq!(report.converted, 0);
         assert_eq!(std::fs::read_to_string(&ad).unwrap(), ad_upgraded);

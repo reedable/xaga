@@ -19,9 +19,9 @@ use crate::types::EntityFilter;
 const SHOWN: &str = "Using the <canvas> element";
 const SAVED: &str = "Using the &lt;canvas&gt; element";
 
-/// The last library version without escaped titles, and the one that introduces them.
+/// The last library version without escaped titles, and the one that escapes everything.
 fn versions() -> (LibraryVersion, LibraryVersion) {
-    (LibraryVersion::new(0, 35), LibraryVersion::new(0, 36))
+    (LibraryVersion::new(0, 35), LibraryVersion::new(0, 37))
 }
 
 fn start(dir: &Path) -> LibraryWriter {
@@ -305,6 +305,44 @@ async fn the_text_filter_matches_titles_as_the_user_sees_them() {
     }
 }
 
+#[tokio::test]
+async fn the_text_filter_matches_summaries_as_the_user_sees_them() {
+    let library = tempfile::tempdir().unwrap();
+    let dir = library.path();
+    let db = EmbeddingsDb::open(dir).await.unwrap();
+    let mut rows = Vec::new();
+    for (id, summary) in [
+        (
+            "shapes",
+            "<p>Learn <b>shapes</b></p><script>steal()</script>",
+        ),
+        ("canvas", "<p>Drawing with &lt;canvas&gt;</p>"),
+    ] {
+        let fields = format!("summary: {}\n", serde_json::to_string(summary).unwrap());
+        write_article(dir, id, "T", &fields);
+        let article = read_article(dir, id).await.unwrap();
+        rows.push(EmbeddingEntry::from_article(&article, None, Vec::new()));
+    }
+    db.create_batch(rows).await.unwrap();
+
+    for (typed, expected) in [
+        ("learn shapes", vec!["shapes"]),
+        ("with <canvas>", vec!["canvas"]),
+        ("<script", vec![]),
+        ("<p>", vec![]),
+        ("steal", vec![]),
+        ("&lt;", vec![]),
+    ] {
+        let filter = LibraryFilter {
+            tag_ids: Vec::new(),
+            text: typed.into(),
+        };
+        let expected: HashSet<String> = expected.into_iter().map(Into::into).collect();
+        let found = list_matching_entry_ids(dir, &db, &filter).await.unwrap();
+        assert_eq!(found, expected, "typed {typed}");
+    }
+}
+
 // ── Library upgrade ─────────────────────────────────────────────────────────
 
 fn write(path: &Path, contents: &str) {
@@ -362,7 +400,8 @@ fn mark_as_not_upgraded(dir: &Path) {
 
 async fn upgrade(dir: &Path) {
     let lock = library::acquire_lock(dir).unwrap();
-    let report = library::upgrade_library(dir, &lock, versions().1, |_| {}).await;
+    let report =
+        library::upgrade_library(dir, &lock, versions().1, &async |html| Ok(html), |_| {}).await;
     assert!(report.errors.is_empty(), "{:?}", report.errors);
 }
 
@@ -520,8 +559,8 @@ async fn the_upgrade_corrects_the_titles_already_in_the_index() {
         ("interrupted", SAVED),
         ("trashed", SAVED),
         ("feed", "News &lt;local&gt;"),
-        ("topic", own),
-        ("note", marked),
+        ("topic", "Topic &lt;canvas&gt; &amp; more"),
+        ("note", "a marked &lt;canvas&gt; &amp; more"),
     ] {
         let row = db.find_entry_by_id(id).await.unwrap().unwrap();
         assert_eq!(row.title, title, "{id}");
@@ -552,85 +591,4 @@ async fn the_upgrade_corrects_the_titles_already_in_the_index() {
             "{id} is not found by its text"
         );
     }
-}
-
-#[tokio::test]
-async fn the_upgrade_leaves_the_users_own_text_alone() {
-    let library = tempfile::tempdir().unwrap();
-    let dir = library.path();
-    mark_as_not_upgraded(dir);
-    write_article(
-        dir,
-        "annotated",
-        "No markup",
-        "comment: See <canvas> & more\nannotations:\n- id: note\n  text: ['the <canvas> & more']\n  occurrence: [0]\n  color: blue\n  comment: Try <canvas> & more\n  created_at: '2026-01-01T00:00:00Z'\n",
-    );
-    write(
-        &library::topic_path(dir, "topic"),
-        "---\nid: topic\ntitle: 'Topic <canvas> & more'\ncreated: '2026-01-01T00:00:00Z'\nsummary: About <canvas> & more\n---\n\n",
-    );
-    let writer = start(dir);
-    writer
-        .create_tag("Tag <canvas> & more".into())
-        .await
-        .unwrap();
-    writer.shutdown().await;
-    drop(writer);
-    let before = files(dir);
-    assert_eq!(before.len(), 3);
-
-    upgrade(dir).await;
-
-    assert_eq!(files(dir), before);
-}
-
-#[tokio::test]
-async fn an_annotation_topic_and_tag_are_saved_as_typed() {
-    let library = tempfile::tempdir().unwrap();
-    let dir = library.path();
-    let writer = start(dir);
-    let article = save(dir, &writer, "https://example.test/a", "No markup").await;
-    let id = article.file_stem().unwrap().to_str().unwrap().to_owned();
-    let annotation = serde_json::from_value(serde_json::json!({
-        "id": "note",
-        "title": "the <canvas> & more",
-        "text": ["the <canvas> & more"],
-        "occurrence": [0],
-        "color": "blue",
-        "reference": id,
-        "createdAt": "2026-01-01T00:00:00Z",
-        "tagIds": [],
-    }))
-    .unwrap();
-    writer
-        .add_annotation(Tier::Interactive, id.clone(), annotation)
-        .await
-        .unwrap();
-    let saved = read_article(dir, &id).await.unwrap();
-    assert_eq!(saved.annotations[0].title, "the <canvas> & more");
-    let raw = std::fs::read_to_string(&article).unwrap();
-    assert!(raw.contains("the <canvas> & more"), "{raw}");
-
-    let topic = writer
-        .create_topic(
-            Tier::Interactive,
-            "Topic <canvas> & more".into(),
-            "About <canvas>".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        article_title(&library::topic_path(dir, &topic.id)),
-        "Topic <canvas> & more"
-    );
-
-    let tag = writer
-        .create_tag("Tag <canvas> & more".into())
-        .await
-        .unwrap();
-    assert_eq!(tag.tag.name, "Tag <canvas> & more");
-    let registry = std::fs::read_to_string(library::tags_path(dir)).unwrap();
-    assert!(registry.contains("Tag <canvas> & more"), "{registry}");
-    writer.shutdown().await;
 }

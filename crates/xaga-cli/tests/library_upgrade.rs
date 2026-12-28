@@ -2,90 +2,99 @@
 use std::process::Command;
 use xaga_core::library::{self, LibraryManifest, LibraryVersion};
 
-#[tokio::test]
-async fn cli_process_excludes_other_writers_and_matches_shared_converter() {
-    let cli = tempfile::tempdir().unwrap();
-    let shared = tempfile::tempdir().unwrap();
-    let source = LibraryVersion::new(0, 18);
-    let target = LibraryVersion::new(
+fn cli(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
+        .arg("--data-dir")
+        .arg(dir)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn application_version() -> LibraryVersion {
+    LibraryVersion::new(
         env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap(),
         env!("CARGO_PKG_VERSION_MINOR").parse().unwrap(),
-    );
-    drop(library::open(cli.path(), source).unwrap());
-    drop(library::open(shared.path(), source).unwrap());
-    let invoke = |operation: &str| {
-        Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
-            .arg("--data-dir")
-            .arg(cli.path())
-            .args(["library", operation])
-            .output()
-            .unwrap()
-    };
-    let lock = library::acquire_lock(cli.path()).unwrap();
-    let refused = invoke("upgrade");
-    assert!(!refused.status.success());
-    assert!(String::from_utf8_lossy(&refused.stderr).contains("write lock"));
-    assert_eq!(
-        LibraryManifest::read(cli.path())
-            .unwrap()
-            .unwrap()
-            .migration_target(),
-        None
-    );
-    drop(lock);
-    let result = invoke("upgrade");
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-    let lock = library::acquire_lock(shared.path()).unwrap();
-    assert!(
-        library::upgrade_library(shared.path(), &lock, target, |_| {})
-            .await
-            .errors
-            .is_empty()
-    );
-    assert_eq!(
-        std::fs::read(cli.path().join("metadata/library.yaml")).unwrap(),
-        std::fs::read(shared.path().join("metadata/library.yaml")).unwrap()
-    );
-    let info = invoke("info");
-    assert!(info.status.success());
-    let output = String::from_utf8(info.stdout).unwrap();
-    assert!(output.contains(cli.path().to_str().unwrap()));
-    assert!(output.contains(&format!("Library version: {target}")));
-    assert!(
-        invoke("upgrade").status.success(),
-        "completed upgrades are safe to repeat"
-    );
-    assert!(library::open(cli.path(), target).unwrap().is_some());
+    )
+}
+
+/// Every file in the library, by path. An empty lock file is not a change.
+fn files(dir: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let mut found = std::collections::BTreeMap::new();
+    let mut folders = vec![dir.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for item in std::fs::read_dir(folder).unwrap() {
+            let path = item.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                found.insert(path.clone(), std::fs::read(path).unwrap());
+            }
+        }
+    }
+    found
 }
 
 #[test]
-fn cli_lists_article_files_that_were_not_converted() {
+fn cli_leaves_a_library_that_needs_dompurify_to_the_app() {
+    for minor in [18, 34, 36] {
+        let dir = tempfile::tempdir().unwrap();
+        let old = LibraryVersion::new(0, minor);
+        drop(library::open(dir.path(), old).unwrap());
+        let path = library::entry_path(dir.path(), "one");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &path,
+            "---\nsource: https://example.org/a\nsummary: <script>steal()</script>\n---\n\nBody\n",
+        )
+        .unwrap();
+        let before = files(dir.path());
+        let refused = cli(dir.path(), &["library", "upgrade"]);
+        assert!(!refused.status.success());
+        let message = String::from_utf8_lossy(&refused.stderr);
+        assert!(message.contains("Xaga app"), "{message}");
+        assert_eq!(files(dir.path()), before, "0.{minor}");
+        let manifest = LibraryManifest::read(dir.path()).unwrap().unwrap();
+        assert_eq!(manifest.migration_target(), None);
+        let info = cli(dir.path(), &["library", "info"]);
+        let info = String::from_utf8(info.stdout).unwrap();
+        assert!(info.contains(&format!("Library version: {old}")));
+    }
+}
+
+#[test]
+fn cli_upgrade_of_a_current_library_is_safe_and_excludes_other_writers() {
     let dir = tempfile::tempdir().unwrap();
-    drop(library::open(dir.path(), LibraryVersion::new(0, 34)).unwrap());
-    let path = library::entry_path(dir.path(), "conflicting");
+    let lock = library::open(dir.path(), application_version())
+        .unwrap()
+        .unwrap();
+    let refused = cli(dir.path(), &["library", "upgrade"]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("write lock"));
+    drop(lock);
+    let upgraded = cli(dir.path(), &["library", "upgrade"]);
+    let message = String::from_utf8_lossy(&upgraded.stderr);
+    assert!(upgraded.status.success(), "{message}");
+}
+
+#[test]
+fn cli_prints_a_topic_as_the_user_typed_it() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(library::open(dir.path(), application_version()).unwrap());
+    let path = library::topics_dir(dir.path()).join("topic.md");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
         &path,
-        "---\nsource: https://example.org/a\nnote: Mine\ncomment: Theirs\n---\n\nBody\n",
+        "---\nid: topic\ntitle: Using &lt;canvas&gt; at AT&amp;T\ncreated: '2026-01-01T00:00:00Z'\nsummary: \"&amp;lt;video&amp;gt;\\nsecond line\"\n---\n\n",
     )
     .unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
-        .arg("--data-dir")
-        .arg(dir.path())
-        .args(["library", "upgrade"])
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-    let file = path.strip_prefix(dir.path()).unwrap().display().to_string();
-    assert!(String::from_utf8(result.stdout).unwrap().contains(&file));
+    let list = cli(dir.path(), &["topics", "list"]);
+    let list = String::from_utf8(list.stdout).unwrap();
+    assert!(list.contains("  Using <canvas> at AT&T\n"), "{list}");
+    let read = cli(dir.path(), &["topics", "read", "topic"]);
+    let read = String::from_utf8(read.stdout).unwrap();
+    assert!(read.contains("title:   Using <canvas> at AT&T\n"), "{read}");
+    assert!(read.ends_with("\n&lt;video&gt;\nsecond line"), "{read}");
 }
 
 #[test]

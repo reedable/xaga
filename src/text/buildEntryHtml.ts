@@ -102,7 +102,7 @@ export interface SerializedAnnotation {
 
 // ── Builder ───────────────────────────────────────────────────────────────────
 
-function escapeText(value: string): string {
+export function escapeText(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")

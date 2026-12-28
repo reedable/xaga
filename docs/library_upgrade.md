@@ -30,8 +30,8 @@ or when another process holds the write lock.
 
 ## What an upgrade does
 
-The app and the CLI run the same conversion, and the version of the app or CLI
-you run is the target:
+The version of the app or CLI you run is the target. The CLI can only upgrade a library
+that is already at 0.37 or later. An older one needs the app:
 
 1. It takes the exclusive library write lock.
 2. It records the target in `library.yaml` as a pending upgrade, keeping the last
@@ -61,6 +61,20 @@ The upgrade to 0.36 changes how article titles, Feed names and Feed descriptions
 Characters such as `<` and `&` are saved as `&lt;` and `&amp;`, and Xaga shows them as before.
 Until you upgrade, a title such as `Using the <canvas> element` can be shown without its
 `<canvas>` part.
+
+## Scripts in Feed data and special characters in your text
+
+The upgrade to 0.37 removes scripts and other unsafe content from the summaries, authors and
+article content that Feeds sent before Xaga cleaned them on arrival. It also changes how the
+text you type is saved: comments, annotations, Topics, and the names of Tags, Smart Folders
+and folders in Favorites. `<` is saved as `&lt;`, and Xaga shows your text exactly as you
+typed it.
+
+After the upgrade, Xaga processes the articles whose text changed again, once, for similarity
+and Topics.
+
+If this upgrade is interrupted, do not edit the library in another program before you retry
+it. The retry can overwrite those edits.
 
 ## Failure and retry
 
@@ -117,6 +131,11 @@ restart can retain counts and memberships. If recovery fails, it identifies the
 unavailable features and hides unknown counts.
 
 ## Upgrade from the CLI
+
+The CLI cannot upgrade a library older than 0.37, because that upgrade needs a window of the
+Xaga app. It leaves the library unchanged and tells you to [use the app](#upgrade-in-xaga).
+
+For a newer library:
 
 Close other library users, back up the library, and run the CLI matching
 your destination app version:

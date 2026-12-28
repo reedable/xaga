@@ -277,12 +277,17 @@ struct VisitFilter {
 impl VisitFilter {
     fn matches(&self, entry: &crate::types::Entry) -> bool {
         matches_filter(entry, &self.filter)
-            && crate::query::library_filter::matches_text(
-                &entry.title_text(),
-                Some(&entry.url),
-                entry.summary.as_deref(),
-                &self.text,
-            )
+            && (self.text.is_empty()
+                || crate::query::library_filter::matches_text(
+                    &entry.title_text(),
+                    Some(&entry.url),
+                    entry
+                        .summary
+                        .as_deref()
+                        .map(crate::html_text::html_to_text)
+                        .as_deref(),
+                    &self.text,
+                ))
     }
 }
 
@@ -676,6 +681,57 @@ mod tests {
             is_favorite: false,
             is_trashed,
             vector: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn the_text_filter_matches_summaries_as_the_user_sees_them() {
+        let temp = tempfile::tempdir().unwrap();
+        let library = temp.path();
+        let now = Utc::now();
+        for (name, summary) in [
+            (
+                "shapes",
+                "<p>Learn <b>shapes</b></p><script>steal()</script>",
+            ),
+            ("canvas", "<p>Drawing with &lt;canvas&gt;</p>"),
+        ] {
+            let id = article_id(name);
+            let path = library::entry_path(library, &id);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let raw = format!(
+                "---\nid: {id}\nsource: https://example.org/{name}\ntitle: T\nsummary: {}\n---\n\nBody\n",
+                serde_json::to_string(summary).unwrap()
+            );
+            std::fs::write(path, raw).unwrap();
+            append_visit(library, &id, now, None, None).unwrap();
+        }
+        let as_of = now.to_rfc3339();
+        for (typed, expected) in [
+            ("learn shapes", vec!["shapes"]),
+            ("with <canvas>", vec!["canvas"]),
+            ("<script", vec![]),
+            ("<p>", vec![]),
+            ("steal", vec![]),
+            ("", vec!["shapes", "canvas"]),
+        ] {
+            let found = list_entries(
+                library,
+                HistoryPeriod::LastThirtyDays,
+                &as_of,
+                EntityFilter::All,
+                typed.into(),
+                None,
+            );
+            let found = serde_json::to_value(found.await.unwrap()).unwrap();
+            let found: HashSet<String> = found
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|visited| visited["entry"]["id"].as_str().unwrap().to_owned())
+                .collect();
+            let expected: HashSet<String> = expected.into_iter().map(article_id).collect();
+            assert_eq!(found, expected, "typed {typed}");
         }
     }
 

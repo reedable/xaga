@@ -162,8 +162,14 @@ mod tests {
         let favorites = fs::read(dir.path().join("pins.yaml")).unwrap();
         let tags = fs::read(dir.path().join("tags.yaml")).unwrap();
         let lock = library::acquire_lock(dir.path()).unwrap();
-        let report =
-            library::upgrade_library(dir.path(), &lock, LibraryVersion::new(0, 17), |_| {}).await;
+        let report = library::upgrade_library(
+            dir.path(),
+            &lock,
+            LibraryVersion::new(0, 17),
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert!(!upgrade_required(dir.path()));
         assert!(!dir.path().join("library.yaml").exists());
@@ -232,7 +238,9 @@ mod tests {
             .lock()
             .unwrap()
             .insert((moved, "layout_relocated".into()));
-        let report = library::upgrade_library(dir.path(), &lock, target, |_| {}).await;
+        let report =
+            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
+                .await;
         assert!(!report.errors.is_empty());
         assert!(upgrade_required(dir.path()));
         assert_eq!(
@@ -244,7 +252,9 @@ mod tests {
         );
         fs::create_dir_all(library::favicons_dir(dir.path())).unwrap();
         fs::write(library::favicon_path(dir.path(), "conflict"), "retain").unwrap();
-        let report = library::upgrade_library(dir.path(), &lock, target, |_| {}).await;
+        let report =
+            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
+                .await;
         assert!(!report.errors.is_empty());
         assert_eq!(
             fs::read_to_string(dir.path().join("favicons/icon")).unwrap(),
@@ -255,7 +265,9 @@ mod tests {
             "retain"
         );
         fs::remove_dir_all(library::favicons_dir(dir.path())).unwrap();
-        let report = library::upgrade_library(dir.path(), &lock, target, |_| {}).await;
+        let report =
+            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
+                .await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
     }
 
@@ -310,8 +322,14 @@ mod database_tests {
             dir.path().join("embeddings.lance"),
         )
         .unwrap();
-        let report =
-            library::upgrade_library(dir.path(), &lock, LibraryVersion::new(0, 17), |_| {}).await;
+        let report = library::upgrade_library(
+            dir.path(),
+            &lock,
+            LibraryVersion::new(0, 17),
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
         let after = db.find_entry_by_id("e").await.unwrap().unwrap();
@@ -330,13 +348,17 @@ mod database_tests {
             library::metadata_manifest_path(dir.path()),
             "layout_relocated".into(),
         ));
-        let report = library::upgrade_library(dir.path(), &lock, target, |_| {}).await;
+        let report =
+            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
+                .await;
         assert!(!report.errors.is_empty());
         let manifest = library::LibraryManifest::read(dir.path()).unwrap().unwrap();
         assert_eq!(manifest.format_version(), Some(LibraryVersion::new(0, 16)));
         assert_eq!(manifest.migration_target(), Some(target));
         assert!(upgrade_required(dir.path()));
-        let report = library::upgrade_library(dir.path(), &lock, target, |_| {}).await;
+        let report =
+            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
+                .await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert!(!upgrade_required(dir.path()));
     }

@@ -300,6 +300,8 @@ async fn verify(app: tauri::AppHandle) {
     .await
     .expect("the Feed's window did not close");
 
+    verify_library_upgrade(&app).await;
+
     // Closing a window must not take the next one with it, so that every Feed of a refresh
     // gets its result.
     let refreshes = (0..8).map(|_| {
@@ -319,6 +321,61 @@ async fn verify(app: tauri::AppHandle) {
     }
 
     verify_visible_load_waits_for_article(&app, &server).await;
+}
+
+/// The upgrade cleans what earlier versions saved, with the production DOMPurify.
+#[cfg(target_os = "macos")]
+async fn verify_library_upgrade(app: &tauri::AppHandle) {
+    use xaga_core::library;
+
+    let dir = tempfile::tempdir().unwrap();
+    let write = |path: std::path::PathBuf, contents: &str| {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, contents).unwrap();
+        path
+    };
+    write(
+        dir.path().join("metadata/library.yaml"),
+        "format_version: \"0.36\"\n",
+    );
+    let unsafe_html = "<p onclick=\"steal()\">Learn <b>shapes</b></p><script>steal()</script><iframe src=\"https://example.test\"></iframe>";
+    let article = write(
+        library::entry_path(dir.path(), "article"),
+        &format!(
+            "---\nid: article\nsource: https://example.test/a\ntitle: T\nsummary: '{unsafe_html}'\n---\n\nBody\n"
+        ),
+    );
+    let escaped = unsafe_html.replace('<', "&lt;").replace('>', "&gt;");
+    let feed = write(
+        library::feed_path(dir.path(), "feed"),
+        &format!(
+            r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>feed</id><title>Feed</title><updated>2026-01-01T00:00:00Z</updated><entry><id>urn:a</id><title>A</title><updated>2026-01-01T00:00:00Z</updated><author><name>Name{escaped}</name></author><summary>{escaped}</summary><content type="html">{escaped}</content></entry></feed>"#
+        ),
+    );
+    let lock = library::acquire_lock(dir.path()).unwrap();
+    let report = library::upgrade_library(
+        dir.path(),
+        &lock,
+        library::LibraryVersion::new(0, 37),
+        &|html| article_processor::sanitize_feed(app, html),
+        |_| {},
+    )
+    .await;
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert_eq!(report.converted, 2);
+    let article = std::fs::read_to_string(article).unwrap();
+    assert!(
+        article.contains(r#"summary: "<p>Learn <b>shapes</b></p>""#),
+        "{article}"
+    );
+    let feed = std::fs::read_to_string(feed).unwrap();
+    let feed = xaga_core::atom::parse_atom(&feed).unwrap();
+    let entry = &feed.entries()[0];
+    let clean = "<p>Learn <b>shapes</b></p>";
+    assert_eq!(entry.summary().unwrap().value, clean);
+    assert_eq!(entry.content().unwrap().value(), Some(clean));
+    assert_eq!(entry.authors()[0].name(), "NameLearn shapes");
+    eprintln!("PASS: the library upgrade cleans saved Feed data");
 }
 
 /// A bot check answers the article's address first and reloads into the article.
