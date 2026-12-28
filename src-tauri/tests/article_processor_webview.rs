@@ -33,6 +33,7 @@ fn main() {
         commands::loader_capture::loader_page_loaded,
     ]);
     tauri::Builder::default()
+        .plugin(window_address::plugin())
         .manage(article_loader::PendingRequests::default())
         .manage(loader_identity::LoaderSessions::default())
         .manage(article_processor::PendingProcessors::default())
@@ -298,6 +299,24 @@ async fn verify(app: tauri::AppHandle) {
     })
     .await
     .expect("the Feed's window did not close");
+
+    // Closing a window must not take the next one with it, so that every Feed of a refresh
+    // gets its result.
+    let refreshes = (0..8).map(|_| {
+        let app = app.clone();
+        tokio::spawn(async move {
+            for _ in 0..12 {
+                let feed = xaga_core::atom::FeedHtml {
+                    text: vec!["Title".into()],
+                    html: vec!["<p>Summary</p>".into()],
+                };
+                article_processor::sanitize_feed(&app, feed).await.unwrap();
+            }
+        })
+    });
+    for refresh in refreshes.collect::<Vec<_>>() {
+        refresh.await.unwrap();
+    }
 
     verify_visible_load_waits_for_article(&app, &server).await;
 }
