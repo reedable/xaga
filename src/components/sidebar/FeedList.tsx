@@ -47,7 +47,7 @@ export default function FeedList({
       {sortedFeeds.map((feed) => (
         <CollectionContextMenu
           key={feed.id}
-          name={feed.title}
+          collection={feed}
           target={{ type: "feed", id: feed.id }}
           onEdit={() => onEditFeed(feed)}
         >

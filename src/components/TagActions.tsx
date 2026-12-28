@@ -2,6 +2,7 @@ import { Menu, MenuItem, useMediaQuery } from "@mui/material";
 import { Sheet } from "./controls/Sheet";
 import { useRef, useState, type ReactNode } from "react";
 import type { Tag } from "../domain";
+import type { Counted } from "../utils/collectionCounts";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { useLibraryReadOnly } from "../hooks/useLibraryReadOnly";
 import { usePlatform } from "../platform/Platform";
@@ -9,6 +10,7 @@ import { useTags } from "../providers/TagsContext";
 import FavoriteForm from "./dialogs/FavoriteForm";
 import { useFavoriteLabel } from "./dialogs/useFavoriteLabel";
 import { EditTagDialogs } from "./EditTagDialogs";
+import { useMarkCollectionRead } from "./sidebar/useMarkCollectionRead";
 import {
   useRowContextMenu,
   type RowContextMenu,
@@ -17,16 +19,18 @@ import {
 /** A Tag's row with its context menu. */
 export function TagContextMenu({
   tag,
+  counted,
   children,
 }: {
   tag: Tag;
+  counted: Counted;
   children: ReactNode;
 }) {
   const rowMenu = useRowContextMenu();
   return (
     <>
       <div {...rowMenu.bind(undefined)}>{children}</div>
-      <TagActions tag={tag} rowMenu={rowMenu} />
+      <TagActions tag={tag} counted={counted} rowMenu={rowMenu} />
     </>
   );
 }
@@ -37,10 +41,13 @@ export function TagContextMenu({
  */
 export function TagActions({
   tag,
+  counted,
   rowMenu,
   offerFavorite = true,
 }: {
   tag: Tag;
+  /** The counts of the Tag's Sidebar row. Absent outside the Sidebar. */
+  counted?: Counted;
   rowMenu: Pick<RowContextMenu<unknown>, "opened" | "close" | "menuProps">;
   /** False where the user is tagging rather than arranging the Sidebar. */
   offerFavorite?: boolean;
@@ -56,6 +63,7 @@ export function TagActions({
     rowFocus.current = rowMenu.opened?.focus ?? null;
     rowMenu.close();
   };
+  const markAllRead = useMarkCollectionRead({ ...counted, ...tag }, closeMenu);
   const returnFocus = () => rowFocus.current?.focus();
   const [editOpen, setEditOpen] = useState(false);
   const [favoriteDialog, setFavoriteDialog] = useState(false);
@@ -91,6 +99,7 @@ export function TagActions({
                 ? "Deleting…"
                 : "Edit Tag…"}
         </MenuItem>
+        {counted && <MenuItem {...markAllRead} />}
         <MenuItem
           data-testid="export-tag"
           disabled={isDeleting}

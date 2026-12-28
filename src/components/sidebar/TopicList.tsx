@@ -47,7 +47,7 @@ export default function TopicList({
       {sortedTopics.map((topic) => (
         <CollectionContextMenu
           key={topic.id}
-          name={topic.title}
+          collection={topic}
           target={{ type: "topic", id: topic.id }}
           onEdit={() => onEditTopic(topic)}
         >

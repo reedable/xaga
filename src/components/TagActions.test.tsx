@@ -92,7 +92,7 @@ async function openMenu() {
 const renderActions = () =>
   root.render(
     <FavoritesContext.Provider value={noFavorites}>
-      <TagContextMenu tag={tag}>
+      <TagContextMenu tag={tag} counted={{ unreadCount: 0, savedCount: 0 }}>
         <button type="button">Row</button>
       </TagContextMenu>
     </FavoritesContext.Provider>
@@ -348,7 +348,7 @@ async function openWithFavorites(favorites: FavoriteNode[], testId: string) {
           organizeFavorites: vi.fn(),
         }}
       >
-        <TagContextMenu tag={tag}>
+        <TagContextMenu tag={tag} counted={{ unreadCount: 0, savedCount: 0 }}>
           <button type="button">Row</button>
         </TagContextMenu>
       </FavoritesContext.Provider>

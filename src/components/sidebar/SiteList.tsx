@@ -56,7 +56,7 @@ export default function SiteList({
       {sortedSites.map((site) => (
         <CollectionContextMenu
           key={site.id}
-          name={site.title}
+          collection={site}
           target={{ type: "site", hostname: site.id }}
           onEdit={() => onEditSite(site)}
         >

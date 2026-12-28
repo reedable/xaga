@@ -37,6 +37,7 @@ import { errorCode, errorMessage } from "../../platform/errors";
 import { usePlatform } from "../../platform/Platform";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
+import { isEntry } from "../../types";
 import { getViewState, setViewState } from "../../storage/viewState";
 import {
   filterFavoriteTree,
@@ -53,6 +54,7 @@ import Dropdown from "../Dropdown";
 import DeleteAlert from "../dialogs/DeleteAlert";
 import FolderDialog, { type FolderDraft } from "../dialogs/FolderDialog";
 import { useRowMotion } from "./useRowMotion";
+import { useMarkCollectionRead } from "./useMarkCollectionRead";
 import { useRowContextMenu } from "./useRowContextMenu";
 
 const DRAG_TYPE = "application/x-xaga-favorite";
@@ -110,6 +112,9 @@ export default function FavoriteTree({
   // Undefined once the menu closes, so a second click as it fades does nothing.
   const actionMenu = rowMenu.opened?.value;
   const menuNode = rowMenu.latestValue;
+  const menuTarget = menuNode?.target;
+  const menuCollection = isEntry(menuTarget) ? undefined : menuTarget;
+  const markAllRead = useMarkCollectionRead(menuCollection, rowMenu.close);
 
   useEffect(() => {
     let active = true;
@@ -498,6 +503,7 @@ export default function FavoriteTree({
             {targetEdit.label}
           </MenuItem>
         )}
+        {menuCollection && <MenuItem {...markAllRead} />}
         <MenuItem
           data-testid="move-favorite"
           disabled={readOnly || busy}
