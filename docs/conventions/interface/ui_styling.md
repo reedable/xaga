@@ -213,7 +213,8 @@ The icons Xaga draws are in `src/components/icons`. Each one draws inside
   element that holds both the icon and its label, not on the label alone. The
   build repeats each `font-weight` as `--font-weight`, and `Icon.module.css` sets
   every line from it. Write the weight as `font-weight`, not in a `font`
-  shorthand.
+  shorthand. The icon of a selected Sidebar row is heavier than its title, because
+  the difference hardly shows at that size.
 - A part that would blur when heavier, such as the slats of the trash can, sets
   its own `strokeWidth`.
 - `Icon` is hidden from assistive technology. Name the control that holds it.

@@ -14,6 +14,12 @@
   font-size: 1rem !important;
   color: var(--text-secondary);
 
+  /* At this size, a line as heavy as the bold title hardly looks bolder. Above
+     800, the panels of the Topic icon run together. */
+  &.Selected {
+    --font-weight: 800;
+  }
+
   /* An article in Favorites is not a Collection, so its icon stays gray. */
   &.SelectedCollection {
     color: var(--accent);

@@ -65,6 +65,7 @@ export default function SidebarEntity<T extends { title: string }>({
           <Icon
             className={cx(
               css.Icon,
+              selected && css.Selected,
               selected && !isEntry(collection) && css.SelectedCollection
             )}
           />
