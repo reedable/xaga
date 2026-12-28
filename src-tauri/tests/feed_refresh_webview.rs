@@ -98,6 +98,8 @@ fn main() {
             };
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App(fixture.into()))
                 .visible(true)
+                // macOS suspends the page of a covered window, so the notification never shows.
+                .always_on_top(true)
                 .build()?;
             window.set_focus()?;
             let watchdog = app.handle().clone();
