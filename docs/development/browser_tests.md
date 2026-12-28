@@ -348,7 +348,8 @@ diagnostics you need before rerunning.
 
 ## Native feed-refresh notification
 
-On macOS with a desktop session, start Vite in one terminal:
+`npm run test:gui` runs this check in both of its modes. To run it alone on macOS with a
+desktop session, start Vite in one terminal:
 
 ```sh
 npm run ui:dev -- --host 127.0.0.1 --port 1422

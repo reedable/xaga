@@ -156,8 +156,8 @@ for backend notification delivery. The count sample includes the index reload
 and All Entities count queries. The late-burst probe polls the index and
 reports visibility at its polling resolution.
 
-For the native smoke probe, start Vite on port 1422 and run this command in a
-macOS desktop session with the embedding model installed:
+`npm run test:gui` runs the native smoke probe, which needs the embedding model installed.
+To run it alone in a macOS desktop session, start Vite on port 1422 and run:
 
 ```sh
 XAGA_TEST_INTERACTIVE_READ_STATE_WEBVIEW=1 cargo test --locked -p xaga --test interactive_read_state_webview
