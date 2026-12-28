@@ -91,9 +91,9 @@ fn user_files(dir: &Path, values: [&str; 4]) -> BTreeMap<PathBuf, String> {
         })
         .collect();
     BTreeMap::from([
+        (library::pdf_entry_path(dir, "pdf"), article("pdf", values)),
         (library::entry_path(dir, "one"), article("one", values)),
         (library::entry_path(&trash, "gone"), article("gone", values)),
-        (library::pdf_entry_path(dir, "pdf"), article("pdf", values)),
         (library::topic_path(dir, "topic"), topic(values)),
         (library::tags_path(dir), format!("tags:\n{tags}")),
         (
@@ -111,7 +111,7 @@ fn user_files(dir: &Path, values: [&str; 4]) -> BTreeMap<PathBuf, String> {
 /// A 0.36 library that holds `files`.
 fn save_library(dir: &Path, files: &BTreeMap<PathBuf, String>) {
     write(
-        &dir.join("metadata/library.yaml"),
+        &library::metadata_manifest_path(dir),
         &format!("format_version: \"{}\"\n", old()),
     );
     for (path, contents) in files {
@@ -130,9 +130,9 @@ fn version(dir: &Path) -> Option<LibraryVersion> {
 async fn values(dir: &Path) -> BTreeMap<String, Vec<String>> {
     let mut found = BTreeMap::new();
     for path in [
+        library::pdf_entry_path(dir, "pdf"),
         library::entry_path(dir, "one"),
         library::entry_path(&library::trash_dir(dir), "gone"),
-        library::pdf_entry_path(dir, "pdf"),
         library::topic_path(dir, "topic"),
     ] {
         let raw = std::fs::read_to_string(&path).unwrap();
@@ -201,8 +201,8 @@ async fn everything_that_the_user_typed_is_escaped_once() {
     // Nothing but the user's text changes, down to comments and unknown fields.
     for id in ["one", "pdf"] {
         let path = match id {
-            "one" => library::entry_path(root, id),
-            _ => library::pdf_entry_path(root, id),
+            "pdf" => library::pdf_entry_path(root, id),
+            _ => library::entry_path(root, id),
         };
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
@@ -402,7 +402,7 @@ async fn saved_feed_data_is_sanitized_and_nothing_else_changes() {
     };
     let once = read();
     write(
-        &root.join("metadata/library.yaml"),
+        &library::metadata_manifest_path(root),
         &format!("format_version: \"{}\"\n", old()),
     );
     let again = upgrade_library(root, &lock, new(), &stand_in, |_| {}).await;

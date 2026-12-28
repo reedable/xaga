@@ -291,9 +291,9 @@ async fn a_refresh_after_the_upgrade_adds_no_article_twice() {
         .await
         .unwrap();
     writer.shutdown().await;
-    std::fs::create_dir_all(dir.join("metadata")).unwrap();
+    std::fs::create_dir_all(library::metadata_dir(dir)).unwrap();
     std::fs::write(
-        dir.join("metadata/library.yaml"),
+        library::metadata_dir(dir).join("library.yaml"),
         "format_version: \"0.36\"\n",
     )
     .unwrap();
