@@ -9,9 +9,10 @@ use thiserror::Error;
 
 use crate::{
     atom::{
-        Atom, AtomEntry, apply_incoming_xml, atom_to_entry, atom_to_feed, atom_to_xml,
-        count_feed_entries_in, entry_ids, feed_created_at, feed_to_atom, parse_atom, self_link_url,
-        set_feed_created_at, set_title, unread_entries,
+        Atom, AtomEntry, FeedHtml, apply_incoming, atom_to_entry, atom_to_feed, atom_to_xml,
+        count_feed_entries_in, entry_ids, feed_created_at, feed_to_atom, parse_atom,
+        parse_incoming_atom, sanitize_incoming, self_link_url, set_feed_created_at, set_title,
+        unread_entries,
     },
     domain::Knowable,
     embeddings::{EmbeddingsDb, EmbeddingsError},
@@ -216,7 +217,7 @@ pub fn url_to_feed_id(url: &str) -> Result<String> {
 /// Idempotent: re-adding an existing feed just refreshes it. A new feed whose address is not HTTP
 /// or HTTPS is rejected without saving anything.
 #[allow(clippy::too_many_arguments)]
-pub async fn add_feed(
+pub async fn add_feed<F: Future<Output = std::result::Result<FeedHtml, String>>>(
     client: &reqwest::Client,
     library_dir: &Path,
     writer: &LibraryWriter,
@@ -225,6 +226,7 @@ pub async fn add_feed(
     _bookmarked: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
+    sanitize: &impl Fn(FeedHtml) -> F,
 ) -> Result<(Feed, Vec<Entry>)> {
     // Normalization defines identity, but www and trailing slashes can change
     // the server response. Keep the supplied address for network requests.
@@ -242,6 +244,7 @@ pub async fn add_feed(
             ids,
             timeout_secs,
             max_body_bytes,
+            sanitize,
         )
         .await;
     }
@@ -260,17 +263,25 @@ pub async fn add_feed(
 
     let mut atom = empty_atom.clone();
 
-    let new_entries =
-        match fetch_and_merge(client, &mut atom, &id, timeout_secs, max_body_bytes).await {
-            Ok(entries) => entries,
-            Err(e) => {
-                commit_via_writer(writer, &id, &empty_atom, Vec::new(), false).await?;
-                return Err(FeedError::SavedRefresh {
-                    id,
-                    source: Box::new(e),
-                });
-            }
-        };
+    let new_entries = match fetch_and_merge(
+        client,
+        &mut atom,
+        &id,
+        timeout_secs,
+        max_body_bytes,
+        sanitize,
+    )
+    .await
+    {
+        Ok(entries) => entries,
+        Err(e) => {
+            commit_via_writer(writer, &id, &empty_atom, Vec::new(), false).await?;
+            return Err(FeedError::SavedRefresh {
+                id,
+                source: Box::new(e),
+            });
+        }
+    };
 
     match commit_via_writer(writer, &id, &atom, new_entries, false).await {
         Ok((atom, created)) => {
@@ -361,7 +372,7 @@ fn seed_atom(id: String, url: String) -> Atom {
 /// Returns the summary and the Articles created, so the caller can enqueue them for indexing.
 /// Plain ingestion — persistence only.
 #[allow(clippy::too_many_arguments)]
-async fn refresh_feed(
+async fn refresh_feed<F: Future<Output = std::result::Result<FeedHtml, String>>>(
     client: &reqwest::Client,
     library_dir: &Path,
     writer: &LibraryWriter,
@@ -370,6 +381,7 @@ async fn refresh_feed(
     ids: &FeedStateIds,
     timeout_secs: u64,
     max_body_bytes: u64,
+    sanitize: &impl Fn(FeedHtml) -> F,
 ) -> Result<(Feed, Vec<Entry>)> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
@@ -388,9 +400,16 @@ async fn refresh_feed(
         id: id.to_owned(),
         source: Box::new(source),
     };
-    let new_entries = fetch_and_merge(client, &mut existing, id, timeout_secs, max_body_bytes)
-        .await
-        .map_err(saved_refresh_error)?;
+    let new_entries = fetch_and_merge(
+        client,
+        &mut existing,
+        id,
+        timeout_secs,
+        max_body_bytes,
+        sanitize,
+    )
+    .await
+    .map_err(saved_refresh_error)?;
     let (saved, created) = commit_via_writer(writer, id, &existing, new_entries, true)
         .await
         .map_err(saved_refresh_error)?;
@@ -400,7 +419,7 @@ async fn refresh_feed(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub async fn refresh_saved_feed(
+pub async fn refresh_saved_feed<F: Future<Output = std::result::Result<FeedHtml, String>>>(
     client: &reqwest::Client,
     library_dir: &Path,
     writer: &LibraryWriter,
@@ -408,6 +427,7 @@ pub async fn refresh_saved_feed(
     ids: &FeedStateIds,
     timeout_secs: u64,
     max_body_bytes: u64,
+    sanitize: &impl Fn(FeedHtml) -> F,
 ) -> Result<(Feed, Vec<Entry>)> {
     refresh_feed(
         client,
@@ -418,18 +438,21 @@ pub async fn refresh_saved_feed(
         ids,
         timeout_secs,
         max_body_bytes,
+        sanitize,
     )
     .await
 }
 
-/// Fetch a feed's live XML from its self-link and merge new entries into `existing` in memory.
+/// Fetch a feed's live XML from its self-link, pass its HTML through `sanitize`, and merge new
+/// entries into `existing` in memory. When sanitizing fails, `existing` does not change.
 /// No writes — the caller owns persistence (`commit_feed`). Returns the newly-added entries.
-async fn fetch_and_merge(
+async fn fetch_and_merge<F: Future<Output = std::result::Result<FeedHtml, String>>>(
     client: &reqwest::Client,
     atom: &mut Atom,
     id: &str,
     timeout_secs: u64,
     max_body_bytes: u64,
+    sanitize: &impl Fn(FeedHtml) -> F,
 ) -> Result<Vec<AtomEntry>> {
     let url = self_link_url(atom).ok_or_else(|| FeedError::MissingSelfLink(id.to_string()))?;
     // The request's timeout runs while its future waits to be polled. On its own task, a
@@ -438,7 +461,11 @@ async fn fetch_and_merge(
     let fetch =
         tokio::spawn(async move { fetch_xml(&client, &url, timeout_secs, max_body_bytes).await });
     let incoming_xml = fetch.await.map_err(std::io::Error::from)??;
-    apply_incoming_xml(atom, &incoming_xml, id).map_err(FeedError::FeedParse)
+    let mut incoming = parse_incoming_atom(&incoming_xml).map_err(FeedError::FeedParse)?;
+    sanitize_incoming(&mut incoming, sanitize)
+        .await
+        .map_err(FeedError::FeedParse)?;
+    Ok(apply_incoming(atom, incoming, id))
 }
 
 /// Commit a fetched+merged feed through the library writer, Regular-tier (re-derivable,
@@ -537,7 +564,8 @@ pub(crate) async fn write_feed_atom(
 
 /// Re-fetch all feeds, up to [`REFRESH_CONCURRENCY`] at once. Per-feed errors are collected
 /// rather than propagated early. The results are in the order the feeds were read.
-pub async fn refresh_all_feeds(
+#[allow(clippy::too_many_arguments)]
+pub async fn refresh_all_feeds<F: Future<Output = std::result::Result<FeedHtml, String>>>(
     client: &reqwest::Client,
     library_dir: &Path,
     writer: &LibraryWriter,
@@ -545,6 +573,7 @@ pub async fn refresh_all_feeds(
     _bookmarked: &HashSet<String>,
     timeout_secs: u64,
     max_body_bytes: u64,
+    sanitize: &impl Fn(FeedHtml) -> F,
 ) -> Vec<(String, String, Result<(Feed, Vec<Entry>)>)> {
     // Walk + parse each `.atom` once; the parsed feed flows straight into the refresh, so we
     // never re-read the file it was just walked from.
@@ -568,9 +597,15 @@ pub async fn refresh_all_feeds(
         |(position, (id, created_at, mut existing))| async move {
             let title = existing.title().value.clone();
             let result: Result<(Feed, Vec<Entry>)> = async {
-                let new_entries =
-                    fetch_and_merge(client, &mut existing, &id, timeout_secs, max_body_bytes)
-                        .await?;
+                let new_entries = fetch_and_merge(
+                    client,
+                    &mut existing,
+                    &id,
+                    timeout_secs,
+                    max_body_bytes,
+                    sanitize,
+                )
+                .await?;
                 let (saved, created) =
                     commit_via_writer(writer, &id, &existing, new_entries, true).await?;
                 Ok((
@@ -1356,12 +1391,12 @@ mod tests {
             <updated>2026-01-01T00:00:00Z</updated>
             <xaga:article_view>reader</xaga:article_view>
         </feed>"#;
-        apply_incoming_xml(&mut atom, incoming, id).unwrap();
+        apply_incoming(&mut atom, parse_incoming_atom(incoming).unwrap(), id);
         assert_eq!(article_view(&atom), None);
 
         let saved_xml = incoming.replace(">reader<", ">summary<");
         let mut saved = parse_atom(&saved_xml).unwrap();
-        apply_incoming_xml(&mut saved, incoming, id).unwrap();
+        apply_incoming(&mut saved, parse_incoming_atom(incoming).unwrap(), id);
         assert_eq!(
             article_view(&saved),
             Some(crate::types::ArticleView::Summary),
@@ -1424,6 +1459,7 @@ mod tests {
             &HashSet::new(),
             1,
             1024,
+            &async |html| Ok(html),
         )
         .await;
         let Err(FeedError::SavedRefresh { id, .. }) = result else {
@@ -1434,9 +1470,18 @@ mod tests {
             .unwrap();
         assert_eq!(&saved.url, url);
         assert!(
-            refresh_saved_feed(&client, dir.path(), &writer, &id, &ids, 1, 1024)
-                .await
-                .is_err()
+            refresh_saved_feed(
+                &client,
+                dir.path(),
+                &writer,
+                &id,
+                &ids,
+                1,
+                1024,
+                &async |html| Ok(html)
+            )
+            .await
+            .is_err()
         );
         assert_eq!(list_feeds(dir.path(), &ids).await.unwrap().len(), 1);
         writer.shutdown().await;
@@ -1750,6 +1795,7 @@ mod tests {
                 &HashSet::new(),
                 2,
                 1 << 20,
+                &async |html| Ok(html),
             )
             .await
             .unwrap_err();
@@ -1790,6 +1836,7 @@ mod tests {
             &FeedStateIds::default(),
             2,
             1 << 20,
+            &async |html| Ok(html),
         )
         .await
         .unwrap();
@@ -1831,6 +1878,7 @@ mod tests {
             &HashSet::new(),
             2,
             1 << 20,
+            &async |html| Ok(html),
         )
         .await;
         assert_eq!(results.len(), 2);
@@ -1923,6 +1971,7 @@ mod tests {
             &HashSet::new(),
             timeout_secs,
             1 << 20,
+            &async |html| Ok(html),
         )
         .await;
         writer.shutdown().await;
@@ -2050,6 +2099,7 @@ mod tests {
             &HashSet::new(),
             2,
             1 << 20,
+            &async |html| Ok(html),
         )
         .await;
         let (mut feed, created) = results.remove(0).2.unwrap();
@@ -2089,7 +2139,7 @@ mod tests {
             <pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate>
             <lastBuildDate>Fri, 02 Jan 2026 00:00:00 GMT</lastBuildDate>
             </channel></rss>"#;
-        apply_incoming_xml(&mut atom, rss, id).unwrap();
+        apply_incoming(&mut atom, parse_incoming_atom(rss).unwrap(), id);
         write_feed_atom(library, id, &atom, true, WriteToken::for_test())
             .await
             .unwrap();
@@ -2108,7 +2158,7 @@ mod tests {
         let atom_xml = r#"<feed xmlns="http://www.w3.org/2005/Atom">
             <id>publisher</id><title>Feed</title><updated>2026-03-01T12:00:00Z</updated>
             </feed>"#;
-        apply_incoming_xml(&mut atom, atom_xml, id).unwrap();
+        apply_incoming(&mut atom, parse_incoming_atom(atom_xml).unwrap(), id);
         assert_eq!(
             atom_to_feed(id, &atom, 0, 0, initial_creation.clone())
                 .updated_at
@@ -2118,7 +2168,11 @@ mod tests {
 
         let rss_without_pub_date =
             rss.replace("<pubDate>Thu, 01 Jan 2026 00:00:00 GMT</pubDate>", "");
-        apply_incoming_xml(&mut atom, &rss_without_pub_date, id).unwrap();
+        apply_incoming(
+            &mut atom,
+            parse_incoming_atom(&rss_without_pub_date).unwrap(),
+            id,
+        );
         assert_eq!(
             atom_to_feed(id, &atom, 0, 0, initial_creation).updated_at,
             None
@@ -2145,7 +2199,7 @@ mod tests {
               <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate></item>
             </channel></rss>"#;
         let mut atom = seed_atom(id.into(), "https://example.test/feed".into());
-        let added = apply_incoming_xml(&mut atom, rss, id).unwrap();
+        let added = apply_incoming(&mut atom, parse_incoming_atom(rss).unwrap(), id);
         commit_via_writer(&writer, id, &atom, added, false)
             .await
             .unwrap();
@@ -2186,7 +2240,7 @@ mod tests {
             <link>https://example.test/</link><description>Example</description>
             <item><guid>b</guid><title>Earlier</title><link>https://example.test/b</link></item>
             </channel></rss>"#;
-        apply_incoming_xml(&mut atom, earlier, "feed").unwrap();
+        apply_incoming(&mut atom, parse_incoming_atom(earlier).unwrap(), "feed");
         write_feed_atom(library, "feed", &atom, false, WriteToken::for_test())
             .await
             .unwrap();
@@ -2203,6 +2257,7 @@ mod tests {
             &FeedStateIds::default(),
             2,
             1 << 20,
+            &async |html| Ok(html),
         )
         .await
         .unwrap();
@@ -2263,6 +2318,7 @@ mod tests {
                 &ids,
                 2,
                 1 << 20,
+                &async |html| Ok(html),
             )
             .await;
             assert_eq!(result.is_ok(), succeeds, "{result:?}");

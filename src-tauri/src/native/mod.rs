@@ -47,7 +47,7 @@ pub(crate) fn import_feeds_dialog(app: &AppHandle) {
             };
             tauri::async_runtime::spawn(async move {
                 let state = app.state::<AppState>();
-                let outcome = match feeds::import_feeds(state.inner(), &path).await {
+                let outcome = match feeds::import_feeds(&app, state.inner(), &path).await {
                     Ok(result) => crate::events::Outcome {
                         result: Some(result),
                         error: None,

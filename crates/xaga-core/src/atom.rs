@@ -417,8 +417,8 @@ fn normalize_local_namespaces_at(
 }
 
 /// Parse a freshly-fetched feed (any format) via `atom_parser`.
-/// `feed_rs` never leaves this module; callers hand `apply_incoming` the raw XML.
-fn parse_incoming_atom(xml: &str) -> Result<IncomingAtom, String> {
+/// Callers only pass the result to `sanitize_incoming` and `apply_incoming`.
+pub(crate) fn parse_incoming_atom(xml: &str) -> Result<IncomingAtom, String> {
     let sanitized = fix_bare_ampersands(xml);
     atom_parser::parser::parse(sanitized.as_bytes()).map_err(|e| e.to_string())
 }
@@ -571,17 +571,72 @@ pub(crate) fn set_title(feed: &mut Atom, title: &str) {
     feed.set_title(atom_persistence::Text::plain(title));
 }
 
-/// Apply a freshly-fetched raw feed onto `existing`: parse it (`atom_parser `), take its `<id>` (or
+/// The HTML of one fetched Feed, for DOMPurify to sanitize before Xaga saves it. The result
+/// holds as many values, in the same order.
+#[derive(serde::Deserialize, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
+pub struct FeedHtml {
+    /// Titles, the Feed's name and author names, which keep no tags.
+    pub text: Vec<String>,
+    /// Summaries, article content and the Feed's description.
+    pub html: Vec<String>,
+}
+
+/// Replaces the HTML of a fetched Feed with what `sanitize` returns for it. Identifiers and
+/// links are not HTML and do not change.
+pub(crate) async fn sanitize_incoming<F: Future<Output = Result<FeedHtml, String>>>(
+    incoming: &mut IncomingAtom,
+    sanitize: &impl Fn(FeedHtml) -> F,
+) -> Result<(), String> {
+    let mut text: Vec<&mut String> = Vec::new();
+    let mut html: Vec<&mut String> = Vec::new();
+    text.extend(incoming.title.as_mut().map(|title| &mut title.content));
+    html.extend(
+        incoming
+            .description
+            .as_mut()
+            .map(|description| &mut description.content),
+    );
+    for entry in &mut incoming.entries {
+        text.extend(entry.title.as_mut().map(|title| &mut title.content));
+        for author in &mut entry.authors {
+            text.push(&mut author.name);
+            // An RSS author's name is in the email; see `RSS_AUTHOR_PLACEHOLDER`.
+            text.extend(author.email.as_mut());
+        }
+        html.extend(entry.summary.as_mut().map(|summary| &mut summary.content));
+        html.extend(
+            entry
+                .content
+                .as_mut()
+                .and_then(|content| content.body.as_mut()),
+        );
+    }
+    let values = |of: &[&mut String]| of.iter().map(|value| value.to_string()).collect();
+    let sanitized = sanitize(FeedHtml {
+        text: values(&text),
+        html: values(&html),
+    })
+    .await?;
+    if sanitized.text.len() != text.len() || sanitized.html.len() != html.len() {
+        return Err("the sanitized Feed does not match the fetched one".into());
+    }
+    let sanitized = sanitized.text.into_iter().chain(sanitized.html);
+    for (value, sanitized) in text.into_iter().chain(html).zip(sanitized) {
+        *value = sanitized;
+    }
+    Ok(())
+}
+
+/// Apply a freshly-fetched, sanitized feed onto `existing`: take its `<id>` (or
 /// `fallback_id` when absent), merge in new entries (duplicates skipped, all sorted newest-first),
 /// replace the description, and refresh `<updated>`. Returns the newly-added entries as `AtomEntry`s (storage form — the
-/// caller converts to domain `Entry` only where it needs to). The parse error is returned as a `String`.
-pub(crate) fn apply_incoming_xml(
+/// caller converts to domain `Entry` only where it needs to).
+pub(crate) fn apply_incoming(
     atom: &mut Atom,
-    incoming_raw: &str,
+    incoming_atom: IncomingAtom,
     fallback_id: &str,
-) -> Result<Vec<AtomEntry>, String> {
-    let incoming_atom: IncomingAtom = parse_incoming_atom(incoming_raw)?;
-
+) -> Vec<AtomEntry> {
     let feed_id = if incoming_atom.id.is_empty() {
         fallback_id.to_string()
     } else {
@@ -625,7 +680,7 @@ pub(crate) fn apply_incoming_xml(
     );
     atom.set_updated(publisher_updated.map_or_else(now_fixed, to_fixed));
 
-    Ok(added)
+    added
 }
 
 // ── reads ──────────────────────────────────────────────────────────────────────
@@ -1159,7 +1214,11 @@ mod tests {
         let atom = parse_atom(saved).unwrap();
         let serialized = atom_to_xml(&atom).unwrap();
         let mut reopened = parse_atom(std::str::from_utf8(&serialized).unwrap()).unwrap();
-        let added = apply_incoming_xml(&mut reopened, incoming, "feed").unwrap();
+        let added = apply_incoming(
+            &mut reopened,
+            parse_incoming_atom(incoming).unwrap(),
+            "feed",
+        );
         assert!(added.is_empty());
         assert_eq!(reopened.entries()[0].id(), "old-id");
         assert!(entry_ids(&reopened).is_empty());
@@ -1171,7 +1230,11 @@ mod tests {
         assert_eq!(count_feed_entries_in(&reopened, &unread), 0);
 
         let mut other_feed = Atom::default();
-        let added = apply_incoming_xml(&mut other_feed, incoming, "other").unwrap();
+        let added = apply_incoming(
+            &mut other_feed,
+            parse_incoming_atom(incoming).unwrap(),
+            "other",
+        );
         assert_eq!(added.len(), 1);
         assert_eq!(entry_ids(&other_feed).len(), 1);
         preserve_deleted_entries(&reopened, &mut other_feed);
@@ -1246,7 +1309,7 @@ mod tests {
     // `docs/architecture/runtime/entry_timestamps.md` defines the rule these test.
 
     fn refresh(atom: &mut Atom, incoming: &str) {
-        apply_incoming_xml(atom, incoming, "feed").unwrap();
+        apply_incoming(atom, parse_incoming_atom(incoming).unwrap(), "feed");
     }
 
     fn refreshed(incoming: &str) -> Atom {

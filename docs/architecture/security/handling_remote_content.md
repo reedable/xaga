@@ -10,8 +10,10 @@ Code: `crates/xaga-core/src/atom.rs`, `crates/xaga-core/src/persistence/feeds.rs
 
 - **No XXE, no entity expansion.** Both parsers — `feed_rs` for incoming fetched XML and `atom_syndication` for locally stored `.atom` files — sit on quick-xml, which does not resolve DTDs or external entities. There is no path from feed XML to local-file reads or request amplification.
 - **Custom entity references are neutralized before parsing.** `fix_bare_ampersands` (`atom.rs`) rewrites any `&` that does not begin one of the five predefined entities or a character reference — so `&xxe;` becomes the inert text `&amp;xxe;`. (Its purpose is lenient parsing of publisher XML with unencoded ampersands; neutralizing custom entities is a property it provides on the way.) CDATA sections are copied through verbatim, never modified.
-- **A feed's description is reduced to text before it is saved.** `html_to_text` (`html_text.rs`) reads the markup with `html5ever`'s tokenizer and keeps only text outside scripts and stylesheets. It builds no document, so nesting depth costs no stack. `escape_html` then escapes that text, so `<curious>` is saved as `&lt;curious&gt;`.
-- **Titles and Feed names are saved as the publisher supplied them.** They are untrusted HTML, sanitized when they are [displayed](handling_persisted_content.md#titles-feed-names-feed-descriptions-and-author-names). An address or identifier that Xaga saves in place of a missing title is escaped.
+- **DOMPurify sanitizes a feed's HTML before it is saved.** `sanitize_incoming` (`atom.rs`) takes the HTML from the parsed feed: its name, its description, and each article's title, author names, summary, and content. One request carries all of it to the hidden [`article_processor`](#processing-capture--markdown) window, where `sanitizeFeedHtml` (`src/text/sanitizeFeedHtml.ts`) runs DOMPurify with its default settings. Titles, feed names, and author names keep no tags. Identifiers and links do not change, so a refresh still matches saved articles. Xaga adds no escaping here: text that the publisher did not escape as HTML can be stripped.
+- **A feed that cannot be sanitized is not saved.** If DOMPurify fails or takes longer than 30 seconds, the refresh fails as `FeedError::FeedParse` and the saved files stay as they were. A new feed keeps only its address, as after any failed first refresh.
+- **A feed's description is then reduced to text.** `html_to_text` (`html_text.rs`) reads the markup with `html5ever`'s tokenizer and keeps only text outside scripts and stylesheets. It builds no document, so nesting depth costs no stack. `escape_html` then escapes that text, so `<curious>` is saved as `&lt;curious&gt;`.
+- **Saved values are still untrusted.** They are sanitized again when they are [displayed](handling_persisted_content.md#titles-feed-names-feed-descriptions-and-author-names). An address or identifier that Xaga saves in place of a missing title is escaped.
 - Parse errors are propagated as strings; malformed feeds fail the refresh, they don't crash it.
 
 ### Identity and file naming
@@ -89,7 +91,8 @@ require both remote image loading and offline saving.
 The loader sends the page snapshot to Rust. Rust starts a hidden, incognito
 `article_processor` webview for that capture. The processor reads the capture
 once through its own callback, runs `processEntry` from `entryWorker.ts`, and
-returns the title, Markdown, favicon URL, and captured image data to Rust.
+returns the title, Markdown, favicon URL, and captured image data to Rust. A
+refreshed feed uses the same kind of window for [its HTML](#parsing).
 
 1. Parse the HTML with `DOMParser` and run Readability on the detached document.
 2. Restore the captured image references, then sanitize Readability’s output with
@@ -110,7 +113,7 @@ The storage writer and Markdown rendering safeguards apply as before.
 
 ### Persistence
 
-Article markdown is stored in the same `{hash12}.md` files as feed entries, with the same `noyalib` frontmatter validation and serialization for title/summary/annotations (see above). Captured article bodies have been sanitized with DOMPurify; feed-supplied summaries are persisted as supplied. The title of a captured article is plain text, and is escaped when it is saved. Reading stored content back and rendering it is a separate boundary — see [handling_persisted_content.md](handling_persisted_content.md).
+Article markdown is stored in the same `{hash12}.md` files as feed entries, with the same `noyalib` frontmatter validation and serialization for title/summary/annotations (see above). Captured article bodies have been sanitized with DOMPurify; feed-supplied summaries are [sanitized the same way](#parsing) and saved as HTML. The title of a captured article is plain text, and is escaped when it is saved. Reading stored content back and rendering it is a separate boundary — see [handling_persisted_content.md](handling_persisted_content.md).
 
 Before HTML leaves the loader, an inert document snapshot records each available
 browser-selected `img.currentSrc` in `data-xaga-selected-src`. Normal, deadline,

@@ -25,6 +25,7 @@ fn main() {
     let handler: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(tauri::generate_handler![
         article_processor::read_processor_capture,
         article_processor::receive_processed_article,
+        article_processor::receive_sanitized_feed,
         commands::loader_capture::receive_html,
         commands::loader_capture::capture_and_close_loader,
         commands::loader_capture::add_loader_diagnostic_event,
@@ -276,6 +277,27 @@ async fn verify(app: tauri::AppHandle) {
         "article:processing"
     );
     assert_eq!(attempt.get_last_step(), "readability");
+
+    let feed = article_processor::sanitize_feed(
+        &app,
+        xaga_core::atom::FeedHtml {
+            text: vec!["Drawing with &lt;canvas&gt;<img src=x onerror=steal()>".into()],
+            html: vec![
+                "<p onclick=\"steal()\">Learn <b>shapes</b></p><script>steal()</script>".into(),
+            ],
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(feed.text, ["Drawing with &lt;canvas&gt;"]);
+    assert_eq!(feed.html, ["<p>Learn <b>shapes</b></p>"]);
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while has_processor(&app, "article_processor-feed-") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the Feed's window did not close");
 
     verify_visible_load_waits_for_article(&app, &server).await;
 }

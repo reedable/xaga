@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use ts_rs::{Config, TS};
+use xaga_core::atom::FeedHtml;
 use xaga_core::domain::{
     Annotation, AnnotationPayload, Article, ArticlePayload, ArticleView, Entry, EntryPayload, Feed,
     Kind, Knowable, Reference, ResourceReference, TagValues, Topic, capabilities_typescript,
@@ -38,7 +39,7 @@ use xaga_core::types::{
 };
 
 use crate::article_diagnostics::{ArticleDiagnostic, ArticleDiagnosticOutcome, DownloadDiagnostic};
-use crate::article_processor::{ProcessedArticle, ProcessorCapture};
+use crate::article_processor::{ProcessedArticle, ProcessorCapture, ProcessorInput};
 use crate::collection_filter::CollectionFilter;
 use crate::commands::articles::LoadArticleResult;
 use crate::commands::bookmarks::BookmarkResult;
@@ -147,6 +148,8 @@ fn types() -> String {
         ArticleDiagnostic,
         Snapshot,
         ProcessorCapture,
+        FeedHtml,
+        ProcessorInput,
         ProcessedArticle,
         LoadArticleResult,
         LoaderPageLoaded,
@@ -453,7 +456,7 @@ fn samples() -> String {
         ],
         "articleDiagnostic": ArticleDiagnostic::samples(),
         "errorConsoleSnapshot": Snapshot::samples(),
-        "processorCapture": ProcessorCapture::samples(),
+        "processorInput": ProcessorInput::samples(),
         "loadArticleResult": LoadArticleResult::samples(ProcessedArticle::sample()),
         "loaderPageLoaded": [LoaderPageLoaded { url: "https://example.com/".into() }],
         "loaderClosed": [

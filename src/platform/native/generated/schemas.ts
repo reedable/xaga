@@ -548,6 +548,17 @@ export const processorCaptureSchema = z.object({
     }).nullable()
 });
 
+export const feedHtmlSchema = z.object({
+    text: z.array(z.string()),
+    html: z.array(z.string())
+});
+
+export const processorInputSchema = z.union([z.object({
+        "kind": z.literal("article")
+    }).and(processorCaptureSchema), z.object({
+        "kind": z.literal("feed")
+    }).and(feedHtmlSchema)]);
+
 export const processedArticleSchema = z.object({
     title: z.string(),
     markdown: z.string(),

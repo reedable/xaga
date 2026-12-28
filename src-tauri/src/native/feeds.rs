@@ -27,6 +27,7 @@ pub(crate) struct ImportResult {
 }
 
 pub(crate) async fn import_feeds(
+    app: &tauri::AppHandle<impl tauri::Runtime>,
     state: &AppState,
     file_path: &Path,
 ) -> Result<ImportResult, AppError> {
@@ -75,6 +76,7 @@ pub(crate) async fn import_feeds(
         // Each feed's articles are queued as soon as it is fetched, without waiting
         // for the later feeds.
         match crate::commands::feed_ingest::add_feed_and_index(
+            app,
             state,
             &fetch,
             &raw,
@@ -150,7 +152,9 @@ mod tests {
         )
         .unwrap();
 
-        let result = import_feeds(&state, &file).await.unwrap();
+        let result = import_feeds(tauri::test::mock_app().handle(), &state, &file)
+            .await
+            .unwrap();
         assert!(result.added.is_empty());
         assert!(result.skipped.is_empty());
         assert_eq!(result.failed, 5);
@@ -183,7 +187,9 @@ mod tests {
             </body></opml>"#,
         )
         .unwrap();
-        import_feeds(&state, &file).await.unwrap();
+        import_feeds(tauri::test::mock_app().handle(), &state, &file)
+            .await
+            .unwrap();
         let saved = feeds::list_feeds(path, &Default::default()).await.unwrap();
         writer
             .update_feed_settings(

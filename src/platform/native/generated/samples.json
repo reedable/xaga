@@ -1090,10 +1090,11 @@
       "visitedAt": "1970-01-01T00:00:00Z"
     }
   ],
-  "processorCapture": [
+  "processorInput": [
     {
       "favicon": null,
       "html": "<html></html>",
+      "kind": "article",
       "url": "https://example.com/",
       "useDeclaredFavicon": true
     },
@@ -1103,8 +1104,18 @@
         "url": "https://example.com/favicon.ico"
       },
       "html": "<html></html>",
+      "kind": "article",
       "url": "https://example.com/",
       "useDeclaredFavicon": false
+    },
+    {
+      "html": [
+        "<p>Summary</p>"
+      ],
+      "kind": "feed",
+      "text": [
+        "Title"
+      ]
     }
   ],
   "rebuildEstimate": [
