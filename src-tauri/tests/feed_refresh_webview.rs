@@ -64,6 +64,7 @@ fn main() {
     tauri::Builder::default()
         .manage(state)
         .manage(article_processor::PendingProcessors::default())
+        .manage(error_console::ErrorConsole::default())
         .plugin(
             tauri_plugin_log::Builder::default()
                 .level(log::LevelFilter::Info)
@@ -76,6 +77,7 @@ fn main() {
             commands::feeds::list_feeds,
             commands::feeds::update_feed_settings,
             commands::feeds::refresh_all_feeds,
+            error_console::retain_error_notification,
             article_processor::read_processor_capture,
             article_processor::receive_sanitized_feed
         ])
