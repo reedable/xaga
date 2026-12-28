@@ -68,7 +68,7 @@ pub async fn handle(cmd: ArticlesCommand, data_dir: &Path, dry_run: bool) {
                 Ok(docs) => {
                     for doc in &docs {
                         println!("{}", doc.url);
-                        println!("  {}", doc.title);
+                        println!("  {}", doc.title_text());
                     }
                 }
                 Err(e) => die(e),
@@ -78,7 +78,7 @@ pub async fn handle(cmd: ArticlesCommand, data_dir: &Path, dry_run: bool) {
         ArticlesCommand::Read { id } => match articles::read_article(data_dir, &id).await {
             Ok(doc) => {
                 println!("url:      {}", doc.meta.url);
-                println!("title:    {}", doc.meta.title);
+                println!("title:    {}", doc.meta.title_text());
                 println!("created_at: {}", doc.meta.created_at);
                 println!();
                 print!("{}", doc.content);

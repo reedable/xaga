@@ -7,6 +7,7 @@ use thiserror::Error;
 use crate::{
     domain::TagValues,
     fs::WalkOutcome,
+    html_text::escape_html,
     library_writer::{BookmarkOutcome, LibraryWriter, Tier as WriteTier},
     saved::entry_is_saved,
     tags::{EntryTagChange, Tag, Tags, TagsError},
@@ -62,13 +63,6 @@ impl BookmarksError {
 }
 
 // ── Serialisation helpers ─────────────────────────────────────────────────────
-
-fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
 
 fn rfc3339_to_unix(s: &str) -> Option<i64> {
     DateTime::parse_from_rfc3339(s)
@@ -138,7 +132,7 @@ fn render(bookmarks: &[Bookmark]) -> String {
 
         out.push_str(&format!(
             "    <DT><A {attrs}>{}</A>\n",
-            escape_html(&e.title)
+            escape_html(&e.title_text())
         ));
 
         if let Some(ref desc) = e.summary {
@@ -1056,7 +1050,7 @@ mod tests {
         assert!(result.failed.is_empty());
         assert_eq!(result.added.len(), 2);
         let entry = library.entry("https://example.org/a").await;
-        assert_eq!(entry.title, "A & B");
+        assert_eq!(entry.title, "A &amp; B");
         assert_eq!(entry.tags, known(&["research", "to read"]));
         assert_eq!(entry.color, None);
         library.writer.shutdown().await;

@@ -704,14 +704,15 @@ where
     // The row may have been deleted or given newer content since this snapshot was
     // queued. Only a pending row that still matches it receives the vector.
     if should_embed_entry && let Some(mut row) = db.find_entry_by_id(&snapshot.entry.id).await? {
+        let title = snapshot.entry.title_text();
         let text = entry_embed_text(snapshot.entry, snapshot.body);
-        if awaits_vector(&row, || checksum(&snapshot.entry.title, text)) {
+        if awaits_vector(&row, || checksum(&title, text)) {
             log::debug!(
                 "update_entry_vector: embedding id={} title={:?}",
                 row.id,
-                snapshot.entry.title
+                title
             );
-            row.vector = Some(embed(snapshot.entry.title.clone(), text.to_string()).await?);
+            row.vector = Some(embed(title, text.to_string()).await?);
             db.upsert(row).await?;
         }
     }
@@ -918,13 +919,11 @@ where
     let Some(mut row) = db.find_entry_by_id(&feed.id).await? else {
         return Ok(());
     };
-    if row.kind != Kind::Feed
-        || row.vector.is_some()
-        || row.checksum != checksum(&feed.title, feed_embed_text(feed))
-    {
+    let (title, text) = (feed.title_text(), feed_embed_text(feed));
+    if row.kind != Kind::Feed || row.vector.is_some() || row.checksum != checksum(&title, &text) {
         return Ok(());
     }
-    row.vector = Some(embed(feed.title.clone(), feed_embed_text(feed).to_string()).await?);
+    row.vector = Some(embed(title, text).await?);
     db.upsert(row).await
 }
 

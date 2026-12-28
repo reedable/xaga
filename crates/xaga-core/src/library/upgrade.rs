@@ -17,6 +17,7 @@ use noyalib::{ParserConfig, Value, policy::DenyAnchors};
 use crate::fs::MAX_MD_BYTES;
 
 mod comments;
+mod titles;
 mod topic_tags;
 // Bound SQL expression size and cache commits at the multi-million-entry target.
 const CACHE_BATCH_SIZE: usize = 1024;
@@ -880,6 +881,7 @@ pub async fn upgrade_library(
         convert_history_visits(dir, source_version, target, &mut report).await;
         rename_favorites_store(dir, lock, target, &mut report).await;
         record_comments(dir, lock, source_version, target, &mut report).await;
+        titles::escape(dir, lock, source_version, target, &mut report, &progress).await;
         if report.errors.is_empty() {
             if let Err(error) = complete_upgrade(dir, target, upgrade) {
                 report

@@ -1,5 +1,6 @@
 import { isAppError, type AppError } from "../errors";
 import { z } from "zod";
+import { sanitizeText } from "../../text/sanitizeText";
 import * as generated from "./generated/schemas";
 import type {
   Annotation,
@@ -15,9 +16,14 @@ import type {
 // The payload shapes are generated from Rust. This module adds only what the UI
 // needs on top of them: `__kind` and UI containers. A null means that there is none, and
 // an absent key that the value is not known, so neither is turned into the other.
+//
+// Titles, Feed names and Feed descriptions are saved as untrusted HTML and are sanitized
+// here, once. Sanitizing the result again would remove text such as `<canvas>`.
 
 const toFeed = (feed: z.infer<typeof generated.feedSchema>): Feed => ({
   ...feed,
+  title: sanitizeText(feed.title),
+  summary: feed.summary === null ? null : sanitizeText(feed.summary),
   __kind: "feed",
   members: [],
 });
@@ -39,6 +45,7 @@ const toEntry = ({
   ...entry
 }: z.infer<typeof generated.entrySchema>): Entry => ({
   ...entry,
+  title: sanitizeText(entry.title),
   __kind: "entry",
   ...(isTrashed && { isTrashed }),
 });
@@ -73,6 +80,7 @@ const toListEntity = ({
   reference === undefined
     ? {
         ...entity,
+        title: sanitizeText(entity.title),
         __kind: "entry",
         reference,
         isUnread,
@@ -180,7 +188,15 @@ export const AddedFeedSchema = generated.addedFeedSchema.extend({
   entries: EntriesSchema.optional(),
 });
 export const FeedRefreshOutcomeSchema =
-  generated.feedRefreshOutcomeSchema.extend({ feeds: z.array(FeedSchema) });
+  generated.feedRefreshOutcomeSchema.extend({
+    feeds: z.array(FeedSchema),
+    failures: z.array(
+      generated.feedRefreshFailureSchema.transform((failure) => ({
+        ...failure,
+        title: sanitizeText(failure.title),
+      }))
+    ),
+  });
 export const FeedImportOutcomeSchema = generated.feedImportOutcomeSchema.extend(
   {
     result: generated.feedImportResultSchema
@@ -212,6 +228,7 @@ export const SmartFolderEvaluationSchema =
 export const ErrorConsoleSnapshotSchema =
   generated.errorConsoleSnapshotSchema.transform(({ groups, ...snapshot }) => ({
     ...snapshot,
+    // A failure's title was sanitized before the app sent it to the console.
     groups: groups.map(({ feedFailure, ...group }) => ({
       ...group,
       // The console keeps the code it was given, which may not be a known one.

@@ -9,9 +9,24 @@
 use sha2::Digest;
 
 use crate::domain::Knowable;
+use crate::html_text::html_to_text;
 use crate::types::{Article, Entry, Favoritable, Feed, Kind, Topic};
 
 use super::db::{EmbeddingEntry, FeedDetails};
+
+/// The text of a row's saved title, as the user sees it. An annotation's or a Topic's title is
+/// the user's own text and stays as it is.
+pub(crate) fn title_text(kind: Kind, title: &str) -> String {
+    match kind {
+        Kind::Entry | Kind::Feed => html_to_text(title),
+        Kind::Annotation | Kind::Topic | Kind::Note => title.to_owned(),
+    }
+}
+
+/// The text of a Feed row's saved description, as the user sees it. No other row has one.
+pub(crate) fn summary_text(kind: Kind, summary: &str) -> Option<String> {
+    (kind == Kind::Feed).then(|| html_to_text(summary))
+}
 
 /// SHA-256 checksum of the embeddable content (title + embed text). Annotations are embedded as
 /// separate rows and are not included here. Shared by the row build and the embed-gate so both
@@ -48,12 +63,12 @@ pub(crate) fn feed_details(feed: &Feed) -> Option<FeedDetails> {
     })
 }
 
-/// The text embedded for a feed: its summary (the `atom:subtitle`, mapped to the domain
+/// The text embedded for a feed: the text of its summary (the `atom:subtitle`, mapped to the domain
 /// `summary` by persistence); empty when absent. Embedding real feed content is what makes
 /// feeds surface as semantic search hits — the UI combines them with its local name/URL filter
 /// (hybrid feed search, `SearchResultList.tsx`).
-pub(crate) fn feed_embed_text(feed: &Feed) -> &str {
-    feed.summary.as_deref().unwrap_or("")
+pub(crate) fn feed_embed_text(feed: &Feed) -> String {
+    html_to_text(feed.summary.as_deref().unwrap_or(""))
 }
 
 /// An absent publisher date needs an index-write timestamp on reconciliation.
@@ -89,7 +104,7 @@ impl EmbeddingEntry {
             created_at: entity.created_at().to_owned(),
             published_at: fields.published_at,
             updated_at: fields.updated_at,
-            checksum: checksum(entity.title(), embed_text),
+            checksum: checksum(&title_text(kind, entity.title()), embed_text),
             reference: String::new(),
             color: fields.color,
             summary: entity.summary().unwrap_or_default().to_owned(),
@@ -153,7 +168,7 @@ impl EmbeddingEntry {
         let row = Self::from_entity(
             feed,
             Kind::Feed,
-            feed_embed_text(feed),
+            &feed_embed_text(feed),
             vector,
             RowFields {
                 source: feed.url.clone(),

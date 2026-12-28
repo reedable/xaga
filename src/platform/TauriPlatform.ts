@@ -121,6 +121,7 @@ import type {
   Topic,
   TopicSort,
 } from "../types";
+import { sanitizeText } from "../text/sanitizeText";
 import { abortable, decorate, logged } from "../utils/Decorator";
 import Logger from "../utils/Logger";
 import type {
@@ -927,7 +928,7 @@ export class TauriPlatform implements Platform {
       "read_article_authors",
       { id }
     );
-    return z.array(z.string()).parse(result);
+    return z.array(z.string()).parse(result).map(sanitizeText);
   }
 
   async readEntry(signal: AbortSignal, id: string): Promise<Entry> {

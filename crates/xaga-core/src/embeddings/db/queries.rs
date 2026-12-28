@@ -901,7 +901,10 @@ impl EmbeddingsDb {
             });
         }
         if !criteria.text.is_empty() {
-            matching = matching.and(filter::contains_text(&criteria.text));
+            matching = matching.and(filter::contains_text(
+                &criteria.text,
+                self.schema.field_with_name("title_text").is_ok(),
+            ));
         }
         if let Some(within) = &criteria.within {
             matching = matching.and(self.criteria_filter(within)?);
@@ -1416,7 +1419,8 @@ impl EmbeddingsDb {
         Ok(batches.pop().filter(|batch| batch.num_rows() > 0))
     }
 
-    /// Returns all embedded documents sorted by source URL.
+    /// Returns all embedded documents sorted by source URL. Each title is the text that the
+    /// user sees, or the saved form in a table that lacks that text.
     pub async fn list(&self) -> Result<Vec<Entry>, EmbeddingsError> {
         let batches: Vec<RecordBatch> = self
             .table
@@ -1434,8 +1438,16 @@ impl EmbeddingsDb {
                 continue;
             };
 
+            let title_texts = batch
+                .column_by_name("title_text")
+                .and_then(|c| c.as_any().downcast_ref::<StringArray>());
+
             for i in 0..batch.num_rows() {
-                summaries.push(cols.summary_at(i));
+                let mut entry = cols.summary_at(i);
+                if let Some(texts) = title_texts.filter(|texts| texts.is_valid(i)) {
+                    entry.title = texts.value(i).to_string();
+                }
+                summaries.push(entry);
             }
         }
 

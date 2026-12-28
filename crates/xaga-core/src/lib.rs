@@ -28,4 +28,6 @@ pub mod types;
 pub mod util;
 
 #[cfg(test)]
+mod feed_text_tests;
+#[cfg(test)]
 mod test_log;

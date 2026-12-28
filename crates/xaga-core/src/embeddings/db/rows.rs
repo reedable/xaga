@@ -14,6 +14,7 @@ use lance::Dataset;
 use lancedb::query::{ExecutableQuery, QueryBase, Select};
 
 use super::filter::Filter;
+use crate::embeddings::row::{summary_text, title_text};
 use crate::types::Kind;
 
 /// Rows a single `merge_insert` updates in a runtime write.
@@ -125,9 +126,12 @@ pub(crate) type TagChange<'a> = &'a (dyn Fn(&[String]) -> Vec<String> + Sync);
 /// Computes a row's new Feed or Topic IDs from its ID and its current ones.
 pub(crate) type ListChange<'a> = &'a (dyn Fn(&str, &[String]) -> Vec<String> + Sync);
 
+/// Computes a row's new saved title or summary from its ID and its current one.
+pub(crate) type SavedTextChange<'a> = &'a (dyn Fn(&str, &str) -> String + Sync);
+
 /// New values for the columns an update changes. Every other column keeps its
 /// value. Whenever `color`, `tags` or `has_comment` changes, the row's `is_saved` is derived again,
-/// in the same commit.
+/// in the same commit. So is the text of a changed `title` or `summary`.
 #[derive(Default)]
 pub(crate) struct RowUpdate<'a> {
     pub(crate) is_unread: Option<bool>,
@@ -139,6 +143,8 @@ pub(crate) struct RowUpdate<'a> {
     pub(crate) tags: Option<TagChange<'a>>,
     pub(crate) feeds: Option<ListChange<'a>>,
     pub(crate) topics: Option<ListChange<'a>>,
+    pub(crate) title: Option<SavedTextChange<'a>>,
+    pub(crate) summary: Option<SavedTextChange<'a>>,
 }
 
 struct Current {
@@ -150,6 +156,8 @@ struct Current {
     items: Vec<String>,
     feeds: Vec<String>,
     topics: Vec<String>,
+    title: String,
+    summary: String,
 }
 
 fn strings(array: Option<&StringArray>, row: usize) -> String {
@@ -201,6 +209,12 @@ pub(crate) async fn update(
     if update.topics.is_some() {
         columns.push("topics");
     }
+    if update.title.is_some() {
+        columns.push("title");
+    }
+    if update.summary.is_some() {
+        columns.push("summary");
+    }
     let mut stream = table
         .query()
         .only_if_expr(filter.into_expr())
@@ -234,6 +248,12 @@ pub(crate) async fn update(
         let topics = batch
             .column_by_name("topics")
             .and_then(|column| column.as_any().downcast_ref::<ListArray>());
+        let titles = batch
+            .column_by_name("title")
+            .and_then(|column| column.as_any().downcast_ref::<StringArray>());
+        let summaries = batch
+            .column_by_name("summary")
+            .and_then(|column| column.as_any().downcast_ref::<StringArray>());
         let Some(ids) = ids else {
             return Err(super::EmbeddingsError::Parse("missing id column".into()));
         };
@@ -248,6 +268,8 @@ pub(crate) async fn update(
                 items: list(items, row),
                 feeds: list(feeds, row),
                 topics: list(topics, row),
+                title: strings(titles, row),
+                summary: strings(summaries, row),
             });
             if pending.len() >= batch_rows {
                 updated += merge(table, &schema, &pending, update, derive_saved, guard).await?;
@@ -351,6 +373,31 @@ async fn merge(
             builder.append(true);
         }
         arrays.push(Arc::new(builder.finish()));
+    }
+    if let Some(change) = update.title {
+        let titles: Vec<String> = rows.iter().map(|row| change(&row.id, &row.title)).collect();
+        let texts: Vec<String> = rows
+            .iter()
+            .zip(&titles)
+            .map(|(row, title)| title_text(row.kind, title))
+            .collect();
+        fields.extend([field("title")?, field("title_text")?]);
+        arrays.push(Arc::new(StringArray::from(titles)));
+        arrays.push(Arc::new(StringArray::from(texts)));
+    }
+    if let Some(change) = update.summary {
+        let summaries: Vec<String> = rows
+            .iter()
+            .map(|row| change(&row.id, &row.summary))
+            .collect();
+        let texts: Vec<Option<String>> = rows
+            .iter()
+            .zip(&summaries)
+            .map(|(row, summary)| summary_text(row.kind, summary))
+            .collect();
+        fields.extend([field("summary")?, field("summary_text")?]);
+        arrays.push(Arc::new(StringArray::from(summaries)));
+        arrays.push(Arc::new(StringArray::from(texts)));
     }
     if derive_saved {
         fields.push(field("is_saved")?);

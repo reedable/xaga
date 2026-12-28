@@ -62,9 +62,11 @@ the fetch.
 
 A refresh saves the publisher's description as the Atom `<subtitle>`: the RSS
 `<description>`, the Atom `<subtitle>`, or the JSON Feed `description`. The saved
-value is plain text on one line. `html_to_text` (`crates/xaga-core/src/html_text.rs`)
-removes tags and decodes character references first, so the embedding and **Edit
-Feed** read the same text. A successful refresh of a feed without a description
+value is one line of escaped text. `html_to_text` (`crates/xaga-core/src/html_text.rs`)
+removes tags and decodes character references, and `escape_html` escapes the result:
+`<p>Q&amp;A for &lt;curious&gt; readers</p>` is saved as
+`Q&amp;A for &lt;curious&gt; readers`. The embedding and **Edit Feed** use the text
+`Q&A for <curious> readers`. A successful refresh of a feed without a description
 removes the saved one, and a failed refresh leaves it.
 
 The Feed's embedding covers its title and description. Saving a different

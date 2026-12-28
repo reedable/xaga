@@ -280,6 +280,11 @@ impl Entry {
     pub(crate) fn is_saved(&self) -> bool {
         crate::saved::entry_is_saved(self)
     }
+
+    /// The title as the user sees it.
+    pub fn title_text(&self) -> String {
+        crate::html_text::html_to_text(&self.title)
+    }
 }
 
 /// What the UI receives for an [`Entry`]. It borrows the Entry, so sending a list copies no text.
@@ -442,6 +447,13 @@ pub struct Feed {
     /// is current. Never sent to the frontend.
     #[serde(skip)]
     pub file: Knowable<crate::fs::FileStamp>,
+}
+
+impl Feed {
+    /// The name as the user sees it.
+    pub fn title_text(&self) -> String {
+        crate::html_text::html_to_text(&self.title)
+    }
 }
 
 impl Entity for Feed {

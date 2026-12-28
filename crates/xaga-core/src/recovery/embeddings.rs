@@ -159,8 +159,10 @@ async fn scan_library_with<S: CorrectionSink>(
     let mut resolver = tags.resolver();
     let mut observed_transitions = HashSet::new();
     let needs_feed = |feed: &Feed| {
-        needs_embedding(&feed.id, &checksum(&feed.title, feed_embed_text(feed)))
-            || favorite_feeds.contains(&feed.id) != feed.is_favorite
+        needs_embedding(
+            &feed.id,
+            &checksum(&feed.title_text(), &feed_embed_text(feed)),
+        ) || favorite_feeds.contains(&feed.id) != feed.is_favorite
     };
     let mut feeds = None;
     if let Some(staged) = sink.staged() {
@@ -313,7 +315,7 @@ async fn scan_library_with<S: CorrectionSink>(
         }
         fs_ids.insert(article.meta.id.clone());
         fs_ids.extend(article.annotations.iter().map(|a| a.id.clone()));
-        let article_checksum = checksum(&article.meta.title, article_embed_text(&article));
+        let article_checksum = checksum(&article.meta.title_text(), article_embed_text(&article));
         let trash_differs = std::iter::once(article.meta.id.as_str())
             .chain(
                 article

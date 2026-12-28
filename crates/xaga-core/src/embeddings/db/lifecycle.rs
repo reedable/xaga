@@ -244,6 +244,21 @@ impl EmbeddingsDb {
                         )
                         .await?;
                 }
+                // The upgrade to 0.36 fills the text of titles and Feed descriptions; until
+                // then text filters match the saved form.
+                if table.schema().await?.field_with_name("title_text").is_err() {
+                    log::info!("EmbeddingsDb: adding text columns to existing table");
+                    let text_schema = Arc::new(Schema::new(vec![
+                        Field::new("title_text", DataType::Utf8, true),
+                        Field::new("summary_text", DataType::Utf8, true),
+                    ]));
+                    table
+                        .add_columns(
+                            lancedb::table::NewColumnTransform::AllNulls(text_schema),
+                            None,
+                        )
+                        .await?;
+                }
                 let keep_from = Arc::new(table.version().await?.into());
                 Ok(EmbeddingsDb {
                     tag_resolver: crate::tags::CachedResolver::new(library_dir),

@@ -10,7 +10,8 @@ Code: `crates/xaga-core/src/atom.rs`, `crates/xaga-core/src/persistence/feeds.rs
 
 - **No XXE, no entity expansion.** Both parsers — `feed_rs` for incoming fetched XML and `atom_syndication` for locally stored `.atom` files — sit on quick-xml, which does not resolve DTDs or external entities. There is no path from feed XML to local-file reads or request amplification.
 - **Custom entity references are neutralized before parsing.** `fix_bare_ampersands` (`atom.rs`) rewrites any `&` that does not begin one of the five predefined entities or a character reference — so `&xxe;` becomes the inert text `&amp;xxe;`. (Its purpose is lenient parsing of publisher XML with unencoded ampersands; neutralizing custom entities is a property it provides on the way.) CDATA sections are copied through verbatim, never modified.
-- **A feed's description is reduced to text before it is saved.** `html_to_text` (`html_text.rs`) reads the markup with `html5ever`'s tokenizer and keeps only text outside scripts and stylesheets. It builds no document, so nesting depth costs no stack. A description that spells out escaped markup can still contain `<` as text, so the interface renders it as a text node.
+- **A feed's description is reduced to text before it is saved.** `html_to_text` (`html_text.rs`) reads the markup with `html5ever`'s tokenizer and keeps only text outside scripts and stylesheets. It builds no document, so nesting depth costs no stack. `escape_html` then escapes that text, so `<curious>` is saved as `&lt;curious&gt;`.
+- **Titles and Feed names are saved as the publisher supplied them.** They are untrusted HTML, sanitized when they are [displayed](handling_persisted_content.md#titles-feed-names-feed-descriptions-and-author-names). An address or identifier that Xaga saves in place of a missing title is escaped.
 - Parse errors are propagated as strings; malformed feeds fail the refresh, they don't crash it.
 
 ### Identity and file naming
@@ -109,7 +110,7 @@ The storage writer and Markdown rendering safeguards apply as before.
 
 ### Persistence
 
-Article markdown is stored in the same `{hash12}.md` files as feed entries, with the same `noyalib` frontmatter validation and serialization for title/summary/annotations (see above). Captured article bodies have been sanitized with DOMPurify; feed-supplied summaries are persisted as supplied. Reading stored content back and rendering it is a separate boundary — see [handling_persisted_content.md](handling_persisted_content.md).
+Article markdown is stored in the same `{hash12}.md` files as feed entries, with the same `noyalib` frontmatter validation and serialization for title/summary/annotations (see above). Captured article bodies have been sanitized with DOMPurify; feed-supplied summaries are persisted as supplied. The title of a captured article is plain text, and is escaped when it is saved. Reading stored content back and rendering it is a separate boundary — see [handling_persisted_content.md](handling_persisted_content.md).
 
 Before HTML leaves the loader, an inert document snapshot records each available
 browser-selected `img.currentSrc` in `data-xaga-selected-src`. Normal, deadline,
