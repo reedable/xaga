@@ -16,6 +16,7 @@ use crate::{
     domain::Knowable,
     embeddings::{EmbeddingsDb, EmbeddingsError},
     fs::FileStamp,
+    html_text::escape_html,
     library_writer::{LibraryWriter, Tier as WriteTier, WriteToken},
     types::{ArticleView, Entry, Feed},
     util::{is_web_url, normalize_url, url_hash12},
@@ -670,7 +671,7 @@ fn created_at(path: &Path, atom: &Atom) -> String {
         .unwrap_or_else(|| file_created_at(path).unwrap_or_default())
 }
 
-pub(super) fn preserve_created_at(
+pub(crate) fn preserve_created_at(
     path: &Path,
     saved_created_at: Option<&str>,
     replacement: &mut Atom,
@@ -785,7 +786,7 @@ pub(crate) async fn update_feed_settings(
     let mut feed = parse_atom(&xml).map_err(FeedError::AtomParse)?;
     crate::atom::resolve_local_id(&feed, &path).map_err(FeedError::AtomParse)?;
     let created_at = created_at(&path, &feed);
-    set_title(&mut feed, new_title);
+    set_title(&mut feed, &escape_html(new_title));
     crate::atom::set_feed_article_view(&mut feed, article_view);
     let saved = write_atom_atomic(library_dir, id, &feed, false, token).await?;
     let mut feed = atom_to_feed_with_ids(id, &saved.atom, ids, created_at);

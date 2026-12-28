@@ -3,7 +3,7 @@
 Xaga uses the same rendering controls for stored articles, imports, and
 content received through IPC, including user-authored annotations.
 
-Code: `src/text/markdownPipeline.ts`, `src/text/buildEntryHtml.ts`, `src/components/content/HtmlReader.tsx`, `src-tauri/tauri.conf.json`.
+Code: `src/text/sanitizeText.ts`, `src/text/markdownPipeline.ts`, `src/text/buildEntryHtml.ts`, `src/components/content/HtmlReader.tsx`, `src-tauri/tauri.conf.json`.
 
 ## Discovery and recovery diagnostics
 
@@ -19,6 +19,13 @@ incomplete, so recovery withholds absence-based deletions from the derived
 index. The warnings are diagnostic log entries. Identity conflicts follow the
 [persisted entity identity](../library/persisted_entity_identity.md) contract.
 
+## Titles, Feed names, Feed descriptions, and author names
+
+- **Saved values are untrusted HTML, and the app shows their text.** `sanitizeText` (`src/text/sanitizeText.ts`) runs DOMPurify with no tags kept and returns the text of the result. A saved `Drawing with &lt;canvas&gt;<script>steal()</script>` is shown as `Drawing with <canvas>`.
+- **Each value is sanitized once, where it enters the app from Rust**: in `src/platform/native/payloads.ts`, and in `readArticleAuthors` for author names. Lists, search, sorting, menus, and dialogs use the result. Do not sanitize it again: that would remove `<canvas>` from the text. The [Error Console](../interface/error_console.md) receives a Feed name that the app already sanitized, so its payload is not sanitized.
+- **Annotations, Topics, and Tags are the user's own text.** They are saved and shown as typed, without escaping or sanitizing. React and the reader page insert them as text.
+- **Rust uses the same text** for exports, text filters, the CLI, and embeddings. `html_to_text` (`html_text.rs`) makes it from the saved value, and is not a sanitizer. The index keeps [both forms](../library/library_layout.md#data-ownership-and-derived-indexes).
+
 ## Rendering (markdown → reading pane)
 
 - **Rendered output is sanitized with DOMPurify at render.** `markdownToHtml` (`markdownPipeline.ts`) parses embedded HTML (`remark-rehype` with `allowDangerousHtml` + `rehype-raw`) so HTML-bearing fields (e.g. feed summaries, which are stored as feed-supplied HTML) render, turns broken links into text, and passes the serialized output through `DOMPurify.sanitize` before it reaches `buildEntryHtml`. DOMPurify is the explicit, render-side sanitization control; it does not rely on ingest-time sanitization.
@@ -27,8 +34,8 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
 - **The reading pane is a sandboxed, opaque-origin iframe.** `sandbox="allow-scripts"` only (`HtmlReader.tsx`) — no `allow-same-origin` — so the reading pane document has an opaque origin: no access to the app's DOM, IPC, or storage. Content is delivered as a `Blob` URL via `location.replace` and the object URL is revoked after load.
 - **The reading pane's own script is CSP-hash-pinned.** The bundled CSP (`tauri.conf.json`) has `script-src 'self' 'sha256-…'` with no `unsafe-inline`; the single inline reading pane script is byte-stable and its hash is allow-listed. `node scripts/csp-hash.mjs --check` verifies the configured hash and runs before every production frontend build; run the command without `--check` to print a replacement value. No other inline script can execute in the app's pages.
 - **Annotations enter the reading pane through a JSON data island**, a non-executed `<script type="application/json">` block (`buildEntryHtml.ts`). Every `<` in the JSON is escaped to `\u003c`, so annotation text containing `</script>` or `<!--` cannot break out of the island element.
-- **The canonical saved title is reading pane text, not article content.** The builder
-  escapes it as text and emits `<header><h1>` as a sibling immediately before
+- **The title is reading pane text, not article content.** The builder escapes the
+  sanitized title as text and emits `<header><h1>` as a sibling immediately before
   `<article>`. It is never interpolated as trusted HTML. A publisher-supplied
   heading already present in the saved body is left unchanged, so duplicate
   headings are possible by design.
@@ -44,8 +51,8 @@ index. The warnings are diagnostic log entries. Identity conflicts follow the
   outside `<article>` and excludes it from Find. Feed summaries and bodies
   without word-like text omit the estimate.
 - **The byline renders author names as text.** `buildEntryHtml` places the
-  byline between the title and `<article>`. It escapes every author name from the
-  saved Feed, so markup in a name displays literally and creates no element.
+  byline between the title and `<article>`. It escapes every sanitized author name,
+  so text such as `<canvas>` in a name displays literally and creates no element.
   Names that arrive after the document is built are inserted as text nodes. The
   byline sits outside `<article>`, so it takes no part in annotation identity.
 - **Annotation identity is scoped to `<article>`.** Stored-highlight traversal,

@@ -2,7 +2,7 @@
 
 How Xaga secures content the user supplies directly rather than fetches: an imported OPML feed list or `bookmarks.html` file. Both arrive as a local file the user selects via a Rust-owned file dialog, never as a path or content taken from the webview — see [command_surface.md](command_surface.md) for why file selection stays in Rust; this document covers what happens to the file's _content_ once selected, not who is allowed to trigger the read.
 
-Content typed directly by the user through IPC (an annotation, a manually entered feed URL) is not covered here: it has no format-specific parser of its own. A manually entered feed URL becomes Remote content once fetched (see [handling_remote_content.md](handling_remote_content.md)); typed text like annotations goes straight to storage and is covered by [handling_persisted_content.md](handling_persisted_content.md), which treats all stored content identically regardless of provenance.
+Content typed directly by the user through IPC (an annotation, a manually entered feed URL) is not covered here: it has no format-specific parser of its own. A manually entered feed URL becomes Remote content once fetched (see [handling_remote_content.md](handling_remote_content.md)); a Feed name that the user types is plain text, and is escaped when it is saved, so `News <local>` is saved as `News &lt;local&gt;`; typed text like annotations goes straight to storage and is covered by [handling_persisted_content.md](handling_persisted_content.md), which treats all stored content identically regardless of provenance.
 
 Code: `src-tauri/src/native/feeds.rs`, `src-tauri/src/native/bookmarks.rs`, `crates/xaga-core/src/persistence/opml.rs`, `crates/xaga-core/src/persistence/bookmarks.rs`.
 
@@ -19,7 +19,7 @@ Code: `src-tauri/src/native/feeds.rs`, `src-tauri/src/native/bookmarks.rs`, `cra
 `bookmarks::parse` (`persistence/bookmarks.rs`) parses the file with `scraper` (html5ever) — a different parser from both the OPML/Atom (quick-xml) and Article HTML (Readability+DOMPurify) pipelines. It selects `dl dt a` elements and reads:
 
 - **`href`** — passed through `normalize_url`, same validation a manually entered feed/article URL gets. Entries whose URL fails to normalize, or is not HTTP or HTTPS, are skipped, not imported.
-- **Link text (title) and the following `<dd>` (the bookmark format’s description, saved as the summary)** — read via `.text()`, which yields only text nodes. There is no DOMPurify-equivalent sanitization step here, and none is needed for the same reason the Rendering path doesn't rely on it either: `.text()` discards markup by construction, so no HTML from the bookmarks file can survive into the extracted title/description as anything but inert text.
+- **Link text (title) and the following `<dd>` (the bookmark format’s description, saved as the summary)** — read via `.text()`, which yields only text nodes. There is no DOMPurify-equivalent sanitization step here, and none is needed for the same reason the Rendering path doesn't rely on it either: `.text()` discards markup by construction, so no HTML from the bookmarks file can survive into the extracted title/description as anything but inert text. The title is escaped when it is saved, because saved titles are read as HTML.
 - **`color`** — accepted only when it matches a shared swatch palette identifier. A missing or unsupported color leaves an existing article's color as it is, and a new article without one.
 - **`tags`** — split on commas, trimmed, and stripped of empty names. Each name is matched to a Tag or creates one through the same registry operation as a name the user types, so it is subject to the same comparison rules and the registry's size limit. A file can create as many Tags as it names within the import size limit.
 - **`add_date`/`published_at`/`last_modified`** — parsed as integers via `str::parse::<i64>`; unparseable values are silently dropped (`None`), never propagated as an error.
@@ -30,7 +30,7 @@ Each entry also records when it was imported. Xaga supplies that date; the file 
 
 ### What an exported file holds
 
-**Export Saved Articles…** writes every article and stored PDF that the [Saved rule](../library/organization_model.md#saved) accepts, and exporting a Tag writes the articles that have it. Both leave out Trash. The file holds the fields above, including **all** the tags of each article, so it can reveal more than the user meant to share; the User Guide says to check them first. It never holds comments, annotations or their tags, article text, images, or PDF files. Text is HTML-escaped when it is written.
+**Export Saved Articles…** writes every article and stored PDF that the [Saved rule](../library/organization_model.md#saved) accepts, and exporting a Tag writes the articles that have it. Both leave out Trash. The file holds the fields above, including **all** the tags of each article, so it can reveal more than the user meant to share; the User Guide says to check them first. It never holds comments, annotations or their tags, article text, images, or PDF files. Titles are written as the user sees them, and text is HTML-escaped once when it is written.
 
 ## What a hostile import file cannot do
 

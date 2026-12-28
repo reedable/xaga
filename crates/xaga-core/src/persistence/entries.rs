@@ -4,6 +4,7 @@ use chrono::Utc;
 use thiserror::Error;
 
 use crate::{
+    html_text::escape_html,
     library_writer::WriteToken,
     md::{Markdown, md_to_entry},
     types::Entry,
@@ -141,6 +142,7 @@ pub(crate) async fn write_entry(
         library_dir,
         url,
         title,
+        title,
         &Utc::now().to_rfc3339(),
         published_at,
         updated_at,
@@ -154,7 +156,8 @@ pub(crate) async fn write_entry(
     .await
 }
 
-/// Writes a new Entry to `entries/{hash12}.md` with the supplied optional color.
+/// Writes a new Entry to `entries/{hash12}.md` with the supplied optional color. The title is
+/// plain text.
 /// If an Entry already exists at that path it is left untouched. Returns the [`Entry`] for the
 /// saved entry so the caller can queue an embed.
 #[allow(clippy::too_many_arguments)]
@@ -174,6 +177,7 @@ pub(crate) async fn write_read_entry(
     write_initial_entry(
         library_dir,
         url,
+        &escape_html(title),
         title,
         created_at,
         published_at,
@@ -193,6 +197,7 @@ async fn write_initial_entry(
     library_dir: &Path,
     url: &str,
     title: &str,
+    alias: &str,
     created_at: &str,
     published_at: Option<&str>,
     updated_at: Option<&str>,
@@ -219,7 +224,7 @@ async fn write_initial_entry(
         let mut updates = vec![
             ("source", serde_json::json!(normalized)),
             ("title", serde_json::json!(title)),
-            ("aliases", serde_json::json!([title])),
+            ("aliases", serde_json::json!([alias])),
             ("created", serde_json::json!(created_at)),
             ("tags", serde_json::json!(tags)),
             ("is_unread", serde_json::json!(is_unread)),

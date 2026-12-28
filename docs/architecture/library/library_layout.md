@@ -161,6 +161,14 @@ article whose row is first written after its Feed's last write, such as one
 restored outside Xaga, gets its Feeds at that Feed's next refresh or the next
 recovery.
 
+Article titles, Feed names, and Feed descriptions are saved as HTML. The `title` and
+`summary` columns hold the saved form, which the app sanitizes and displays.
+`title_text` holds the title as the user sees it, and `summary_text` does the same for a
+Feed's description. Both are derived when a row is written. Text filters match them, so
+`<canvas>` finds a title saved as `Using the &lt;canvas&gt; element`. For an annotation or
+a Topic, `title_text` is its title unchanged. Where a table lacks these columns, filters
+match the saved form.
+
 Each Feed row holds the title, address, description, and dates from its `.atom`. Its
 `feed_details` column adds the article view, the number of articles, whether the
 publisher gave the update date, and the size and modification time of the `.atom` the

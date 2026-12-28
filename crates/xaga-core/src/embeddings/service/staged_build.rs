@@ -107,9 +107,10 @@ impl Index<'_> {
                 .await
                 .map(|article| {
                     let body = entry_embed_text(&article.meta, &article.content).to_owned();
+                    let title = article.meta.title_text();
                     Source::Text(Input {
-                        checksum: checksum(&article.meta.title, &body),
-                        title: article.meta.title,
+                        checksum: checksum(&title, &body),
+                        title,
                         body,
                     })
                 }),
@@ -126,10 +127,10 @@ impl Index<'_> {
                     })
                 }),
             Kind::Feed => read_saved_feed(library, &pending.id).await?.map(|feed| {
-                let body = feed_embed_text(&feed).to_owned();
+                let (title, body) = (feed.title_text(), feed_embed_text(&feed));
                 Source::Text(Input {
-                    checksum: checksum(&feed.title, &body),
-                    title: feed.title,
+                    checksum: checksum(&title, &body),
+                    title,
                     body,
                 })
             }),

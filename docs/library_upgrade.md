@@ -55,6 +55,13 @@ has a `comment` property that conflicts. The upgrade still completes, and lists 
 files. Edit them in another editor to keep the comment you want under `comment`. Xaga no
 longer reads `note`, and it cannot open an article whose `comment` is not text.
 
+## Titles with special characters
+
+The upgrade to 0.36 changes how article titles, Feed names and Feed descriptions are saved.
+Characters such as `<` and `&` are saved as `&lt;` and `&amp;`, and Xaga shows them as before.
+Until you upgrade, a title such as `Using the <canvas> element` can be shown without its
+`<canvas>` part.
+
 ## Failure and retry
 
 Independent files continue converting when one fails, while a failure that other

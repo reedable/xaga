@@ -217,6 +217,25 @@ the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
 
+## Escaped titles in 0.36
+
+Article titles, Feed names, and Feed descriptions are saved as HTML. Before 0.36, a title
+from a website, an imported bookmark, or a Feed name the user typed could be saved without
+escaping, so `Using the <canvas> element` would now lose its `<canvas>`. The explicit upgrade
+escapes these values in Entries, PDF companions, Trash, and Feed files. It keeps each
+reference that ends in `;`, whatever its name, and escapes the rest: `R&amp;D <beta>` becomes
+`R&amp;D &lt;beta&gt;`. Running it again changes nothing. Aliases, comments, annotations,
+Topics, and Tags do not change. A file that Xaga cannot parse is logged and left as it is.
+
+The upgrade then writes the saved values and their
+[text](library_layout.md#data-ownership-and-derived-indexes) into the rows the index already
+has, and keeps the vectors. It covers unchanged files too, because an interrupted upgrade can
+leave a corrected file with an old row, which recovery would not notice. A failure leaves the
+manifest pending. A library without an index has no rows to correct.
+
+Until it is upgraded, a library opens read-only, and a title can be shown without its `<...>`
+part.
+
 ## Comments in 0.35
 
 Explicit upgrade renames the frontmatter `note` of an article, and of each of its

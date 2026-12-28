@@ -1,4 +1,4 @@
-//! Plain text from publisher HTML.
+//! Plain text from HTML, and HTML from plain text.
 
 use std::cell::{Cell, RefCell};
 
@@ -7,6 +7,14 @@ use html5ever::tokenizer::states::RawKind;
 use html5ever::tokenizer::{
     BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
+
+/// `s` as HTML that shows it as text.
+pub(crate) fn escape_html(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
 
 /// The text of `html` on one line: tags and comments removed, character references
 /// decoded, and each run of whitespace reduced to a space. Reads the markup as tokens

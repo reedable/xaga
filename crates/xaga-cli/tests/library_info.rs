@@ -64,6 +64,26 @@ fn info_reads_each_library_version_without_modifying_it_or_enforcing_compatibili
 }
 
 #[test]
+fn articles_are_printed_with_the_title_the_user_sees() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = library::entry_path(dir.path(), "article");
+    std::fs::create_dir(path.parent().unwrap()).unwrap();
+    std::fs::write(path, "---\nsource: https://example.org\ntitle: Using the &lt;canvas&gt; element\ncreated: yesterday\n---\nBody\n").unwrap();
+    std::fs::create_dir_all(dir.path().join("metadata")).unwrap();
+    std::fs::write(
+        dir.path().join("metadata/library.yaml"),
+        "format_version: '999.1'\n",
+    )
+    .unwrap();
+    let result = cli(dir.path(), &["articles", "read", "article"]);
+    assert!(
+        String::from_utf8(result.stdout)
+            .unwrap()
+            .contains("Using the <canvas> element")
+    );
+}
+
+#[test]
 fn completed_new_layout_cli_reads_are_not_blocked_by_version_mismatch() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(library::entry_path(dir.path(), "fixture").parent().unwrap()).unwrap();

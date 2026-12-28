@@ -1,5 +1,6 @@
 use super::*;
 use crate::domain::{Knowable, TagValues};
+use crate::embeddings::row::{summary_text, title_text};
 
 pub(super) const EMBEDDING_DIM: i32 = 384;
 
@@ -65,6 +66,11 @@ pub(super) fn make_schema() -> Arc<Schema> {
         Field::new("imported_at", DataType::Utf8, true),
         // Whether an Entry has a comment; null reads as none. Nullable for the same reason.
         Field::new("has_comment", DataType::Boolean, true),
+        // `title`, and a Feed's `summary`, as the user sees them, which text filters match.
+        // Derived from the saved form when a row is written. Nullable for the same reason;
+        // the upgrade to 0.36 fills them.
+        Field::new("title_text", DataType::Utf8, true),
+        Field::new("summary_text", DataType::Utf8, true),
     ]))
 }
 
@@ -103,6 +109,8 @@ pub(super) fn entries_to_batch(
     let mut feed_details = Vec::with_capacity(n);
     let mut imported_ats = Vec::with_capacity(n);
     let mut commented = Vec::with_capacity(n);
+    let mut title_texts = Vec::with_capacity(n);
+    let mut summary_texts = Vec::with_capacity(n);
 
     let mut tags_builder = ListBuilder::new(StringBuilder::new());
     let mut topics_builder = ListBuilder::new(StringBuilder::new());
@@ -121,6 +129,8 @@ pub(super) fn entries_to_batch(
             &entry.entities,
         ));
         commented.push(entry.has_comment);
+        title_texts.push(title_text(entry.kind, &entry.title));
+        summary_texts.push(summary_text(entry.kind, &entry.summary));
         feed_details.push(
             entry
                 .feed_details
@@ -210,6 +220,8 @@ pub(super) fn entries_to_batch(
             Arc::new(StringArray::from(feed_details)),
             Arc::new(StringArray::from(imported_ats)),
             Arc::new(BooleanArray::from(commented)),
+            Arc::new(StringArray::from(title_texts)),
+            Arc::new(StringArray::from(summary_texts)),
         ],
     )?)
 }

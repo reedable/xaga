@@ -278,7 +278,7 @@ impl VisitFilter {
     fn matches(&self, entry: &crate::types::Entry) -> bool {
         matches_filter(entry, &self.filter)
             && crate::query::library_filter::matches_text(
-                &entry.title,
+                &entry.title_text(),
                 Some(&entry.url),
                 entry.summary.as_deref(),
                 &self.text,

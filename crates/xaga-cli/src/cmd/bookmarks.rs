@@ -32,7 +32,7 @@ pub async fn handle(cmd: BookmarksCommand, data_dir: &Path) {
                 Ok(bookmarks) => {
                     for entity in &bookmarks {
                         println!("{}", entity.url);
-                        println!("  {}", entity.title);
+                        println!("  {}", entity.title_text());
                     }
                 }
                 Err(e) => die(e),

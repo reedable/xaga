@@ -32,7 +32,9 @@ pub async fn handle(cmd: FeedsCommand, data_dir: &PathBuf) {
                         let updated = feed.updated_at.as_deref().unwrap_or("unknown");
                         println!(
                             "[{}] {} ({} entries)",
-                            feed.id, feed.title, feed.entry_count
+                            feed.id,
+                            feed.title_text(),
+                            feed.entry_count
                         );
                         println!("  url:     {}", feed.url);
                         println!("  updated: {updated}");

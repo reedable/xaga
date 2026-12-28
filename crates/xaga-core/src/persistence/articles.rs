@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::{
     domain::non_empty,
+    html_text::escape_html,
     library_writer::WriteToken,
     md::Frontmatter,
     md::{FrontmatterAnnotation, Markdown, md_to_article, parse_document},
@@ -137,7 +138,7 @@ pub(crate) async fn save_article(
     };
     let mut updates = vec![
         ("source", serde_json::json!(normalized)),
-        ("title", serde_json::json!(title)),
+        ("title", serde_json::json!(escape_html(title))),
     ];
     // Initial metadata is supplied only for a newly discovered article.
     if existing.is_none() {

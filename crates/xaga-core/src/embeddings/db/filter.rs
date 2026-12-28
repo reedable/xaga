@@ -244,8 +244,17 @@ pub(crate) fn in_some_topic() -> Filter {
 
 /// Rows whose title, URL, or summary contains `lowercase_text`, ignoring case. An
 /// annotation is found by its own text, not its article's, so only its title counts.
-pub(crate) fn contains_text(lowercase_text: &str) -> Filter {
-    let has = |column: &str| Filter(contains(lower(col(column)), lit(lowercase_text)));
+/// Titles and Feed descriptions match as the user sees them. A table opened read-only can
+/// predate the columns with that text, or have rows without it, and matches the saved form.
+pub(crate) fn contains_text(lowercase_text: &str, has_text_columns: bool) -> Filter {
+    let has = |column: &str| {
+        let text = match column {
+            "title" if has_text_columns => coalesce(vec![col("title_text"), col("title")]),
+            "summary" if has_text_columns => coalesce(vec![col("summary_text"), col("summary")]),
+            _ => col(column),
+        };
+        Filter(contains(lower(text), lit(lowercase_text)))
+    };
     let article = Filter(col("kind").not_eq(lit(Kind::Annotation.as_str())));
     has("title").or(article.and(has("source").or(has("summary"))))
 }

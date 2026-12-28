@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use chrono::{DateTime, FixedOffset, Utc};
 
-use crate::html_text::html_to_text;
+use crate::html_text::{escape_html, html_to_text};
 use crate::types::{ArticleView, Entry, Feed, ManagedEntity as _};
 use crate::util::{feed_entry_id, normalize_url, url_hash12};
 
@@ -592,7 +592,7 @@ pub(crate) fn apply_incoming_xml(
 
     if atom.title().value.is_empty() {
         let fallback = self_link_url(atom)
-            .map(|u| normalize_url(&u).unwrap_or(u))
+            .map(|u| escape_html(&normalize_url(&u).unwrap_or(u)))
             .unwrap_or_default();
 
         atom.set_title(atom_persistence::Text::plain(incoming_title(
@@ -952,13 +952,13 @@ fn incoming_title<'a>(title: &'a Option<atom_parser::model::Text>, fallback: &'a
         .unwrap_or(fallback)
 }
 
-/// The publisher's description as plain text, or `None` when it has no text. Every
+/// The publisher's description as escaped plain text, or `None` when it has no text. Every
 /// format can carry HTML here, including those that declare plain text.
 fn incoming_description(
     description: &Option<atom_parser::model::Text>,
 ) -> Option<atom_persistence::Text> {
     let text = html_to_text(&description.as_ref()?.content);
-    (!text.is_empty()).then(|| atom_persistence::Text::plain(text))
+    (!text.is_empty()).then(|| atom_persistence::Text::plain(escape_html(&text)))
 }
 
 /// Normalise every HTTP(S) link `href` on an entry in-place.
@@ -1007,8 +1007,7 @@ fn to_atom_entry(
     let title = src
         .title
         .as_ref()
-        .map(|t| t.content.as_str())
-        .unwrap_or(src.id.as_str());
+        .map_or_else(|| escape_html(&src.id), |t| t.content.clone());
 
     // Derive a stable id: use the upstream id when present, otherwise hash the
     // first link href so the id is persisted and stays consistent across refreshes.
@@ -1202,7 +1201,7 @@ mod tests {
 
     #[test]
     fn every_feed_format_saves_its_description_as_plain_text() {
-        let expected = Some("Q&A for <curious> readers Weekly".to_owned());
+        let expected = Some("Q&amp;A for &lt;curious&gt; readers Weekly".to_owned());
         for incoming in [
             rss_described(
                 "<description><![CDATA[<p>Q&amp;A for &lt;curious&gt; <b>read</b>ers</p><p>Weekly</p>]]></description>",

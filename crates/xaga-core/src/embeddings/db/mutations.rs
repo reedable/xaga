@@ -194,6 +194,31 @@ impl EmbeddingsDb {
         .await
     }
 
+    /// Replaces the saved titles of the rows that match `rows`, and their summaries when
+    /// given, with the text of each. Every other column keeps its value.
+    pub(crate) async fn update_saved_text(
+        &self,
+        rows: Filter,
+        title: rows::SavedTextChange<'_>,
+        summary: Option<rows::SavedTextChange<'_>>,
+    ) -> Result<(), EmbeddingsError> {
+        let update = rows::RowUpdate {
+            title: Some(title),
+            summary,
+            ..Default::default()
+        };
+        self.validate_ownership()?;
+        rows::update(
+            &self.table,
+            rows,
+            &update,
+            rows::BULK_UPDATE_BATCH_ROWS,
+            &|| self.validate_ownership(),
+        )
+        .await?;
+        Ok(())
+    }
+
     async fn update_entry_columns(
         &self,
         ids: &[String],

@@ -1782,6 +1782,43 @@ async fn saved_state_is_derived_at_startup_and_by_color_and_tag_writes() {
 }
 
 #[tokio::test]
+async fn titles_are_listed_as_text_or_as_saved_when_the_table_lacks_the_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let rows = ["entry", "feed", "annotation", "topic"].map(|kind| {
+        let mut row = sample(kind, kind, None);
+        row.title = "Using &lt;canvas&gt;".into();
+        row
+    });
+    db.create_batch(rows.into()).await.unwrap();
+    let titles = async |db: &EmbeddingsDb| -> HashMap<String, String> {
+        let listed = db.list().await.unwrap();
+        listed.into_iter().map(|row| (row.id, row.title)).collect()
+    };
+    let listed = titles(&db).await;
+    assert_eq!(listed["entry"], "Using <canvas>");
+    assert_eq!(listed["feed"], "Using <canvas>");
+    assert_eq!(listed["annotation"], "Using &lt;canvas&gt;");
+    assert_eq!(listed["topic"], "Using &lt;canvas&gt;");
+
+    db.table
+        .drop_columns(&["title_text", "summary_text"])
+        .await
+        .unwrap();
+    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    assert_eq!(titles(&old).await["entry"], "Using &lt;canvas&gt;");
+    // Only articles and annotations match these criteria.
+    for (text, found) in [("&lt;canvas", 2), ("<canvas>", 0)] {
+        let criteria = EntityCriteria {
+            text: text.into(),
+            ..Default::default()
+        };
+        let matching = old.list_embedded_matching(&criteria).await.unwrap();
+        assert_eq!(matching.len(), found, "{text}");
+    }
+}
+
+#[tokio::test]
 async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_deletes() {
     let dir = tempfile::tempdir().unwrap();
     let db = EmbeddingsDb::open(dir.path()).await.unwrap();

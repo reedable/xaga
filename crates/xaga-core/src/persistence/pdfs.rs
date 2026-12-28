@@ -1,6 +1,6 @@
 //! Validated PDF documents associated with normalized source URLs.
 
-use crate::{library_writer::WriteToken, persistence::entries::EntryError};
+use crate::{html_text::escape_html, library_writer::WriteToken, persistence::entries::EntryError};
 use chrono::Utc;
 use std::{
     io::{Error, ErrorKind, Read},
@@ -282,7 +282,10 @@ async fn ensure_pdf_identity(
         None => {
             let updates = [
                 ("source", serde_json::json!(paths.normalized_url)),
-                ("title", serde_json::json!(paths.normalized_url)),
+                (
+                    "title",
+                    serde_json::json!(escape_html(&paths.normalized_url)),
+                ),
                 ("aliases", serde_json::json!([paths.normalized_url])),
                 ("created", serde_json::json!(Utc::now().to_rfc3339())),
                 ("tags", serde_json::json!([])),

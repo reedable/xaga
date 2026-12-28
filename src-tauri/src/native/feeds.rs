@@ -109,9 +109,11 @@ pub(crate) async fn export_feeds(state: &AppState, file_path: &Path) -> Result<(
         .await
         .map_err(AppError::from)?;
 
+    let titles: Vec<String> = feed_list.iter().map(|f| f.title_text()).collect();
     let pairs: Vec<(&str, &str)> = feed_list
         .iter()
-        .map(|f| (f.url.as_str(), f.title.as_str()))
+        .zip(&titles)
+        .map(|(f, title)| (f.url.as_str(), title.as_str()))
         .collect();
 
     let opml = xaga_core::persistence::opml::build_opml(&pairs);
@@ -163,6 +165,41 @@ mod tests {
                 "https://example.org/second.xml"
             ]
         );
+        writer.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn export_names_feeds_as_the_user_sees_them() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path();
+        let state = crate::test_app_state::test_state(path.into());
+        let writer = LibraryWriter::start(path.into(), library::acquire_lock(path).unwrap());
+        state.library.write().unwrap().writer = Some(writer.clone());
+        let file = path.join("feeds.opml");
+        std::fs::write(
+            &file,
+            r#"<opml version="2.0"><body>
+                <outline type="rss" xmlUrl="https://example.org/feed.xml"/>
+            </body></opml>"#,
+        )
+        .unwrap();
+        import_feeds(&state, &file).await.unwrap();
+        let saved = feeds::list_feeds(path, &Default::default()).await.unwrap();
+        writer
+            .update_feed_settings(
+                xaga_core::library_writer::Tier::Interactive,
+                saved[0].id.clone(),
+                "News <local>".into(),
+                None,
+                Default::default(),
+            )
+            .await
+            .unwrap();
+
+        export_feeds(&state, &file).await.unwrap();
+        let exported = std::fs::read_to_string(&file).unwrap();
+        assert!(exported.contains("News &lt;local&gt;"), "{exported}");
+        assert!(!exported.contains("&amp;lt;"), "{exported}");
         writer.shutdown().await;
     }
 }
