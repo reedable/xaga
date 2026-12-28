@@ -25,6 +25,15 @@ pub use upgrade::{UpgradePhase, UpgradeProgress, UpgradeReport, upgrade_library}
 const METADATA_SUBDIR: &str = "metadata";
 const INTERNAL_SUBDIR: &str = ".xaga";
 
+pub(crate) fn metadata_dir(library_dir: &Path) -> PathBuf {
+    library_dir.join(METADATA_SUBDIR)
+}
+
+/// The files that the 0.37 upgrade converted and has not put in place yet.
+pub(crate) fn upgrade_staging_dir(library_dir: &Path) -> PathBuf {
+    metadata_dir(library_dir).join("upgrade-0.37")
+}
+
 fn metadata_manifest_path(library_dir: &Path) -> PathBuf {
     library_dir.join(METADATA_SUBDIR).join(MANIFEST_NAME)
 }

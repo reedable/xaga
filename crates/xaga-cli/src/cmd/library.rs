@@ -60,11 +60,27 @@ pub async fn handle(command: LibraryCommand, data_dir: &Path) {
                         "This Xaga version cannot upgrade this library. A supported library version and directory layout are required.",
                     );
                 }
+                // Saved Feed data goes through DOMPurify, which needs a window.
+                let version = library::LibraryManifest::read(data_dir)
+                    .unwrap_or_else(|error| die(error))
+                    .and_then(|manifest| manifest.format_version());
+                if version.is_none_or(|version| version < library::LibraryVersion::new(0, 37)) {
+                    die(
+                        "The CLI cannot upgrade this library. Open it in the Xaga app and upgrade it there.",
+                    );
+                }
             };
             check_supported();
             let lock = library::acquire_lock(data_dir).unwrap_or_else(|| die("Could not acquire the library write lock. Close other Xaga instances and retry."));
             check_supported();
-            let report = upgrade_library(data_dir, &lock, target, |_| {}).await;
+            let report = upgrade_library(
+                data_dir,
+                &lock,
+                target,
+                &async |_| Err("only the Xaga app can sanitize Feed data".into()),
+                |_| {},
+            )
+            .await;
             println!(
                 "library upgrade: {} converted, {} unchanged, {} cache entries reconciled, {} errors",
                 report.converted,

@@ -30,8 +30,10 @@ the running app version while holding the library lock. Only the lock file may
 already exist; directories containing any other files remain unversioned.
 
 Core implements explicit content conversion and cache reconciliation through
-`library::upgrade_library`, shared by the app and CLI. Callers supply the runtime
-target version and retain the exclusive library lock for the entire operation.
+`library::upgrade_library`. The app supplies the runtime target version and the function
+that runs DOMPurify, and retains the exclusive library lock for the entire operation. The
+CLI has no window to run DOMPurify in, so it refuses a library older than 0.37 before it
+changes anything.
 Core calls `begin_upgrade` before changing source files or cache state. Only
 successful conversion and reconciliation permits `complete`, which atomically
 writes the target as the completed version and removes the pending marker.
@@ -216,6 +218,39 @@ the library version and leaves existing Feed files readable. Feed writes preserv
 the current file creation time in the local Atom extension before replacing the
 file. Ordinary recovery fills missing indexed dates using the saved Feed and the
 index-write time fallback. See [Feed refresh](../runtime/feed_refresh.md#feed-timestamps).
+
+## Sanitized Feed data and escaped user text in 0.37
+
+The explicit upgrade makes three changes, in this order. Each covers Entries, PDF
+companions and Trash where it applies.
+
+1. **What the user typed is escaped.** This covers Topic titles and summaries, annotation text
+   and comments, article comments, Tag names, Smart Folder names, and the names of folders in
+   Favorites. Before 0.37 they were saved as typed, so all of `&`, `<` and `>` is escaped,
+   including in a reference that the user typed: `&lt;` becomes `&amp;lt;`.
+2. **Saved Feed data goes through DOMPurify**, with the settings that a
+   [refresh](../security/handling_remote_content.md#parsing) uses: article summaries, and
+   the author names, summaries and content in Feed files. A file is written only when a value
+   in it changes. Titles, identifiers, links and article text do not change. Each request to the
+   window holds about 1 MiB, or one value when that is larger.
+3. **The index rows get the new values and their
+   [text](library_layout.md#data-ownership-and-derived-indexes)**, and keep their vectors. The
+   next recovery embeds again the rows whose text changed, once.
+
+Escaping twice would change a value again, and an escaped value looks like one that the user
+typed. The upgrade therefore writes every converted file to
+[`metadata/upgrade-0.37/`](library_layout.md#upgrade-staging-folder), adds a file named
+`complete`, and only then replaces the originals. A retry starts again when `complete` is
+missing. Otherwise it only replaces the files that are left. An edit made in another editor
+between an interrupted upgrade and its retry is lost when the staged file replaces it. A
+file that was deleted in between stays deleted.
+
+When DOMPurify fails or times out, the file being converted stays as it was, and the upgrade
+reports the error and stays pending. A file that Xaga cannot parse is logged and left as it is.
+
+An imported bookmark's description was saved as text before 0.37. It cannot be told apart from
+a summary that a Feed sent as HTML, so it goes through DOMPurify and is not escaped. A
+description that contains something like `<b>` is shown without that part.
 
 ## Escaped titles in 0.36
 

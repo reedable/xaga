@@ -161,13 +161,13 @@ article whose row is first written after its Feed's last write, such as one
 restored outside Xaga, gets its Feeds at that Feed's next refresh or the next
 recovery.
 
-Article titles, Feed names, and Feed descriptions are saved as HTML. The `title` and
-`summary` columns hold the saved form, which the app sanitizes and displays.
-`title_text` holds the title as the user sees it, and `summary_text` does the same for a
-Feed's description. Both are derived when a row is written. Text filters match them, so
-`<canvas>` finds a title saved as `Using the &lt;canvas&gt; element`. For an annotation or
-a Topic, `title_text` is its title unchanged. Where a table lacks these columns, filters
-match the saved form.
+Text from a Feed or a website, and [everything the user types](../security/handling_user_supplied_content.md#text-that-the-user-types),
+is saved as HTML. The `title` and `summary` columns hold the saved form, which the app
+sanitizes and displays. `title_text` and `summary_text` hold the same values as the user
+sees them. Both are derived with `html_to_text` when a row is written. Text filters match
+them, so `<canvas>` finds a title saved as `Using the &lt;canvas&gt; element`, and `<p>`
+does not find a summary because of its markup. Embeddings use the same text. Where a table
+lacks these columns, filters match the saved form.
 
 Each Feed row holds the title, address, description, and dates from its `.atom`. Its
 `feed_details` column adds the article view, the number of articles, whether the
@@ -196,6 +196,13 @@ The writer creates a new `.tgz.wip` file, syncs the completed contents, renames
 it without replacing an existing `.tgz`, and syncs the parent directory.
 On failure or interruption, any remaining work file stays in place. Backup
 failure prevents conversion from starting.
+
+## Upgrade staging folder
+
+The [upgrade to 0.37](library_version.md#sanitized-feed-data-and-escaped-user-text-in-037)
+writes converted files to `metadata/upgrade-0.37/` before it replaces any original. The
+folder exists only while that upgrade is unfinished. Do not delete or edit it: a retry
+finishes from it.
 
 ## Historical root layout
 

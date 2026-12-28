@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::{Knowable, TagValues};
-use crate::embeddings::row::{summary_text, title_text};
+use crate::html_text::html_to_text;
 
 pub(super) const EMBEDDING_DIM: i32 = 384;
 
@@ -129,8 +129,8 @@ pub(super) fn entries_to_batch(
             &entry.entities,
         ));
         commented.push(entry.has_comment);
-        title_texts.push(title_text(entry.kind, &entry.title));
-        summary_texts.push(summary_text(entry.kind, &entry.summary));
+        title_texts.push(html_to_text(&entry.title));
+        summary_texts.push(html_to_text(&entry.summary));
         feed_details.push(
             entry
                 .feed_details

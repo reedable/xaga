@@ -612,6 +612,15 @@ pub(crate) async fn sanitize_incoming<F: Future<Output = Result<FeedHtml, String
                 .and_then(|content| content.body.as_mut()),
         );
     }
+    sanitize_values(text, html, sanitize).await
+}
+
+/// Replaces each value with what `sanitize` returns for it.
+pub(crate) async fn sanitize_values<F: Future<Output = Result<FeedHtml, String>>>(
+    text: Vec<&mut String>,
+    html: Vec<&mut String>,
+    sanitize: &impl Fn(FeedHtml) -> F,
+) -> Result<(), String> {
     let values = |of: &[&mut String]| of.iter().map(|value| value.to_string()).collect();
     let sanitized = sanitize(FeedHtml {
         text: values(&text),
@@ -619,7 +628,7 @@ pub(crate) async fn sanitize_incoming<F: Future<Output = Result<FeedHtml, String
     })
     .await?;
     if sanitized.text.len() != text.len() || sanitized.html.len() != html.len() {
-        return Err("the sanitized Feed does not match the fetched one".into());
+        return Err("the sanitized Feed data does not match what was sent".into());
     }
     let sanitized = sanitized.text.into_iter().chain(sanitized.html);
     for (value, sanitized) in text.into_iter().chain(html).zip(sanitized) {

@@ -8,6 +8,7 @@ import { PlatformContext } from "../src/platform/Platform";
 import { TauriPlatform } from "../src/platform/TauriPlatform";
 import { CollectionFilterContext } from "../src/providers/CollectionFilterContext";
 import { AllEntitiesCountsProvider } from "../src/providers/AllEntitiesCountsProvider";
+import ErrorSinkProvider from "../src/providers/ErrorSinkProvider";
 import { IndexStatusProvider } from "../src/providers/IndexStatusProvider";
 
 const id = "interactive-read-state";
@@ -99,24 +100,26 @@ createRoot(document.querySelector("#counts")!).render(
   createElement(
     PlatformContext.Provider,
     { value: platform },
-    createElement(
-      CollectionFilterContext.Provider,
-      {
-        value: {
-          filter: "unread",
-          countKind: "unread",
-          countAll: false,
-          setFilter: () => {},
-          libraryFilter: { tagIds: [], text: "" },
-          libraryFiltering: false,
-          setLibraryFilter: () => {},
+    createElement(ErrorSinkProvider, {
+      children: createElement(
+        CollectionFilterContext.Provider,
+        {
+          value: {
+            filter: "unread",
+            countKind: "unread",
+            countAll: false,
+            setFilter: () => {},
+            libraryFilter: { tagIds: [], text: "" },
+            libraryFiltering: false,
+            setLibraryFilter: () => {},
+          },
         },
-      },
-      createElement(IndexStatusProvider, {
-        children: createElement(AllEntitiesCountsProvider, {
-          children: createElement(CountProbe),
-        }),
-      })
-    )
+        createElement(IndexStatusProvider, {
+          children: createElement(AllEntitiesCountsProvider, {
+            children: createElement(CountProbe),
+          }),
+        })
+      ),
+    })
   )
 );

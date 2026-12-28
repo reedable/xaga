@@ -1,4 +1,5 @@
 //! Library tag definitions and resumable file/index transition records.
+use crate::html_text::{escape_text, html_to_text};
 use noyalib::{ParserConfig, policy::DenyAnchors};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -33,6 +34,13 @@ pub struct Tag {
     pub id: String,
     /// @minLength 1
     pub name: String,
+}
+
+impl Tag {
+    /// The name as the user sees it.
+    pub fn name_text(&self) -> String {
+        html_to_text(&self.name)
+    }
 }
 
 /// A dispatcher persists the pending batch before writes, retries it after a
@@ -324,8 +332,19 @@ impl TagsError {
 fn invalid(message: &str) -> TagsError {
     TagsError::Invalid(message.into())
 }
+/// What names are compared by: their text, in lowercase.
 fn key(name: &str) -> String {
-    name.trim().to_lowercase()
+    let name = as_html(name);
+    if name.contains('&') {
+        html_to_text(&name).to_lowercase()
+    } else {
+        name.to_lowercase()
+    }
+}
+/// A name as Xaga saves it. Another editor can write `<` in a file as it is, and in a name
+/// that is always text.
+fn as_html(name: &str) -> String {
+    name.trim().replace('<', "&lt;")
 }
 fn valid_name(name: &str) -> Result<(), TagsError> {
     if name.trim().is_empty() {
@@ -513,6 +532,24 @@ impl Tags {
             names,
         }
     }
+    /// The store that the 0.37 upgrade writes, or `None` when no name needs escaping.
+    pub(crate) fn with_escaped_names(mut self) -> Result<Option<String>, TagsError> {
+        let before = self.clone();
+        for tag in &mut self.tags {
+            tag.name = escape_text(&tag.name);
+        }
+        for transition in &mut self.transitions {
+            if let Transition::Rename { old_name: name, .. }
+            | Transition::Merge {
+                destination_name: name,
+                ..
+            } = transition
+            {
+                *name = escape_text(name);
+            }
+        }
+        (self != before).then(|| self.serialize()).transpose()
+    }
     /// Offline conversion holds the library lock for its entire scan.
     pub(crate) async fn write_upgrade(
         &self,
@@ -539,7 +576,7 @@ impl Tags {
             }
             let tag = Tag {
                 id: uuid::Uuid::new_v4().to_string(),
-                name: name.trim().into(),
+                name: as_html(name),
             };
             resolver.names.insert(comparison, Some(tag.id.clone()));
             self.tags.push(tag);
@@ -1723,6 +1760,30 @@ mod tests {
             "tag_registry lookups=2000000 resolve_ms={}",
             started.elapsed().as_millis()
         );
+    }
+
+    #[tokio::test]
+    async fn a_name_is_compared_and_shown_as_text() {
+        let (dir, writer, store) = fixture(&["R&amp;D", "Using &lt;canvas&gt;"]).await;
+        let resolver = store.resolver();
+        for (written, at) in [
+            ("R&amp;D", 0),
+            // Names written in another editor.
+            ("R&D", 0),
+            (" r&d ", 0),
+            ("Using <canvas>", 1),
+        ] {
+            let ids = resolver.resolve(&[written.into()]).unwrap();
+            assert_eq!(ids, [store.tags[at].id.clone()], "{written}");
+        }
+        let again = writer.create_tag("R&D".into()).await.unwrap();
+        assert!(!again.created);
+        assert_eq!(again.tag.name_text(), "R&D");
+        // A new name keeps its `<` when it is saved and shown.
+        let new = writer.create_tag("The <b> tag".into()).await.unwrap();
+        assert_eq!(new.tag.name_text(), "The <b> tag");
+        writer.shutdown().await;
+        drop(dir);
     }
 
     #[tokio::test]

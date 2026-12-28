@@ -236,7 +236,7 @@ pub async fn export_tagged_articles(
     let tag = snapshot
         .selected(&id)
         .ok_or_else(|| xaga_core::tags::TagsError::Invalid("unknown tag ID".into()))?;
-    crate::native::export_tagged_articles_dialog(&app, tag.id.clone(), &tag.name);
+    crate::native::export_tagged_articles_dialog(&app, tag.id.clone(), &tag.name_text());
     Ok(())
 }
 

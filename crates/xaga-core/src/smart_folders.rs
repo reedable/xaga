@@ -11,6 +11,7 @@ use tokio::io::AsyncReadExt;
 use crate::{
     embeddings::{EmbeddingsDb, EmbeddingsError, EntityCriteria, TagMatch},
     favorites::{FavoriteTarget, Favorites, FavoritesError},
+    html_text::escape_text,
     library,
     library_writer::{LibraryWriter, WriteToken},
     persistence::{entries::is_safe_id, topics::TopicsError},
@@ -379,6 +380,42 @@ pub(crate) async fn without_retired_criteria(
         return Ok(None);
     }
     render(&folders).map(Some)
+}
+
+/// The stores that the 0.37 upgrade writes, with each path. Only those with a name to escape.
+pub(crate) async fn with_escaped_names(
+    library_dir: &Path,
+) -> Result<Vec<(std::path::PathBuf, Vec<u8>)>, SmartFolderError> {
+    let escape = |folder: &mut SmartFolder| {
+        let name = escape_text(&folder.name);
+        let changed = name != folder.name;
+        folder.name = name;
+        changed
+    };
+    let mut stores = Vec::new();
+    let mut folders = list(library_dir).await?;
+    if folders
+        .iter_mut()
+        .filter_map(|f| escape(f).then_some(()))
+        .count()
+        > 0
+    {
+        stores.push((library::smart_folders_path(library_dir), render(&folders)?));
+    }
+    // A creation that was interrupted is finished when the library opens again.
+    let journal = library::smart_folder_journal_path(library_dir);
+    match tokio::fs::read(&journal).await {
+        Ok(bytes) => {
+            if let Pending::Create { mut folder } = serde_json::from_slice(&bytes)?
+                && escape(&mut folder)
+            {
+                stores.push((journal, serde_json::to_vec(&Pending::Create { folder })?));
+            }
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    Ok(stores)
 }
 
 /// Refuse a change whose affected folders differ from the ones the user was shown.

@@ -6,6 +6,8 @@
 //!
 //! Reading state, color markings, and derived favorite state have dedicated columns.
 
+use std::borrow::Cow;
+
 use sha2::Digest;
 
 use crate::domain::Knowable;
@@ -13,20 +15,6 @@ use crate::html_text::html_to_text;
 use crate::types::{Article, Entry, Favoritable, Feed, Kind, Topic};
 
 use super::db::{EmbeddingEntry, FeedDetails};
-
-/// The text of a row's saved title, as the user sees it. An annotation's or a Topic's title is
-/// the user's own text and stays as it is.
-pub(crate) fn title_text(kind: Kind, title: &str) -> String {
-    match kind {
-        Kind::Entry | Kind::Feed => html_to_text(title),
-        Kind::Annotation | Kind::Topic | Kind::Note => title.to_owned(),
-    }
-}
-
-/// The text of a Feed row's saved description, as the user sees it. No other row has one.
-pub(crate) fn summary_text(kind: Kind, summary: &str) -> Option<String> {
-    (kind == Kind::Feed).then(|| html_to_text(summary))
-}
 
 /// SHA-256 checksum of the embeddable content (title + embed text). Annotations are embedded as
 /// separate rows and are not included here. Shared by the row build and the embed-gate so both
@@ -39,18 +27,21 @@ pub(crate) fn checksum(title: &str, embed_text: &str) -> String {
     hex::encode(h.finalize())
 }
 
-/// The text embedded for an entry: its summary when present, otherwise the article body.
-pub(crate) fn article_embed_text(article: &Article) -> &str {
+/// The text embedded for an entry: that of its summary when present, otherwise the article body.
+pub(crate) fn article_embed_text(article: &Article) -> Cow<'_, str> {
     entry_embed_text(&article.meta, &article.content)
 }
 
-pub(crate) fn entry_embed_text<'a>(entry: &'a Entry, body: &'a str) -> &'a str {
-    entry.summary.as_deref().unwrap_or(body)
+pub(crate) fn entry_embed_text<'a>(entry: &'a Entry, body: &'a str) -> Cow<'a, str> {
+    match &entry.summary {
+        Some(summary) => html_to_text(summary).into(),
+        None => body.into(),
+    }
 }
 
-/// The text embedded for a topic: its summary (the `summary` key); empty when absent.
-pub(crate) fn topic_embed_text(topic: &Topic) -> &str {
-    topic.summary.as_deref().unwrap_or("")
+/// The text embedded for a topic: that of its summary (the `summary` key); empty when absent.
+pub(crate) fn topic_embed_text(topic: &Topic) -> String {
+    html_to_text(topic.summary.as_deref().unwrap_or(""))
 }
 
 /// The details a Feed's row records. `None` when the Feed was not read from its saved file.
@@ -104,7 +95,7 @@ impl EmbeddingEntry {
             created_at: entity.created_at().to_owned(),
             published_at: fields.published_at,
             updated_at: fields.updated_at,
-            checksum: checksum(&title_text(kind, entity.title()), embed_text),
+            checksum: checksum(&html_to_text(entity.title()), embed_text),
             reference: String::new(),
             color: fields.color,
             summary: entity.summary().unwrap_or_default().to_owned(),
@@ -142,7 +133,7 @@ impl EmbeddingEntry {
         Self::from_entity(
             meta,
             Kind::Entry,
-            entry_embed_text(meta, body),
+            &entry_embed_text(meta, body),
             vector,
             RowFields {
                 source: meta.url.clone(),
@@ -218,7 +209,7 @@ impl EmbeddingEntry {
         Self::from_entity(
             topic,
             Kind::Topic,
-            topic_embed_text(topic),
+            &topic_embed_text(topic),
             vector,
             RowFields {
                 source: String::new(),

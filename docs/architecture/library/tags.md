@@ -11,6 +11,10 @@ tags:
     name: Research
 ```
 
+Names are saved as HTML, here and in the assignments: `R&D` is saved as `R&amp;D`. The app
+escapes and sanitizes a name [when the user types it](../security/handling_user_supplied_content.md#text-that-the-user-types).
+Xaga compares names by their text, so an `R&D` typed in another editor is the same Tag.
+
 IDs are canonical UUID v4 strings. Comparison trims surrounding whitespace and
 uses Unicode lowercase conversion. There is no case folding, Unicode
 normalization, transliteration, or locale-dependent comparison. `Research` and

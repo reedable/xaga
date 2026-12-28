@@ -12,18 +12,23 @@ import type {
   Site,
   Topic,
 } from "../../types";
+import type { FavoriteNode } from "../../favorites";
 
 // The payload shapes are generated from Rust. This module adds only what the UI
 // needs on top of them: `__kind` and UI containers. A null means that there is none, and
 // an absent key that the value is not known, so neither is turned into the other.
 //
-// Titles, Feed names and Feed descriptions are saved as untrusted HTML and are sanitized
-// here, once. Sanitizing the result again would remove text such as `<canvas>`.
+// Titles, Feed names, Feed descriptions and everything that the user types are saved as
+// untrusted HTML and are sanitized here, once. Sanitizing the result again would remove text
+// such as `<canvas>`.
+
+const sanitizeOptional = (html: string | null): string | null =>
+  html === null ? null : sanitizeText(html);
 
 const toFeed = (feed: z.infer<typeof generated.feedSchema>): Feed => ({
   ...feed,
   title: sanitizeText(feed.title),
-  summary: feed.summary === null ? null : sanitizeText(feed.summary),
+  summary: sanitizeOptional(feed.summary),
   __kind: "feed",
   members: [],
 });
@@ -31,12 +36,19 @@ export const FeedSchema = generated.feedSchema.transform(toFeed);
 
 const toTopic = (topic: z.infer<typeof generated.topicSchema>): Topic => ({
   ...topic,
+  title: sanitizeText(topic.title),
+  summary: sanitizeOptional(topic.summary),
   __kind: "topic",
 });
 export const TopicSchema = generated.topicSchema.transform(toTopic);
 
 export const SimilarTopicsSchema = z
-  .array(generated.similarTopicSchema)
+  .array(
+    generated.similarTopicSchema.transform((topic) => ({
+      ...topic,
+      title: sanitizeText(topic.title),
+    }))
+  )
   .nullable();
 
 const toEntry = ({
@@ -57,13 +69,16 @@ const toAnnotation = ({
   ...annotation
 }: z.infer<typeof generated.savedAnnotationSchema>): Annotation => ({
   ...annotation,
+  title: sanitizeText(annotation.title),
+  text: annotation.text.map(sanitizeText),
+  comment: sanitizeOptional(annotation.comment),
   __kind: "annotation",
 });
 
 export const ArticleSchema = generated.articleSchema.transform(
   ({ comment, content, annotations, favicon, ...entry }): Article => ({
     ...toEntry(entry),
-    comment,
+    comment: sanitizeOptional(comment),
     content,
     annotations: annotations.map(toAnnotation),
     favicon,
@@ -87,7 +102,13 @@ const toListEntity = ({
         isFavorite,
         color,
       }
-    : { ...entity, __kind: "annotation", reference, color: color ?? "" };
+    : {
+        ...entity,
+        title: sanitizeText(entity.title),
+        __kind: "annotation",
+        reference,
+        color: color ?? "",
+      };
 export const ListEntitySchema =
   generated.listEntitySchema.transform(toListEntity);
 export const ListEntitiesSchema = z.array(ListEntitySchema);
@@ -149,7 +170,7 @@ export const EmbeddedEntitySchema = z.discriminatedUnion("kind", [
       } => ({
         __kind: kind,
         id,
-        title,
+        title: sanitizeText(title),
         reference,
         color,
         url,
@@ -163,11 +184,17 @@ export const EmbeddedEntitySchema = z.discriminatedUnion("kind", [
 
 export const TagSchema = generated.tagSchema.transform(({ id, name }) => ({
   id,
-  title: name,
+  title: sanitizeText(name),
   __kind: "tag" as const,
 }));
 export const TagSnapshotSchema = generated.tagSnapshotSchema.extend({
   tags: z.array(TagSchema),
+  merging: z.array(
+    generated.tagMergeSchema.transform((merge) => ({
+      ...merge,
+      destinationName: sanitizeText(merge.destinationName),
+    }))
+  ),
 });
 export const TagCountsSchema = z.array(generated.tagCountsSchema);
 
@@ -219,11 +246,28 @@ export const HistoryNavigationResultSchema = generated.navigationResultSchema;
 export const SavedHistoryDestinationSchema =
   generated.savedHistoryDestinationSchema;
 
-export const SmartFoldersSchema = z.array(generated.smartFolderSchema);
+export const SmartFoldersSchema = z.array(
+  generated.smartFolderSchema.transform((folder) => ({
+    ...folder,
+    name: sanitizeText(folder.name),
+  }))
+);
 export const SmartFolderEvaluationSchema =
   generated.smartFolderEvaluationSchema.extend({
     entities: ListEntitiesSchema,
   });
+
+const toFavoriteNode = (node: FavoriteNode): FavoriteNode =>
+  node.type === "group"
+    ? {
+        ...node,
+        title: sanitizeText(node.title),
+        children: node.children.map(toFavoriteNode),
+      }
+    : node;
+export const FavoritesSchema = generated.favoritesSchema.extend({
+  favorites: z.array(generated.favoriteNodeSchema.transform(toFavoriteNode)),
+});
 
 export const ErrorConsoleSnapshotSchema =
   generated.errorConsoleSnapshotSchema.transform(({ groups, ...snapshot }) => ({

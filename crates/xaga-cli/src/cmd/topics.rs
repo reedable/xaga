@@ -27,7 +27,7 @@ pub async fn handle(cmd: TopicsCommand, data_dir: &Path) {
             Ok(ts) => {
                 for t in &ts {
                     println!("{}", t.id);
-                    println!("  {}", t.title);
+                    println!("  {}", t.title_text());
                 }
             }
             Err(e) => die(e),
@@ -36,10 +36,10 @@ pub async fn handle(cmd: TopicsCommand, data_dir: &Path) {
         TopicsCommand::Read { id } => match topics::read_topic(data_dir, &id).await {
             Ok(t) => {
                 println!("id:      {}", t.id);
-                println!("title:   {}", t.title);
+                println!("title:   {}", t.title_text());
                 println!("created: {}", t.created_at);
                 println!();
-                print!("{}", t.summary.as_deref().unwrap_or(""));
+                print!("{}", t.summary_text());
             }
             Err(e) => die(e),
         },

@@ -409,8 +409,9 @@ favorites:
         children: []
 ```
 
-Group IDs are unique across the tree and survive renames and moves. Titles are
-trimmed and must be nonempty. A group's full path is the sequence of trimmed
+Group IDs are unique across the tree and survive renames and moves. Titles are saved as
+HTML, [escaped when the user types them](../security/handling_user_supplied_content.md#text-that-the-user-types).
+They are trimmed and must be nonempty. A group's full path is the sequence of trimmed
 titles from the root through that group. Compare each title exactly, including
 any slash within a title. Typed targets remain unique across the entire tree. Strict YAML parsing bounds structural depth to 64;
 the typed model also refuses more than 24 nested groups, including edits received

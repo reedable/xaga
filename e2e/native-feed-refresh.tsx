@@ -113,7 +113,7 @@ async function verifyFeedSettings() {
   const good = (await platform.listFeeds(signal))?.find(
     ({ id }) => id === "good"
   );
-  if (!good || good.articleView !== undefined)
+  if (!good || good.articleView !== null)
     throw new Error("Existing Feed should inherit the global view");
   const saved = await platform.updateFeedSettings(
     signal,
@@ -137,7 +137,7 @@ async function verifyFeedSettings() {
   if ((await readView()) !== "summary")
     throw new Error("Refreshing did not preserve the saved Feed override");
   await platform.updateFeedSettings(signal, good.id, good.title, undefined);
-  if ((await readView()) !== undefined)
+  if ((await readView()) !== null)
     throw new Error("Clearing the override did not restore inheritance");
   return "Feed preference saved, refreshed, and cleared through native IPC";
 }

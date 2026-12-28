@@ -90,7 +90,7 @@ fn rename_file(path: &Path, lock: &FileLock) -> Result<Renamed, Error> {
 }
 
 /// Whether the text could hold the key, so that a file without it is never parsed.
-fn may_have_key(yaml: &str, key: &str) -> bool {
+pub(super) fn may_have_key(yaml: &str, key: &str) -> bool {
     yaml.match_indices(key).any(|(at, _)| {
         yaml[at + key.len()..]
             .trim_start_matches(['"', '\''])
@@ -100,13 +100,13 @@ fn may_have_key(yaml: &str, key: &str) -> bool {
 }
 
 /// The offsets of the YAML between the delimiters.
-fn header(raw: &str) -> Option<(usize, usize)> {
+pub(super) fn header(raw: &str) -> Option<(usize, usize)> {
     let start = raw.len() - raw.trim_start().len() + 4;
     let rest = raw.trim_start().strip_prefix("---\n")?;
     Some((start, start + rest.find("\n---\n")?))
 }
 
-fn parse(yaml: &str) -> Result<Map<String, Json>, Error> {
+pub(super) fn parse(yaml: &str) -> Result<Map<String, Json>, Error> {
     let config = ParserConfig::strict().with_policy(DenyAnchors);
     let fields: BTreeMap<String, Value> = noyalib::from_str_with_config(yaml, &config)?;
     match serde_json::to_value(fields)? {
@@ -398,7 +398,14 @@ mod tests {
             for path in &paths {
                 write(path, &article("note: Mine\n", "    note: Passage\n"));
             }
-            let report = super::super::upgrade_library(root, &lock, target(), |_| {}).await;
+            let report = super::super::upgrade_library(
+                root,
+                &lock,
+                target(),
+                &async |html| Ok(html),
+                |_| {},
+            )
+            .await;
             assert!(report.errors.is_empty(), "0.{minor}: {report:?}");
             assert!(report.skipped.is_empty());
             for path in &paths {
@@ -429,7 +436,9 @@ mod tests {
         write(&trashed, &on_annotation);
         write(&other, &article("note: Mine\n", ""));
 
-        let report = super::super::upgrade_library(root, &lock, target(), |_| {}).await;
+        let report =
+            super::super::upgrade_library(root, &lock, target(), &async |html| Ok(html), |_| {})
+                .await;
         assert!(report.errors.is_empty(), "{report:?}");
         let mut expected = [&conflicting, &trashed]
             .map(|path| path.strip_prefix(root).unwrap().display().to_string());
@@ -463,14 +472,18 @@ mod tests {
             .unwrap()
             .insert((paths[1].clone(), "comment_rename".into()));
 
-        let failed = super::super::upgrade_library(root, &lock, target(), |_| {}).await;
+        let failed =
+            super::super::upgrade_library(root, &lock, target(), &async |html| Ok(html), |_| {})
+                .await;
         assert_eq!(failed.errors.len(), 1, "{failed:?}");
         assert_eq!(version(root), Some(old));
         assert_eq!(std::fs::read_to_string(&paths[1]).unwrap(), raw);
         let first = std::fs::read_to_string(&paths[0]).unwrap();
         assert!(first.contains("comment: Mine\n") && first.contains("comment: Passage\n"));
 
-        let finished = super::super::upgrade_library(root, &lock, target(), |_| {}).await;
+        let finished =
+            super::super::upgrade_library(root, &lock, target(), &async |html| Ok(html), |_| {})
+                .await;
         assert!(finished.errors.is_empty(), "{finished:?}");
         assert_eq!((finished.converted, finished.skipped.len()), (1, 1));
         for path in &paths {

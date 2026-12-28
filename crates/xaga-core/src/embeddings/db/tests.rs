@@ -1798,8 +1798,8 @@ async fn titles_are_listed_as_text_or_as_saved_when_the_table_lacks_the_text() {
     let listed = titles(&db).await;
     assert_eq!(listed["entry"], "Using <canvas>");
     assert_eq!(listed["feed"], "Using <canvas>");
-    assert_eq!(listed["annotation"], "Using &lt;canvas&gt;");
-    assert_eq!(listed["topic"], "Using &lt;canvas&gt;");
+    assert_eq!(listed["annotation"], "Using <canvas>");
+    assert_eq!(listed["topic"], "Using <canvas>");
 
     db.table
         .drop_columns(&["title_text", "summary_text"])

@@ -1,4 +1,5 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 
 if (process.platform !== "darwin") {
   console.error(
@@ -27,6 +28,7 @@ for (const name of [
   "app_menus_theme",
   "error_console_window",
   "favorites_menu",
+  "library_menu",
   "collection_filter_menu",
   "webview_policy",
   "website_data_webview",
@@ -39,6 +41,24 @@ for (const name of [
 ]) {
   nativeTest(name);
 }
+
+// These two load their pages from the Vite server.
+const vite = spawn(
+  process.execPath,
+  ["node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", "1422"],
+  { stdio: "inherit" }
+);
+process.on("exit", () => vite.kill());
+while (!(await fetch("http://127.0.0.1:1422/").catch(() => null))?.ok) {
+  if (vite.exitCode !== null) process.exit(vite.exitCode || 1);
+  await delay(100);
+}
+nativeTest("feed_refresh_webview");
+nativeTest("feed_refresh_webview", { XAGA_TEST_FEED_SETTINGS_ONLY: "1" });
+nativeTest("interactive_read_state_webview", {
+  XAGA_TEST_INTERACTIVE_READ_STATE_WEBVIEW: "1",
+});
+vite.kill();
 
 run("npm", ["run", "ui:build"]);
 run("cargo", [

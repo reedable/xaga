@@ -15,6 +15,7 @@ import {
   type HtmlReaderStyle,
   type SerializedAnnotation,
 } from "./buildEntryHtml";
+import { sanitizeText, sanitizeUserText } from "./sanitizeText";
 
 vi.mock("@reedable/lliwio-css/index.css?inline", () => ({ default: "" }));
 
@@ -194,6 +195,27 @@ it("restores annotation occurrences only within the article", async () => {
     'Repeated and <mark data-ann-id="saved"'
   );
   expect(document.querySelector("article mark")?.textContent).toBe("Repeated");
+});
+
+it("finds a saved passage that contains markup characters", async () => {
+  // The passage as it is saved, and as the app reads it back.
+  const saved = sanitizeUserText("Use &lt;video&gt; & <canvas>");
+  expect(saved).toBe("Use &amp;lt;video&amp;gt; &amp; &lt;canvas&gt;");
+  const annotation: SerializedAnnotation = {
+    id: "saved",
+    text: [sanitizeText(saved)],
+    occurrence: [0],
+    color: "yellow",
+    comment: null,
+  };
+  const dom = await render(
+    "<p>Use &amp;lt;video&amp;gt; &amp; &lt;canvas&gt; here</p>",
+    "Title",
+    [annotation]
+  );
+
+  const mark = dom.window.document.querySelector("article mark");
+  expect(mark?.textContent).toBe("Use &lt;video&gt; & <canvas>");
 });
 
 it("excludes aria-hidden text from find results", async () => {

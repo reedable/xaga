@@ -14,7 +14,7 @@ use lance::Dataset;
 use lancedb::query::{ExecutableQuery, QueryBase, Select};
 
 use super::filter::Filter;
-use crate::embeddings::row::{summary_text, title_text};
+use crate::html_text::html_to_text;
 use crate::types::Kind;
 
 /// Rows a single `merge_insert` updates in a runtime write.
@@ -376,11 +376,7 @@ async fn merge(
     }
     if let Some(change) = update.title {
         let titles: Vec<String> = rows.iter().map(|row| change(&row.id, &row.title)).collect();
-        let texts: Vec<String> = rows
-            .iter()
-            .zip(&titles)
-            .map(|(row, title)| title_text(row.kind, title))
-            .collect();
+        let texts: Vec<String> = titles.iter().map(|title| html_to_text(title)).collect();
         fields.extend([field("title")?, field("title_text")?]);
         arrays.push(Arc::new(StringArray::from(titles)));
         arrays.push(Arc::new(StringArray::from(texts)));
@@ -390,10 +386,9 @@ async fn merge(
             .iter()
             .map(|row| change(&row.id, &row.summary))
             .collect();
-        let texts: Vec<Option<String>> = rows
+        let texts: Vec<String> = summaries
             .iter()
-            .zip(&summaries)
-            .map(|(row, summary)| summary_text(row.kind, summary))
+            .map(|summary| html_to_text(summary))
             .collect();
         fields.extend([field("summary")?, field("summary_text")?]);
         arrays.push(Arc::new(StringArray::from(summaries)));

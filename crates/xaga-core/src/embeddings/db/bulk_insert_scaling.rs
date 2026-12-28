@@ -57,7 +57,7 @@ fn parse(raw: &str, path: &Path) -> Article {
 
 /// The bytes a read produced, after the work recovery does on each article.
 fn check(article: &Article) -> usize {
-    std::hint::black_box(checksum(&article.meta.title, article_embed_text(article)));
+    std::hint::black_box(checksum(&article.meta.title, &article_embed_text(article)));
     article.content.len()
 }
 

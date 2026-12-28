@@ -7,7 +7,7 @@ use thiserror::Error;
 use crate::{
     domain::TagValues,
     fs::WalkOutcome,
-    html_text::escape_html,
+    html_text::{escape_html, html_to_text},
     library_writer::{BookmarkOutcome, LibraryWriter, Tier as WriteTier},
     saved::entry_is_saved,
     tags::{EntryTagChange, Tag, Tags, TagsError},
@@ -126,7 +126,8 @@ fn render(bookmarks: &[Bookmark]) -> String {
         }
 
         if !tags.is_empty() {
-            let tags = escape_html(&tags.join(TAG_SEPARATOR));
+            let names: Vec<String> = tags.iter().map(|name| html_to_text(name)).collect();
+            let tags = escape_html(&names.join(TAG_SEPARATOR));
             attrs.push_str(&format!(" TAGS=\"{tags}\""));
         }
 
@@ -135,8 +136,10 @@ fn render(bookmarks: &[Bookmark]) -> String {
             escape_html(&e.title_text())
         ));
 
-        if let Some(ref desc) = e.summary {
-            out.push_str(&format!("    <DD>{}\n", escape_html(desc)));
+        if let Some(desc) = e.summary.as_deref().map(html_to_text)
+            && !desc.is_empty()
+        {
+            out.push_str(&format!("    <DD>{}\n", escape_html(&desc)));
         }
     }
 
@@ -192,7 +195,7 @@ fn parse(html: &str) -> Vec<Bookmark> {
                 if let Some(elem) = ElementRef::wrap(node) {
                     if elem.value().name() == "dd" {
                         let text = elem.text().collect::<String>().trim().to_string();
-                        return if text.is_empty() { None } else { Some(text) };
+                        return (!text.is_empty()).then(|| escape_html(&text));
                     }
 
                     return None; // Hit the next <DT> or other element — stop.
@@ -210,7 +213,7 @@ fn parse(html: &str) -> Vec<Bookmark> {
             .split(TAG_SEPARATOR)
             .map(str::trim)
             .filter(|name| !name.is_empty())
-            .map(str::to_owned)
+            .map(escape_html)
             .collect();
 
         let entry = Entry {
@@ -737,7 +740,7 @@ mod tests {
             .import(
                 "<DL>
                  <DT><A HREF='https://example.org/one' ADD_DATE='1700000000' PUBLISHED_AT='1600000000' LAST_MODIFIED='1650000000' TAGS='research,\"Quotes\" &amp; <more>,研究'>One</A>
-                 <DD>First summary
+                 <DD>First &lt;summary&gt; &amp;amp; more
                  <DT><A HREF='https://example.org/two' COLOR='green' TAGS='research'>Two</A>
                  <DT><A HREF='https://example.org/other' TAGS='other'>Other</A>
                  <DT><A HREF='https://example.org/untagged' COLOR='red'>Untagged</A>
@@ -780,9 +783,12 @@ mod tests {
         let one = target.entry("https://example.org/one").await;
         assert_eq!(
             one.tags,
-            known(&["research", "\"Quotes\" & <more>", "研究"])
+            known(&["research", "&quot;Quotes&quot; &amp; &lt;more&gt;", "研究"])
         );
         assert_eq!(one.color, None);
+        let summary = one.summary.unwrap();
+        assert_eq!(summary, "First &lt;summary&gt; &amp;amp; more");
+        assert_eq!(html_to_text(&summary), "First <summary> &amp; more");
         source.writer.shutdown().await;
         target.writer.shutdown().await;
     }

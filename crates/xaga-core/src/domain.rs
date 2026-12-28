@@ -524,6 +524,22 @@ pub struct Topic {
     pub members: Vec<Reference>,
 }
 
+impl Topic {
+    /// The title as the user sees it.
+    pub fn title_text(&self) -> String {
+        crate::html_text::html_to_text(&self.title)
+    }
+
+    /// The summary as the user typed it, with its line breaks.
+    pub fn summary_text(&self) -> String {
+        let lines = self.summary.iter().flat_map(|summary| summary.lines());
+        lines
+            .map(crate::html_text::html_to_text)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
 impl Entity for Topic {
     fn id(&self) -> &str {
         &self.id

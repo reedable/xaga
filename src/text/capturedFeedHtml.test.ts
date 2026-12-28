@@ -39,7 +39,8 @@ it.each<[FeedValue, string, string]>([
 it.each<FeedValue>(["summary", "content", "description"])(
   "a %s keeps its formatting and loses its scripts",
   async (kind) => {
-    const html = `<p onclick="steal()">Learn <b>shapes</b></p>${SCRIPT}`;
+    const frame = '<iframe src="https://example.com"></iframe>';
+    const html = `<p onclick="steal()">Learn <b>shapes</b></p>${SCRIPT}${frame}`;
     expect(await sanitize(kind, html)).toBe("<p>Learn <b>shapes</b></p>");
   }
 );

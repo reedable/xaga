@@ -10,10 +10,14 @@ use html5ever::tokenizer::{
 
 /// `s` as HTML that shows it as text.
 pub(crate) fn escape_html(s: &str) -> String {
+    escape_text(s).replace('"', "&quot;")
+}
+
+/// What the app's `escapeText` makes of what the user typed. Not for an attribute.
+pub(crate) fn escape_text(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 /// The text of `html` on one line: tags and comments removed, character references
