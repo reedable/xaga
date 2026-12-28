@@ -59,6 +59,7 @@ mod website_data;
 mod website_data_policy;
 #[cfg(target_os = "macos")]
 mod webview_policy;
+mod window_address;
 mod write_ownership;
 
 use std::path::{Path, PathBuf};
@@ -314,6 +315,7 @@ pub fn run() {
                 .with_filter(|label| !label.starts_with("loader-"))
                 .build(),
         )
+        .plugin(window_address::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .menu(menus::build)
