@@ -4,6 +4,6 @@ import DOMPurify from "dompurify";
 export function sanitizeText(html: string): string {
   return (
     DOMPurify.sanitize(html, { ALLOWED_TAGS: [], RETURN_DOM_FRAGMENT: true })
-      .textContent ?? ""
+      ?.textContent ?? ""
   );
 }
