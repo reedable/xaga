@@ -20,6 +20,10 @@ vi.mock("../../hooks/useFeeds", () => ({
 const mocks = vi.hoisted(() => ({
   countKind: "unread" as "unread" | "saved" | null,
 }));
+vi.mock("../../platform/Platform", () => ({ usePlatform: () => ({}) }));
+vi.mock("../../hooks/useErrorSink", () => ({
+  useErrorSink: () => ({ pushError: vi.fn() }),
+}));
 vi.mock("../../hooks/useCollectionFilter", () => ({
   useCollectionFilter: () => ({ countKind: mocks.countKind }),
 }));

@@ -99,7 +99,12 @@ export function TagActions({
                 ? "Deleting…"
                 : "Edit Tag…"}
         </MenuItem>
-        {counted && <MenuItem {...markAllRead} />}
+        {counted && (
+          <MenuItem
+            {...markAllRead}
+            disabled={markAllRead.disabled || isDeleting}
+          />
+        )}
         <MenuItem
           data-testid="export-tag"
           disabled={isDeleting}
