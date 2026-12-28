@@ -53,3 +53,32 @@ test("the default button follows --accent", async ({ page }) => {
     "rgb(200, 0, 0)"
   );
 });
+
+test("the selected sidebar Collection's icon is bolder and follows --accent", async ({
+  page,
+}) => {
+  await startCapture(page);
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--accent", "rgb(200, 0, 0)");
+  });
+  const imported = control(page, "button", "imported");
+  const trash = control(page, "button", "trash");
+  const readIcon = (row: typeof trash) =>
+    row.locator("svg > g").evaluate((line) => {
+      const { color, strokeWidth } = getComputedStyle(line);
+      return { color, width: parseFloat(strokeWidth) };
+    });
+  const plain = await readIcon(trash);
+  expect(plain.color).not.toBe("rgb(200, 0, 0)");
+
+  await trash.click();
+  await expect(trash).toHaveAttribute("aria-current", "true");
+  const selected = await readIcon(trash);
+  expect(selected.color).toBe("rgb(200, 0, 0)");
+  // The bold title alone would make the line a third wider.
+  expect(selected.width).toBeGreaterThan(plain.width * 1.5);
+
+  await imported.click();
+  await expect(imported).toHaveAttribute("aria-current", "true");
+  expect(await readIcon(trash)).toEqual(plain);
+});
