@@ -9,6 +9,7 @@ mod topic_scores;
 
 pub(crate) use topic_scores::topic_threshold;
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use lancedb::query::{ExecutableQuery, QueryBase, Select};
 
 use super::EmbeddingsError;
 use crate::fs::FileLock;
+use crate::site::SiteHostname;
 use crate::types::{EmbeddedEntry, Entry, Kind};
 
 use schema::{
@@ -110,6 +112,8 @@ pub(crate) struct ItemRow<'a> {
     pub(crate) kind: Kind,
     pub(crate) id: &'a str,
     pub(crate) url: &'a str,
+    /// The Site of `url`, kept because parsing it for each folder is slow.
+    pub(crate) hostname: OnceCell<Option<SiteHostname>>,
     pub(crate) color: &'a str,
     pub(crate) is_unread: bool,
     pub(crate) tag_ids: Vec<&'a str>,

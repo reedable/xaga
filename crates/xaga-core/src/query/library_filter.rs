@@ -60,6 +60,7 @@ impl Match {
             kind: self.kind,
             id: &self.id,
             url: &self.url,
+            hostname: Default::default(),
             color: &self.color,
             is_unread: self.is_unread,
             tag_ids: borrowed(&self.tag_ids),
@@ -324,13 +325,14 @@ pub async fn match_library(
     if !indexed {
         folders::read_feed_files(library_dir, &mut contents, writer).await?;
     }
+    let items: Vec<_> = passing.iter().map(|item| item.item()).collect();
     let folders: Vec<_> = contents
         .iter()
         .map(|folder| CollectionMatches {
             id: folder.id.clone(),
-            count: passing
+            count: items
                 .iter()
-                .filter(|item| folder.contain(&item.item()) == Some(true))
+                .filter(|item| folder.contain(item) == Some(true))
                 .count(),
         })
         .collect();

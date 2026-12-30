@@ -104,6 +104,7 @@ fn item_at(batch: &RecordBatch, row: usize) -> Result<ItemRow<'_>, EmbeddingsErr
         kind: string("kind")?.parse().unwrap_or(Kind::Entry),
         id: string("id")?,
         url: string("source")?,
+        hostname: Default::default(),
         color: string("color")?,
         is_unread: column::<BooleanArray>(batch, "is_unread")?.value(row),
         tag_ids: borrowed_list_at(column(batch, "tags")?, row)?.unwrap_or_default(),

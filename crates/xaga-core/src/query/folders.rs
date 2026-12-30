@@ -75,7 +75,10 @@ impl Contents {
                 .as_ref()
                 .is_some_and(|visited| visited(item.id))
             || (!self.sites.is_empty()
-                && normalize_site_hostname(item.url)
+                && item
+                    .hostname
+                    .get_or_init(|| normalize_site_hostname(item.url))
+                    .as_ref()
                     .is_some_and(|hostname| self.sites.contains(hostname.as_str())))
         {
             return Some(true);
