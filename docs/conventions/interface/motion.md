@@ -38,5 +38,9 @@ The virtual lists use `useRowRearrangement`, with the same timing.
 [Favorites rows](../../../src/components/sidebar/useRowMotion.ts) ·
 [Virtual rows](../../../src/components/sidebar/useRowRearrangement.ts)
 
+An article that its context menu marks as read under Unread fades and closes before it
+leaves the list, after it has shown its new state. With reduced motion, it leaves without
+the animation. [List rows](../../../src/components/list/EntityList.module.css)
+
 The Inspector drawer, tab indicator, and topic rearrangement follow the
 user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).

@@ -251,7 +251,13 @@ rename does.
 `e2e/article-context-menu.spec.ts` opens an article's context menu by pointer and
 keyboard and performs each item without opening the article. It covers a partial
 save failure, annotations, Trash, a read-only library, and indexing off. It also
-marks the articles above a date heading and checks that the first has no menu.
+marks the articles above a date heading and checks that the first has no menu. Under Unread it checks that marked articles show that they are read and then
+leave, that the next article stays in view with the focus, and that the outline marks
+only the row whose menu is open.
+
+`e2e/sidebar-stability.spec.ts` checks that a count change updates the number and moves,
+hides, or adds no row until the filter changes, and that an open list of every kind of
+Collection keeps a read article after a Feed refresh and an index notification.
 
 `e2e/collection-mark-all-read.spec.ts` marks Collections as read from their Sidebar
 menus without opening them. It covers the Saved and library filters, a partial save
@@ -423,7 +429,7 @@ button beside it. Browser tests do not verify the native menu checkmark.
 
 `e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only
 tag assignments in Trash and that the narrow layout offers no Article Inspector
-drawer for the trashed article.
+drawer for the trashed article. It also empties Trash from the Trash row's menu.
 
 ## Error Console
 

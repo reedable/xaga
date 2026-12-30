@@ -85,6 +85,54 @@ test("marks the chosen article and those above it, and nothing below", async ({
   await expectNothingOpened(page);
 });
 
+test("shows that an article is read before it leaves, and keeps one marked unread again", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await startCapture(page);
+  await selectFilter(page, "unread");
+  const article = articleButton(page, garden);
+  await expect(article).toBeVisible();
+  // Rows leave only when the test moves the clock.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const toggle = async () => {
+    await article.click({ button: "right" });
+    await item(page, "article-toggle-read").click();
+    // The menu fades out.
+    await page.clock.runFor(400);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  };
+  await toggle();
+  await expect(article).toBeVisible();
+  await toggle();
+  await page.clock.runFor(2000);
+  await expect(article).toBeVisible();
+
+  await toggle();
+  await expect(article).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect(article).toHaveCount(0);
+});
+
+test("outlines only the row that an open menu acts on", async ({ page }) => {
+  await startCapture(page);
+  for (const row of [
+    articleButton(page, water),
+    control(page, "button", "all-items"),
+    control(page, "button", "trash"),
+  ]) {
+    await expect(row).toHaveCSS("outline-style", "none");
+    const text = (await row.textContent())!;
+    await row.click({ button: "right" });
+    // The menu hides the page from roles while it is open.
+    const outlined = page.locator("[data-menu-open]");
+    await expect(outlined).toHaveText(text);
+    await expect(outlined).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-menu-open]")).toHaveCount(0);
+  }
+});
+
 test("keeps the user's place when many rows above leave", async ({ page }) => {
   // This fixture has 48 articles.
   await page.goto("/?scenario=startup-view-scrolled");

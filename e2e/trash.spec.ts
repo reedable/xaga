@@ -88,6 +88,27 @@ test("Trash preserves the current article while moving and restoring it", async 
   await expect(control(page, "button", "empty-trash")).toBeVisible();
 });
 
+test("the menu of the Trash row empties Trash", async ({ page }) => {
+  await startCapture(page);
+  await openArticle(page, garden);
+  await control(page, "button", "share").click();
+  await control(page, "menuitem", "move-article-to-trash").click();
+  await expect(control(page, "button", "restore-article")).toBeVisible();
+  const trash = control(page, "button", "trash");
+  const dialog = page.getByRole("dialog");
+
+  await trash.click({ button: "right" });
+  await control(page, "menuitem", "trash-row-empty").click();
+  await control(dialog, "button", "confirm-empty-trash").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId("entry-reader")).toHaveCount(0);
+
+  // Nothing is left to delete.
+  await trash.click({ button: "right" });
+  await control(page, "menuitem", "trash-row-empty").click();
+  await expect(control(dialog, "button", "confirm-empty-trash")).toBeDisabled();
+});
+
 test("Inline Inspector shows Related and read-only tag assignments in Trash", async ({
   page,
 }) => {

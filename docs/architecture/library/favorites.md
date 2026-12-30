@@ -247,8 +247,22 @@ visible without a count. All Items, Imported, Trash, and article favorites alway
 visible. Article favorites show no count and contribute zero to totals. A group
 shows the sum of its children and is hidden when no child remains. A group name
 that matches the text admits its subtree, and the filter then removes favorites
-without matches. Count updates can hide an open collection in the sidebar while its
-list and reading pane stay open.
+without matches.
+
+**Held order.** The counts update at once, but the sidebar sorts, hides, and adds
+collections only when the user changes the filter: the Unread, Saved, or All choice, or
+the words or Tags in **Filter library**. Whatever changes a count, such as reading,
+**Mark All as Read**, or a Feed refresh, moves no row, and a collection that reaches zero
+stays without a number. A hidden collection that gains matching items stays hidden.
+Opening a collection or an article, collapsing a section, and hiding the sidebar change
+nothing either. `heldOrder` in `CollectionFilterProvider` records the count and title
+that placed each collection (`src/utils/heldOrder.ts`), and the filter and sort use those
+in place of the live ones. Counts can be read a moment after a filter change, so the
+order follows them for up to a second, or until something is read or saved. The
+user's own changes show at once: a new collection appears where its count and name place
+it, a renamed one keeps its place, and a deleted one leaves. The number of matches in a
+section header stays live. The selector in the ListView header and the native Favorites
+menu use the same order.
 
 `CollectionFilterProvider` owns the choice for the session and starts at All.
 [Restoring a startup view](../interface/list_view.md#restoring-a-view-at-startup)
@@ -379,7 +393,7 @@ sections. The existing expanded content element owns scrolling in both tall and
 compact layouts; Virtuoso measures variable-height rows and renders the viewport
 plus a small overscan. React keys preserve row identity when collections reorder.
 `useRowRearrangement` glides the mounted rows to their new places when their order
-changes. It only draws them with an offset, so Virtuoso keeps the geometry, and scrolling
+changes, which a count alone does not do ([held order](#collection-filter)). It only draws them with an offset, so Virtuoso keeps the geometry, and scrolling
 moves nothing.
 Empty results omit the virtualizer. Mounted rows expose their position and total
 list size to assistive technology, and Tab/Shift+Tab scroll and focus adjacent rows
