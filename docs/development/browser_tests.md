@@ -178,7 +178,7 @@ older destination without a view uses the default. It also checks that a History
 Collection opens each article in the view of its visit, that switching views records
 another visit, and that switching views there records none. With the `missing-body` capture
 scenarios it checks that Reader downloads and shows a missing body after a
-switch, after Back, in Trash, in a read-only library, and from the saved startup
+switch, after Back, in Trash, in a read-only library, and from the restored
 list. With `slow-authors` it checks that Back and Forward show each article before
 its author names arrive. The mock does not verify native page loading or saved
 history files.

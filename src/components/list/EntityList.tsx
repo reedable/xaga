@@ -1,7 +1,7 @@
 import type { CollectionFilter } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
-import { SavedStartupList } from "./SavedStartupList";
+import { RestoredList, type RestoredListHandle } from "./RestoredList";
 import { matchesStartupViewport } from "./startupViewSnapshot";
 import type { StartupView } from "./useRestoreStartupView";
 import { useEntityListData } from "./useEntityListData";
@@ -83,21 +83,18 @@ function getEmptyMessage(filter: CollectionFilter): string {
   return filter === "all" ? "No items" : `No ${filter} items`;
 }
 
-export type StartupListStatus =
-  | { kind: "checking" }
-  | { kind: "update"; apply: () => void };
+/** Set only when the live list differs from the restored one. */
+export type StartupListUpdate = { apply: () => void };
 
 /** Keeps the browser's own menu from opening where Xaga offers none. */
 const noContextMenu = {
   onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
 };
 
-const checkingStartupList: StartupListStatus = { kind: "checking" };
-
 type EntityListProps = {
   startupView?: StartupView;
   newFeed?: NewFeedList;
-  onStartupStatusChange?: (status?: StartupListStatus) => void;
+  onStartupUpdateChange?: (update?: StartupListUpdate) => void;
   filter: CollectionFilter;
   /** Saved with the startup view; the Sidebar renders the panel. */
   className?: string;
@@ -111,7 +108,7 @@ type EntityListProps = {
 export function EntityList({
   startupView,
   newFeed,
-  onStartupStatusChange,
+  onStartupUpdateChange,
   filter,
   className,
   isSelectableHeader,
@@ -197,12 +194,21 @@ export function EntityList({
   const { libraryFilter } = useCollectionFilter();
   const matchesError = useLibraryMatchesError();
   const [dismissedStartupView, dismissStartupView] = useState(false);
-  const [comparison, setComparison] = useState<
-    | { kind: "match" }
-    | { kind: "different"; fresh: NonNullable<typeof data.snapshotResult> }
-  >();
-  const [liveAnchor, setLiveAnchor] = useState<string>();
-  const savedAnchor = useRef<string | undefined>(undefined);
+  const [comparison, setComparison] = useState<{
+    kind: "match" | "different";
+    fresh: NonNullable<typeof data.snapshotResult>;
+  }>();
+  const [liveAnchor, setLiveAnchor] = useState<{
+    id: string;
+    offset?: number;
+  }>();
+  const restoredList = useRef<RestoredListHandle>(null);
+  const [restoredScrolling, setRestoredScrolling] = useState(false);
+  /** The row that takes back the focus it had in the restored list. */
+  const focusOnMount = useRef<string>(undefined);
+  /** The focusable node of each rendered row, by entity ID. */
+  const itemRefs = useRef(new Map<string, HTMLDivElement>());
+  const restoredAnchor = useRef<string | undefined>(undefined);
   const startupContextApplied =
     startupView && startupView === data.appliedStartupView;
   const startupFiltersMatch =
@@ -216,50 +222,71 @@ export function EntityList({
 
   if (!dismissedStartupView && startupContextApplied && !startupFiltersMatch)
     dismissStartupView(true);
-  const savedView =
+  const restoredView =
     !dismissedStartupView && startupFiltersMatch && startupContextApplied
       ? startupView
       : undefined;
   const { applyStartupResult, snapshotResult: fresh } = data;
-  if (savedView && fresh?.entities && !data.libraryPending && !comparison) {
-    setComparison(
-      matchesStartupViewport(savedView, data.filterByLibrary(fresh.entities))
-        ? { kind: "match" }
-        : { kind: "different", fresh }
-    );
-  } else if (comparison && !savedView) {
+  if (restoredView && fresh?.entities && !data.libraryPending && !comparison) {
+    setComparison({
+      kind: matchesStartupViewport(
+        restoredView,
+        data.filterByLibrary(fresh.entities)
+      )
+        ? "match"
+        : "different",
+      fresh,
+    });
+  } else if (comparison && !restoredView) {
     setComparison(undefined);
   }
 
   const [initializingAtMount] = useState(data.initializing);
-  const startupPending = savedView
+  const startupPending = restoredView
     ? !comparison && (!data.liveRequestSettled || data.loading)
     : initializingAtMount && !data.liveRequestSettled;
-  const showingStartupView = !!savedView || startupPending;
+  const showingStartupView = !!restoredView || startupPending;
 
   const applyUpdate = useCallback(() => {
     if (
-      !savedView ||
+      !restoredView ||
       comparison?.kind !== "different" ||
       !applyStartupResult(comparison.fresh)
     )
       return;
-    setLiveAnchor(savedAnchor.current ?? savedView.anchor);
+    const anchor = restoredAnchor.current ?? restoredView.anchor;
+    setLiveAnchor(anchor ? { id: anchor } : undefined);
     dismissStartupView(true);
     if (
       document.activeElement?.getAttribute("aria-label") === "Show updated list"
     )
       headerRef.current?.focus({ preventScroll: true });
-  }, [applyStartupResult, comparison, savedView]);
-  const hasStartupUpdate = !!savedView && comparison?.kind === "different";
-  const startupStatus = useMemo<StartupListStatus | undefined>(() => {
-    if (startupPending) return checkingStartupList;
-    if (hasStartupUpdate) return { kind: "update", apply: applyUpdate };
-  }, [applyUpdate, hasStartupUpdate, startupPending]);
+  }, [applyStartupResult, comparison, restoredView]);
+  // A list that did not change becomes the live list in place, without a notice.
+  // Replacing it during a scroll would stop the scroll.
+  useEffect(() => {
+    if (!restoredView || comparison?.kind !== "match" || restoredScrolling)
+      return;
+    const frame = requestAnimationFrame(() => {
+      const position = restoredList.current?.position();
+      if (!applyStartupResult(comparison.fresh)) return;
+      focusOnMount.current = position?.focusedId;
+      setLiveAnchor(
+        position?.id ? { id: position.id, offset: position.offset } : undefined
+      );
+      dismissStartupView(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [applyStartupResult, comparison, restoredScrolling, restoredView]);
+  const hasStartupUpdate = !!restoredView && comparison?.kind === "different";
+  const startupUpdate = useMemo<StartupListUpdate | undefined>(
+    () => (hasStartupUpdate ? { apply: applyUpdate } : undefined),
+    [applyUpdate, hasStartupUpdate]
+  );
   useLayoutEffect(() => {
-    onStartupStatusChange?.(startupStatus);
-    return () => onStartupStatusChange?.(undefined);
-  }, [onStartupStatusChange, startupStatus]);
+    onStartupUpdateChange?.(startupUpdate);
+    return () => onStartupUpdateChange?.(undefined);
+  }, [onStartupUpdateChange, startupUpdate]);
 
   const recordViewport = useStartupViewSnapshot(
     data,
@@ -273,12 +300,28 @@ export function EntityList({
     },
     [recordViewport]
   );
-  const handleSavedRange = useCallback(
+  const handleRestoredRange = useCallback(
     (range: ListRange) => {
-      savedAnchor.current = savedView?.rows[range.startIndex]?.id;
+      restoredAnchor.current = restoredView?.rows[range.startIndex]?.id;
     },
-    [savedView]
+    [restoredView]
   );
+  // Virtuoso hides the rows until it has scrolled to the first one, and a hidden row
+  // cannot take focus. Focus that has moved elsewhere stays there.
+  useEffect(() => {
+    if (!dismissedStartupView || !focusOnMount.current) return;
+    const id = focusOnMount.current;
+    focusOnMount.current = undefined;
+    let attempts = 30;
+    let frame = 0;
+    const focus = () => {
+      if (document.activeElement !== document.body) return;
+      itemRefs.current.get(id)?.focus({ preventScroll: true });
+      if (--attempts) frame = requestAnimationFrame(focus);
+    };
+    frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
+  }, [dismissedStartupView]);
   const {
     tagIds,
     tags,
@@ -308,10 +351,8 @@ export function EntityList({
 
   // Virtuoso only renders on-screen rows, so moving the selection off-screen
   // requires an imperative scroll to bring the target row into view before it
-  // can receive DOM focus. itemRefs holds the focusable node of each rendered
-  // row, keyed by entity id.
+  // can receive DOM focus.
   const virtuosoRef = useRef<VirtuosoHandle>(null);
-  const itemRefs = useRef(new Map<string, HTMLDivElement>());
 
   const { setEditing } = smartFolders;
   const indexing = useEmbeddingStartupState() !== "disabled";
@@ -563,12 +604,22 @@ export function EntityList({
     data.topicSort,
     displayEntities,
   ]);
+  const emptyMessage =
+    selectedScope.id === TRASH.id
+      ? "Trash is empty"
+      : selectedScope.id === IMPORTED.id && filter === "all"
+        ? "No imported articles"
+        : getEmptyMessage(listedArticleId ? "all" : filter);
   const liveAnchorProps = liveAnchor
     ? {
-        initialTopMostItemIndex: Math.max(
-          0,
-          displayEntities.findIndex(({ id }) => id === liveAnchor)
-        ),
+        initialTopMostItemIndex: {
+          index: Math.max(
+            0,
+            displayEntities.findIndex(({ id }) => id === liveAnchor.id)
+          ),
+          align: "start" as const,
+          offset: liveAnchor.offset,
+        },
       }
     : {};
   const isInTrash = (entity: (typeof displayEntities)[number]) =>
@@ -609,8 +660,9 @@ export function EntityList({
       }
       selected={selectedEntityId === entity.id}
       rowRef={(node) => {
-        if (node) itemRefs.current.set(entity.id, node);
-        else itemRefs.current.delete(entity.id);
+        if (node) {
+          itemRefs.current.set(entity.id, node);
+        } else itemRefs.current.delete(entity.id);
       }}
       tabIndex={
         selectedEntityId === entity.id ||
@@ -663,10 +715,16 @@ export function EntityList({
       )}
 
       {showingStartupView &&
-        (savedView ? (
-          <SavedStartupList
-            snapshot={savedView}
-            onRangeChanged={handleSavedRange}
+        (restoredView ? (
+          <RestoredList
+            ref={restoredList}
+            snapshot={restoredView}
+            emptyMessage={
+              // A list that could not be checked is not known to be empty.
+              startupPending || comparison ? emptyMessage : undefined
+            }
+            onScrolling={setRestoredScrolling}
+            onRangeChanged={handleRestoredRange}
             retry={
               !startupPending && !comparison && !data.indexBlocked
                 ? data.retryList
@@ -743,11 +801,7 @@ export function EntityList({
             {/* A list that could not be read is not known to be empty. */}
             {!data.indexBlocked && !data.readFailed && (
               <Typography component="div" variant="body2" color="text.disabled">
-                {selectedScope.id === TRASH.id
-                  ? "Trash is empty"
-                  : selectedScope.id === IMPORTED.id && filter === "all"
-                    ? "No imported articles"
-                    : getEmptyMessage(listedArticleId ? "all" : filter)}
+                {emptyMessage}
               </Typography>
             )}
           </div>
