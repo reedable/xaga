@@ -110,8 +110,8 @@ export default function MissingFavoriteDialog({
       <DialogTitle id={titleId}>Favorite Unavailable</DialogTitle>
       <DialogContent>
         <DialogContentText id={descriptionId}>
-          {cannotFind} Retry to check again. Removing the favorite leaves the
-          target untouched.
+          {cannotFind} Retry to check again. Removing it from Favorites deletes
+          nothing else.
         </DialogContentText>
         <DialogContentText className={css.TargetDetails}>
           {target.type}: {target.type === "site" ? target.hostname : target.id}

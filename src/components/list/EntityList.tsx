@@ -6,6 +6,7 @@ import { matchesStartupViewport } from "./startupViewSnapshot";
 import type { StartupView } from "./useRestoreStartupView";
 import { useEntityListData } from "./useEntityListData";
 import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
+import { ClearImportedButton } from "./ClearImportedButton";
 import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
 import { EditTagDialogs } from "../EditTagDialogs";
@@ -842,6 +843,12 @@ export function EntityList({
                 Mark All Read
               </Button>
             </span>
+          )}
+          {selectedScope.id === IMPORTED.id && (
+            <ClearImportedButton
+              readOnly={readOnly}
+              listedIds={() => displayEntities.map(({ id }) => id)}
+            />
           )}
         </div>
       )}

@@ -143,7 +143,8 @@ available.
 
 The ListView footer holds the actions that apply to the whole list. In Trash it
 shows **Empty Trash…**, styled as destructive, where other lists show **Mark All
-Read**. An article-scoped list has no footer. The footer stays at the bottom while the
+Read**. Imported also shows **Clear All Imported…**, which [takes the listed articles out of
+it](../library/organization_model.md#imported). An article-scoped list has no footer. The footer stays at the bottom while the
 list is empty or loading. Add later bulk actions to the footer.
 
 **Mark All as Read** in a Collection's [Sidebar menu](app_layout.md) marks what
@@ -412,7 +413,7 @@ changes its Back/Forward destination and records no visit. A displayed Collectio
 keeps its rows; opening one uses a view recorded since the list was read. See
 [Reading History](../library/library_layout.md#reading-history) for the saved file.
 
-Settings **Clear History…** clears saved visits and Back/Forward destinations and
+Settings **Clear History…** deletes saved visits and Back/Forward destinations and
 keeps the current view open. **Clear Website Data…** clears the separate
 [website data](../security/fetching_remote_content.md#clearing-website-data). Turning recording off retains saved History and hides the sidebar
 section and its favorite targets.

@@ -340,6 +340,8 @@ export interface Platform {
     signal: AbortSignal,
     filter: CollectionFilter
   ): Promise<ImportedEntry[]>;
+  /** Takes articles out of Imported. Returns those that could not be saved. */
+  clearImported(ids: string[]): ReturnType<Platform["markEntriesRead"]>;
   listTrashedEntries(signal: AbortSignal): Promise<Entry[]>;
   setArticleTrashed(id: string, trashed: boolean): Promise<Article>;
   emptyTrash(ids: string[]): Promise<string[]>;

@@ -1,7 +1,14 @@
 import { CloseIcon } from "../icons/CloseIcon";
 import { LITERAL_INPUT } from "../../utils/literalInput";
-import { TextField } from "@mui/material";
+import {
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  TextField,
+} from "@mui/material";
 import { Alert } from "../controls/Alert";
+import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
 import { IconButton } from "../controls/IconButton";
 import {
@@ -27,6 +34,7 @@ export function PrivacySettings() {
   const [domains, setDomains] = useState<string[]>([]);
   const [input, setInput] = useState("");
   const [inputError, setInputError] = useState(false);
+  const [removing, setRemoving] = useState<string>();
   const id = useId();
 
   useEffect(() => {
@@ -48,6 +56,7 @@ export function PrivacySettings() {
   }
 
   async function handleRemove(domain: string) {
+    setRemoving(undefined);
     const next = domains.filter((d) => d !== domain);
     if (await saveSettings(() => platform.setAllowedDomains(next)))
       setDomains(next);
@@ -136,9 +145,9 @@ export function PrivacySettings() {
         {domains.map((domain) => (
           <SettingsRow key={domain} label={domain}>
             <IconButton
-              title={`Remove ${domain}`}
+              title={`Remove ${domain}…`}
               size="small"
-              onClick={() => handleRemove(domain)}
+              onClick={() => setRemoving(domain)}
             >
               <CloseIcon small />
             </IconButton>
@@ -182,6 +191,34 @@ export function PrivacySettings() {
           </Button>
         </SettingsRow>
       </SettingsGroup>
+      {removing !== undefined && (
+        <AlertDialog
+          open
+          onClose={() => setRemoving(undefined)}
+          aria-labelledby={`${id}-remove-title`}
+          aria-describedby={`${id}-remove-text`}
+        >
+          <DialogTitle id={`${id}-remove-title`}>
+            Remove “{removing}” from Keep website sessions?
+          </DialogTitle>
+          <DialogContent>
+            <DialogContentText id={`${id}-remove-text`}>
+              Its cookies and site data will be deleted, and you may need to
+              sign in again. Articles from this website will stay in your
+              library. You can’t undo this action.
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setRemoving(undefined)}>Cancel</Button>
+            <Button
+              data-testid="confirm-remove-website"
+              onClick={() => void handleRemove(removing)}
+            >
+              Remove Website
+            </Button>
+          </DialogActions>
+        </AlertDialog>
+      )}
     </div>
   );
 }
