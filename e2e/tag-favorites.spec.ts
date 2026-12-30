@@ -161,7 +161,7 @@ test("a read-only library does not offer tag favorite changes", async ({
   );
 });
 
-test("the unread collection filter keeps a favorited tag while its list has unread articles", async ({
+test("the unread collection filter keeps a favorited tag in place until the filter changes", async ({
   page,
 }) => {
   await start(page);
@@ -177,8 +177,15 @@ test("the unread collection filter keeps a favorited tag while its list has unre
   // Opening the only tagged article reads it, so the tag has nothing unread.
   await favorite.click();
   await openArticle(page, "A garden for every season");
+  const count = favorite.locator("..").locator("[data-collection-count]");
+  await expect(count).toHaveCount(0);
+  await expect(favorite).toBeVisible();
+  await selectFilter(page, "all");
+  await selectFilter(page, "unread");
   await expect(favorite).toHaveCount(0);
+  await selectFilter(page, "all");
   await shareAction(page, "toggle-read");
+  await selectFilter(page, "unread");
   await expect(favorite).toBeVisible();
 });
 
