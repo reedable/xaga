@@ -70,6 +70,12 @@ Existing height-dependent Sidebar rendering and the hidden-Sidebar collection
 selector are retained. The selector is a multiple-choice
 [`Dropdown`](../../conventions/interface/ui_styling.md#dropdowns).
 
+`SidebarProgress` shows one background task at a time below the Sidebar's lists: an index
+rebuild, then the setup of the search model, then **Updating…**. The lists give up the
+space and take it back when the work ends. In a window too short for the rows above, the
+status stays at the bottom edge and covers them. It has the role `status`, and changing
+counts and bytes are not announced. Nothing shows it while the Sidebar is hidden.
+
 Feed, Topic, Site, Tag, History, and Favorites rows in the Sidebar have no actions
 button. A secondary click, Control-click, or the Menu key or Shift+F10 on the
 focused row opens a context menu (`useRowContextMenu`) at the pointer or the row,

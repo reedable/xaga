@@ -93,6 +93,28 @@ test("each stage of the model download shows at the bottom of the Sidebar", asyn
   await expect(status).toHaveCount(0);
 });
 
+test("the download text fits the narrowest Sidebar with enlarged text", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=model-download-progress");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "24px";
+  });
+  await control(
+    page.getByRole("dialog"),
+    "button",
+    "confirm-model-download"
+  ).click();
+  const status = page.getByTestId("model-setup-status");
+  await expect(page.getByTestId("model-transfer-progress")).toBeVisible();
+  await expectAtSidebarBottom(page, status);
+  expect(
+    await status.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth
+    )
+  ).toBe(true);
+});
+
 test("an index rebuild shows at the bottom of the Sidebar", async ({
   page,
   context,
