@@ -82,8 +82,9 @@ collection. The Edit button offers its other actions on the open collection, and
 [ListView footer](list_view.md#footer-bulk-actions) offers its bulk action.
 
 **Mark All as Read** is in the menu of every Collection except Trash, including
-favorites and Smart Folders (`useMarkCollectionRead`). It is the only item for All Items
-and Imported, and for a History Collection while indexing is off. It marks the articles
+favorites and Smart Folders (`useMarkCollectionRead`). It is the only item for All Items,
+and for a History Collection while indexing is off. Imported also offers **Clear All
+Imported…** (`useClearImported`), for the articles that opening it would list. It marks the articles
 that opening the Collection would list under the current
 [collection and library filters](../library/favorites.md#collection-filter), without
 opening it, and saves them with `mark_entries_read`. A read-only library disables it, as

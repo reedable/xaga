@@ -291,6 +291,10 @@ criteria edits, removal, the Tag deletion warning and the folder's updated
 criteria, and Back past a deleted folder. The capture platform does not verify
 native persistence or the creation journal.
 
+`e2e/folder-menu-smart-folder.spec.ts` creates Smart Folders from the menus of a top-level, a
+nested, and a collapsed folder, and checks that each is in that folder and that canceling
+leaves nothing behind. Component tests cover a Smart Folder that cannot be created or moved.
+
 `e2e/dialog-initial-focus.spec.ts` checks that the dialogs for folders, Smart Folders, Topics,
 Feeds, Tags, and favorites open with their first field focused, from the add menu, the context
 menus, and Share, and that closing a folder dialog returns focus to the folder's row.
@@ -393,7 +397,12 @@ tag selection, and read-only assignment display and focus return in a narrow
 drawer. These fixtures do not verify native IPC, library locks, Markdown writes,
 registry transitions, or upgrades; Rust and platform tests cover those boundaries.
 
-`e2e/library-upgrade.spec.ts` covers read-only badge layout in both themes,
+`e2e/read-only-lock.spec.ts` checks that the read-only lock stays between the space
+reserved for the window buttons and the add button at two root font sizes, has a
+name and a tooltip, and opens the explanation with the pointer and keyboard. The
+real window buttons, in a window and in full screen, need a native check.
+
+`e2e/library-upgrade.spec.ts` covers the read-only lock in both themes,
 automatic startup explanation and reopening, model-independent upgrade,
 read-only continuation, progress polling recovery, failure/retry, restart failure,
 unknown counts and memberships, backup failure and retry, unsupported or unknown

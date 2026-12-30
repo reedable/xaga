@@ -598,6 +598,27 @@ pub(crate) async fn add_bookmark(
     Ok((entry, changes))
 }
 
+/// Removes the import date, so Imported no longer lists the Entry. Call inside the entry lane.
+pub(crate) async fn clear_import_date(
+    library_dir: &Path,
+    id: &str,
+    token: WriteToken,
+) -> Result<(), EntryError> {
+    let path = find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let raw = crate::fs::read_md_capped(&path).await?;
+    super::documents::upsert_from_snapshot(
+        &path,
+        &[("imported", serde_json::Value::Null)],
+        None,
+        Some(raw),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Reading state is independent of tags. Call inside the entry lane.
 pub(crate) async fn set_entry_unread(
     library_dir: &Path,
@@ -803,6 +824,23 @@ mod tests {
                 .is_err()
         );
         assert!(!crate::library::entry_path(dir.path(), "missing").exists());
+    }
+
+    #[tokio::test]
+    async fn clearing_the_import_date_changes_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = crate::library::entry_path(dir.path(), "saved");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let original = "---\nid: saved\nsource: https://example.org/a\ntags: [research]\ncolor: blue\ncomment: Mine\nis_unread: true\nimported: '2026-01-01T00:00:00Z'\nannotations: []\n---\n\nBody\n\n";
+        std::fs::write(&path, original).unwrap();
+        clear_import_date(dir.path(), "saved", WriteToken::for_test())
+            .await
+            .unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        let mut expected = crate::md::test_frontmatter_values(original);
+        expected.remove("imported");
+        assert_eq!(crate::md::test_frontmatter_values(&saved), expected);
+        assert!(saved.ends_with("---\n\nBody\n\n"));
     }
 
     #[tokio::test]

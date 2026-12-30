@@ -236,7 +236,7 @@ whether an upgrade counts as a redirect is unknown.
 - **`max_redirects`** (default 3, range 0–10; 10 is always in force, the user cannot exceed it) — redirect hops honored on the reqwest paths and before an article loader's first page starts loading (see "Loader redirect cap"). Consequence of raising it: each permitted hop is another attacker-influenced URL the app will follow. The default itself is a recorded exception — see below.
 - **`referer_allowed`** (default `false`) — send `Referer` on redirect hops. Consequence: redirect targets learn the originating feed URL.
 - **`gzip_allowed`** (default `false`) — negotiate gzip on the reqwest paths. Consequence: hosts learn the client negotiates gzip (see "Encoding negotiation").
-- **`allowed_domains`** (default empty) — domains granted persistent webview storage in the loader (see below). Consequence: those sites can recognize a returning user. Removing a domain deletes its store.
+- **`allowed_domains`** (default empty) — domains granted persistent webview storage in the loader (see below). Consequence: those sites can recognize a returning user. Removing a domain asks first, because it deletes its store.
 - **`connect_nonstandard_ports_allowed`** (default `false`) — allow `CONNECT` to target a port other than 443. Consequence: `CONNECT` to any port is tunneled opaquely, so a plaintext (or otherwise non-TLS) service on a non-443 port is reachable through the tunnel with no visibility into what the tunneled bytes are.
 
 ### Settings controls and runtime updates
@@ -284,8 +284,9 @@ WebKit names its folders after the bundle identifier, or after the process when
 there is no bundle, and never after the product name. Xaga therefore clears
 website data through the WebKit API, which always addresses the running app.
 
-**Clear Website Data…** asks first, and says that the library and settings stay and
-that the action cannot be undone. The command (`website_data_policy::clear`) empties the default store and
+**Clear Website Data…** asks first. It says that cookies and other website data are
+deleted, including those of the domains in `allowed_domains`, which stay in the list. It
+also says that the library and settings stay and that the action cannot be undone. The command (`website_data_policy::clear`) empties the default store and
 every per-domain store WebKit lists, including stores of domains no longer in
 `allowed_domains`. It leaves out the main window's store. It empties stores in place
 because WebKit refuses to remove a store for some time after its last window closes.

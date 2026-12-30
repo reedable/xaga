@@ -79,7 +79,7 @@ function SmartFolderForm({
   folder: SmartFolder | null;
   readOnly: boolean;
 }) {
-  const { setEditing, editSmartFolder } = useSmartFolders();
+  const { onCreated, setEditing, editSmartFolder } = useSmartFolders();
   const { pushError } = useErrorSink();
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const topicsContext = useContext(TopicsContext);
@@ -127,15 +127,17 @@ function SmartFolderForm({
     if (disabled || !name.trim()) return;
     setBusy(true);
     try {
+      const id = folder?.id ?? crypto.randomUUID();
       await editSmartFolder({
         action: folder ? "save" : "create",
         folder: {
-          id: folder?.id ?? crypto.randomUUID(),
+          id,
           name: name.trim(),
           criteria,
         },
       });
       if (target) await favorite.save(target);
+      else await onCreated?.(id);
       setEditing(undefined);
     } catch (error) {
       pushError(error);

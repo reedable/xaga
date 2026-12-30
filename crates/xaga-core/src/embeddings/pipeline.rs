@@ -593,10 +593,12 @@ pub(crate) async fn update_entry_states(
         if row.color.clone().unwrap_or_default() != color {
             colors.entry(color).or_default().push(entry.clone());
         }
-        if let Knowable::Known(Some(imported_at)) = &entry.imported_at
-            && import_dates.get(&entry.id) != Some(imported_at)
+        // The index holds an empty date for an Entry that is not imported.
+        if let Knowable::Known(imported_at) = &entry.imported_at
+            && let imported_at = imported_at.clone().unwrap_or_default()
+            && import_dates.get(&entry.id).cloned().unwrap_or_default() != imported_at
         {
-            let ids = imports.entry(imported_at.clone()).or_default();
+            let ids = imports.entry(imported_at).or_default();
             ids.push(entry.id.clone());
         }
         if row.is_unread != entry.is_unread {

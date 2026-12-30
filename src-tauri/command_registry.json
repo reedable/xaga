@@ -64,6 +64,7 @@
     "commands::entries::mark_entry_read",
     "commands::entries::mark_entries_read",
     "commands::entries::mark_entry_unread",
+    "commands::entries::clear_imported",
     "commands::entries::list_all_entities",
     "commands::entries::list_imported_entries",
     "commands::library::get_library",

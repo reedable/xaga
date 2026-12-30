@@ -1335,6 +1335,16 @@ export class MockPlatform implements Platform {
       .map((entry) => ({ entry, importedAt: imports[entry.id] }))
       .sort((a, b) => b.importedAt.localeCompare(a.importedAt));
   };
+  clearImported: Platform["clearImported"] = async (ids) => {
+    const kept = Object.entries(this.imports).filter(
+      ([id]) => !ids.includes(id)
+    );
+    localStorage.setItem(
+      "capture-imports",
+      JSON.stringify(Object.fromEntries(kept))
+    );
+    return [];
+  };
   listTrashedEntries: Platform["listTrashedEntries"] = async () =>
     this.data.articles
       .filter((article) => article.isTrashed)

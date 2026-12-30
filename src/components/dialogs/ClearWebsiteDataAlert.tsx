@@ -39,9 +39,11 @@ export function ClearWebsiteDataAlert({
       <DialogTitle>Clear website data?</DialogTitle>
       <DialogContent>
         <DialogContentText>
-          This will clear all cookies and website data from external sites
-          visited in Xaga. Your library and Xaga’s settings will stay. You can’t
-          undo this action. Xaga will relaunch to finish clearing.
+          Cookies and other data from every website you visited in Xaga will be
+          deleted, including the websites in Keep website sessions. Those
+          websites will stay in that list, but you may need to sign in to them
+          again. Your library and Xaga’s settings will stay. You can’t undo this
+          action. Xaga will relaunch to finish clearing.
         </DialogContentText>
       </DialogContent>
       <DialogActions>

@@ -143,7 +143,8 @@ available.
 
 The ListView footer holds the actions that apply to the whole list. In Trash it
 shows **Empty Trash…**, styled as destructive, where other lists show **Mark All
-Read**. An article-scoped list has no footer. The footer stays at the bottom while the
+Read**. Imported also shows **Clear All Imported…**, which [takes the listed articles out of
+it](../library/organization_model.md#imported). An article-scoped list has no footer. The footer stays at the bottom while the
 list is empty or loading. Add later bulk actions to the footer.
 
 **Mark All as Read** in a Collection's [Sidebar menu](app_layout.md) marks what
@@ -412,7 +413,7 @@ changes its Back/Forward destination and records no visit. A displayed Collectio
 keeps its rows; opening one uses a view recorded since the list was read. See
 [Reading History](../library/library_layout.md#reading-history) for the saved file.
 
-Settings **Clear History…** clears saved visits and Back/Forward destinations and
+Settings **Clear History…** deletes saved visits and Back/Forward destinations and
 keeps the current view open. **Clear Website Data…** clears the separate
 [website data](../security/fetching_remote_content.md#clearing-website-data). Turning recording off retains saved History and hides the sidebar
 section and its favorite targets.
@@ -477,7 +478,7 @@ snapshot once and applies its filter to the sidebar and the
 ListView. It presents a
 matching snapshot as **Saved view** and defers
 the live list query until initialization settles. Without a snapshot the
-list shows **Initializing list…**. **Read-only** takes precedence over
+list shows **Initializing list…**. The read-only lock takes precedence over
 **Updating…** in the sidebar.
 
 Saved rows open the current stored article by ID. An unavailable file is
@@ -494,7 +495,7 @@ Changing collection or filters discards the comparison.
 
 When the rows match, **Updating…** disappears and the displayed rows stay in
 place. If they differ, **Update** replaces **Updating…**. It appears beside
-the saved view when the sidebar is hidden or shows **Read-only**. Activating
+the saved view when the sidebar is hidden or shows the read-only lock. Activating
 **Update** applies the checked result without writing to the library, keeps the
 article open, and restores the selection and current scroll anchor if present
 in the new list. If the check fails, the saved rows stay visible with **Retry**. If the

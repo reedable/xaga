@@ -20,13 +20,13 @@ import { IndexProblemText } from "./IndexNotice";
 
 const invalidDetails = {
   invalid_removed:
-    "Xaga removed the damaged file. Reopen Xaga to choose whether to download the model.",
+    "Xaga deleted the damaged file. Reopen Xaga to choose whether to download the model.",
   invalid_busy:
     "Another Xaga process holds the account lock. Close the other process and reopen Xaga.",
   invalid_replaced:
     "The file passed its second check and was kept. Reopen Xaga to check the installed model again.",
   invalid_retained:
-    "Xaga could not confirm removal of the damaged file. Reopen Xaga to check the installed model again.",
+    "Xaga could not confirm that it deleted the damaged file. Reopen Xaga to check the installed model again.",
 };
 
 export function ModelDownloadControl({

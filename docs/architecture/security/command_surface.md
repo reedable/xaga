@@ -61,7 +61,8 @@ the writer captured with the active library; no writer means a read-only error.
 from its caller. Each ID goes through the same validation and library-relative
 lookup as `mark_entry_read`; an ID that is unsafe or names no Entry is returned
 as a failure. It accepts no paths, and a caller can mark read only the Entries it
-could mark one at a time.
+could mark one at a time. `clear_imported` takes the same list with the same checks, and
+removes only the import date of each Entry.
 
 ## Where native file operations live
 

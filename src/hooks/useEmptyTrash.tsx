@@ -56,7 +56,7 @@ export function useEmptyTrash({
       <DialogTitle id="empty-trash-title">Empty Trash?</DialogTitle>
       <DialogContent>
         {confirmed?.length
-          ? `${confirmed.length} ${confirmed.length === 1 ? "article and its" : "articles and their"} annotations will be permanently deleted. You can’t undo this action.`
+          ? `${confirmed.length === 1 ? "1 article, its annotations, and its" : `${confirmed.length} articles, their annotations, and their`} reading history will be permanently deleted. The rest of your library will stay. You can’t undo this action.`
           : "Trash is empty."}
       </DialogContent>
       <DialogActions>

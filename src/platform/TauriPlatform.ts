@@ -265,6 +265,16 @@ function documentSave(kind: "entry" | "topic", id: string): typeof invoke {
   };
 }
 
+/** The Entries that a bulk action could not save. */
+function entryFailures(operation: string, result: unknown) {
+  return EntryFailuresSchema.parse(result).map(({ id, error }) => {
+    if (errorCode(error) === "entry:external-edit") {
+      emitDocumentConflict({ kind: "entry", id });
+    }
+    return { ...error, operation, target: id };
+  });
+}
+
 export class TauriPlatform implements Platform {
   async retainErrorNotification(
     notification: import("../errorConsole").ErrorNotification
@@ -740,15 +750,7 @@ export class TauriPlatform implements Platform {
       .with(abortable, { signal })
       .with(logged, { logger, name });
 
-    const failures = EntryFailuresSchema.parse(
-      await invoker<unknown>(name, { ids })
-    );
-    return failures.map(({ id, error }) => {
-      if (errorCode(error) === "entry:external-edit") {
-        emitDocumentConflict({ kind: "entry", id });
-      }
-      return { ...error, operation: name, target: id };
-    });
+    return entryFailures(name, await invoker<unknown>(name, { ids }));
   }
 
   async markEntryUnread(signal: AbortSignal, id: string): Promise<Entry> {
@@ -901,6 +903,11 @@ export class TauriPlatform implements Platform {
       { entityFilter: filter }
     );
     return ImportedEntriesSchema.parse(result);
+  }
+
+  async clearImported(ids: string[]): ReturnType<Platform["clearImported"]> {
+    const name = "clear_imported";
+    return entryFailures(name, await invoke<unknown>(name, { ids }));
   }
 
   async listTrashedEntries(signal: AbortSignal): Promise<Entry[]> {
