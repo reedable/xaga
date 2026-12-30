@@ -142,7 +142,8 @@ the one that the [collection filter](#collection-filter) names. The frontend cou
 and recounts, after a 400 ms debounce, on reading-state, bookmark, annotation,
 tag, Trash, and index notifications. A folder whose saved Topic
 or Tag no longer resolves shows an Error state with an unavailable count under All.
-It is hidden under Unread and Saved, and contributes zero to folder totals.
+It is hidden under Unread and Saved, and adds nothing to the [folders](#folder-collections)
+that hold it.
 
 Each count is a LanceDB query, once per folder and per recount. The
 [design-scale measurement](../runtime/design_scale.md#smart-folder-favorite-counts)
@@ -176,8 +177,8 @@ tag can still be opened. The tag context menu is one component, so the sidebar
 and the selectable header offer the same choice.
 
 Opening the favorite selects only that tag. A Tag favorite carries the Tag's unread
-and Saved counts, adds them to folder totals, and sorts, filters, and appears in the
-native menu as other favorites do. Initial loading shows the skeleton row until tag
+and Saved counts, and sorts, filters, and appears in the native menu as other favorites
+do. Initial loading shows the skeleton row until tag
 definitions load. While a merge is active, a favorite on either merged tag resolves
 to the surviving tag's name.
 
@@ -235,13 +236,13 @@ article count: every read and unread Entry in the library, without annotations o
 items in Trash, whichever collection is selected. An empty library shows zero, and
 the count stays empty until the index supplies it. It is the `entry_count` of
 `get_all_entities_counts`, and moving an article to Trash or restoring it recounts it
-with the Saved count. Every other collection shows its article count, and a
-group shows the sum of its children. A count of zero is not shown except beside All Items.
+with the Saved count. Every other collection shows its article count. A folder
+counts [each article once](#folder-collections). A count of zero is not shown except beside All Items.
 
 Name order ignores case and orders numbers naturally (Tag 2 before Tag 10).
 Within the top level of Favorites and within each favorite group, favorites come
 first and groups follow, each in the order above, so an expanded group never
-pushes a sibling favorite out of view. A group's total therefore does not place
+pushes a sibling favorite out of view. A folder's count therefore does not place
 it above a favorite. The native menu and responsive projections use the same
 order. `favorites.yaml` order is unchanged. History periods keep their
 chronological order in the History section.
@@ -250,8 +251,8 @@ The filter covers Feeds, Topics, Sites, Tags, History periods, Smart Folders, an
 their favorites. A count equals the number of items that opening the collection
 under that filter lists. A collection whose count has not been read yet stays
 visible without a count. All Items, Imported, Trash, and article favorites always stay
-visible. Article favorites show no count and contribute zero to totals. A group
-shows the sum of its children and is hidden when no child remains. A group name
+visible. Article favorites show no count, but count in the folders that hold them. A folder
+is hidden when no child remains. A group name
 that matches the text admits its subtree, and the filter then removes favorites
 without matches.
 
@@ -285,10 +286,11 @@ sidebar is hidden, where the filter panel is unavailable.
 **Count sources.** Feeds, Topics, and Sites carry both counts in their list
 payloads. `count_tags` counts every Tag in one scan of the tagged rows, and
 `count_history_entries` counts every listed or favorite History period from the visits
-in memory. The sidebar requests the Tag counts under every choice while the index is
-available, and the History counts likewise. It requests them again, debounced, after changes to reading
+in memory. `count_folders` counts every folder in one scan. The sidebar requests the Tag
+counts under every choice while the index is available, and the History and folder counts
+likewise. It requests them again, debounced, after changes to reading
 state, bookmarks, annotations, tags, Trash, and the index, and History counts also
-after a visit or Clear History. See the [design-scale
+after a visit or Clear History. Folder counts also follow changes to favorites. See the [design-scale
 measurements](../runtime/design_scale.md#sidebar-filter-counts).
 
 **History counts.** All counts visited articles without reading the index or the
@@ -341,7 +343,7 @@ hidden and no name is highlighted.
 `match_library`
 (`crates/xaga-core/src/query/library_filter.rs`) turns the Tags and words into a
 context query. It returns the IDs of the items that match it, with the number
-for each Feed, Site, Topic, Tag, Smart Folder, and History period. Each Smart
+for each Feed, Site, Topic, Tag, Smart Folder, History period, and folder. Each Smart
 Folder query extends the context query, so it compares only items in the
 context. Each matching row records the Feeds that list it and the Topics it
 matches, so Feeds, Sites, Topics, and Tags are counted from the matching rows
@@ -479,7 +481,7 @@ off it offers only **New Feed…**. The context menus of the Favorites, Topics, 
 Feeds headers offer the actions of their own section. The Sites, Tags, and History
 headers have no menu.
 Each group has a context menu with **New Folder…**, **New Smart Folder…**, **Rename Folder…**,
-**Move to…**, and **Delete Folder…**, which asks first. A secondary click, Control-click, or the
+**Mark All as Read**, **Move to…**, and **Delete Folder…**, which asks first. A secondary click, Control-click, or the
 Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and
 closing it returns focus to the row. The row has no actions button, and its
 unread count stays visible. Move to… offers the root and eligible groups
@@ -495,15 +497,22 @@ delete its target. Organization preserves the
 open list and reading pane; read-only libraries can navigate and expand but
 cannot change the tree.
 
+The row of a folder has two parts. The chevron at its start expands and collapses the
+folder and does not open it. Its area has the full height of the row and reaches from the
+row's left edge to the name. The rest of the row, with the name and the count, opens the
+folder and does not expand or collapse it. Each part is a tab stop, the chevron first.
+Pointing at the name highlights the whole row. Pointing at the chevron shows only a small
+tile around it. The open folder is highlighted across the whole row, as other open
+Collections are, and its chevron has the accent color.
+
 Groups expand independently, defaulting to expanded. Collapsed descendants stay
 mounted inside MUI Collapse; transitions run only when reduced motion is not
 requested. Expansion is local view
 state keyed by library path and group ID. Filtering reveals ancestor paths to
 matching descendants; a matching group title reveals its full subtree. Filtered
-expansion does not rewrite saved expansion. Each container sorts by the
-[collection filter](#collection-filter)'s order. Group counts sum descendants recursively without
-article deduplication across favorite collections; article favorites contribute zero.
-Groups display the one count that the collection filter names. Sorting never
+expansion does not rewrite saved expansion, and disables the chevrons. Each container sorts by the
+[collection filter](#collection-filter)'s order, with the [folder's own count](#folder-collections).
+Folders display the one count that the collection filter names. Sorting never
 rewrites stored sequence order. The selectable navigation header shows the
 hierarchy when the sidebar is hidden; organization controls remain in the sidebar.
 
@@ -512,6 +521,24 @@ The explicit [CLI upgrade](../../library_upgrade.md) validates
 scanning article files. Interrupted upgrades can be retried. Older libraries
 still run their required conversions before completion. Version mismatch keeps
 older applications from writing upgraded libraries.
+
+### Folder Collections
+
+A folder is a [Collection](organization_model.md#collections-and-identity). It lists the
+items that each Collection in it lists, at every depth, and its article favorites. Each item
+is listed once, newest first by effective date, whatever the folder holds: Topics are not
+ranked, and a History Collection adds the articles visited, without their visit dates.
+Articles in Trash are left out. An unavailable favorite, and a Smart Folder with an
+unavailable Topic or Tag, add nothing.
+
+`list_folder_entities` and `count_folders` (`crates/xaga-core/src/query/folders.rs`) turn the
+favorites in a folder into one test of an index row, and read the index in one scan. The
+library filter uses the same test for its number of matches. A folder's number therefore
+agrees with the list it opens, as for other Collections, and is never the sum of the numbers
+inside it. A folder whose
+count is not known yet shows no number. The interface receives only the counts. Until recovery
+has recorded the Feeds of every article, the Feed files are read once and the scan runs again.
+See the [design-scale measurement](../runtime/design_scale.md#folder-counts).
 
 ### Sticky group headings
 

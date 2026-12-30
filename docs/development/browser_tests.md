@@ -299,6 +299,12 @@ leaves nothing behind. Component tests cover a Smart Folder that cannot be creat
 Feeds, Tags, and favorites open with their first field focused, from the add menu, the context
 menus, and Share, and that closing a folder dialog returns focus to the folder's row.
 
+`e2e/favorite-folder-collection.spec.ts` opens folders in Favorites from their names, counts, and
+the header's selector, and expands them from their chevrons. It checks that each article is listed
+and counted once under every filter, **Mark All as Read**, a read-only library, keyboard order,
+changes to the open folder, Back and Forward, and a restored startup view. The Rust tests in
+`crates/xaga-core/src/query/folders/tests.rs` cover the query for every kind of favorite.
+
 ## Dragging favorites
 
 `e2e/favorite-drop-target.spec.ts` checks which area is marked while a row is dragged
