@@ -14,6 +14,7 @@ import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
 import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import LibraryRowContextMenu from "./LibraryRowContextMenu";
+import TrashRowContextMenu from "./TrashRowContextMenu";
 import SidebarEntity from "./SidebarEntity";
 import CollectionCount, { ArticleCount } from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
@@ -336,13 +337,16 @@ export function Sidebar({
             onSelectCollection={selectCollection}
           />
         </LibraryRowContextMenu>
-        <SidebarEntity
-          testId="trash"
-          icon={TrashIcon}
-          collection={TRASH}
-          selected={listedId === TRASH.id}
-          onSelectCollection={selectCollection}
-        />
+        <TrashRowContextMenu>
+          <SidebarEntity
+            component="div"
+            testId="trash"
+            icon={TrashIcon}
+            collection={TRASH}
+            selected={listedId === TRASH.id}
+            onSelectCollection={selectCollection}
+          />
+        </TrashRowContextMenu>
       </List>
 
       <div ref={listsRef} className={css.Lists} data-testid="sidebar-lists">
