@@ -11,6 +11,7 @@ test("restores the last viewport and opens the current article before readiness"
 }) => {
   await page.goto("/?scenario=startup-view-saved");
   await expect(page.getByTestId("restored-list-scroller")).toBeVisible();
+  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
   const sort = control(page, "button", "topic-sort");
   const relevant = control(page, "menuitemradio", "topic-sort-similarity");
   const recent = control(page, "menuitemradio", "topic-sort-timestamp");
@@ -53,8 +54,10 @@ test("restores the last viewport and opens the current article before readiness"
 test("shows an initializing list for a cache miss", async ({ page }) => {
   await page.goto("/?scenario=startup-view-miss");
   await expect(page.getByText("Initializing list…")).toBeVisible();
+  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
   await finishStartup(page);
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
+  await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
 });
 
 test("keeps Read-only and can read restored rows", async ({ page }) => {
@@ -96,15 +99,15 @@ test("replaces a matching list with the live list without a notice and keeps foc
   const restored = page.getByTestId("restored-list-scroller");
   const row = page.getByRole("button", { name: /A garden for every season/ });
   await expect(row).toHaveClass(/Mui-selected/);
-  // Nothing says that the list was restored or is being checked.
+  // Nothing in the list says that it was restored.
   await expect(
     page.locator("#entity-list-column").getByRole("status")
   ).toHaveCount(0);
-  await expect(page.getByTestId("list-update-status")).toHaveCount(0);
   await row.focus();
   await finishStartup(page);
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   await expect(restored).toHaveCount(0);
+  await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
   await expect(
     page.getByRole("button", { name: "Show updated list" })
   ).toHaveCount(0);

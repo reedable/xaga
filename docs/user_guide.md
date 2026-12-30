@@ -37,8 +37,8 @@ The examples below use a small fictional library: **Field notes** is a feed,
 
 When **Keep main window state between launches** is enabled, Xaga opens with the
 list you last had open, and you can read its articles while search is still
-getting ready. If the list has changed since then, **Update** appears in the
-sidebar, or in the list if the sidebar is hidden or shows the lock. Select it when
+getting ready. The sidebar shows **Updating…** until Xaga has checked the list.
+If the list has changed since then, **Update** appears in the sidebar, or in the list if the sidebar is hidden or shows the lock. Select it when
 you’re ready to see the latest rows. If Xaga can’t check the list, use **Retry**
 above it.
 

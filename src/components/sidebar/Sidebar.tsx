@@ -1,5 +1,5 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
-import type { StartupListUpdate } from "../list/EntityList";
+import type { StartupListStatus } from "../list/EntityList";
 import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import SidebarToggle from "./SidebarToggle";
@@ -60,7 +60,7 @@ type SidebarProps = {
   onEditFeed: (feed: Feed) => void;
   onEditTopic: (topic: Topic) => void;
   onEditSite: (site: Site) => void;
-  startupListUpdate?: StartupListUpdate;
+  startupListStatus?: StartupListStatus;
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 };
 
@@ -72,7 +72,7 @@ export function Sidebar({
   onEditTopic,
   onEditSite,
   libraryBadgeRef,
-  startupListUpdate,
+  startupListStatus,
 }: SidebarProps) {
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -267,13 +267,17 @@ export function Sidebar({
             className={css.LibraryBadgeSlot}
             ref={libraryBadgeRef}
           />
-        ) : startupListUpdate ? (
+        ) : startupListStatus?.kind === "checking" ? (
+          <span key="initializing" role="status" className={css.StartupBadge}>
+            Updating…
+          </span>
+        ) : startupListStatus?.kind === "update" ? (
           <Button
             key="update"
             size="small"
             className={cx(css.StartupUpdate, css.ToolbarButton)}
             aria-label="Show updated list"
-            onClick={startupListUpdate.apply}
+            onClick={startupListStatus.apply}
           >
             Update
           </Button>

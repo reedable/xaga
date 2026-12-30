@@ -83,18 +83,21 @@ function getEmptyMessage(filter: CollectionFilter): string {
   return filter === "all" ? "No items" : `No ${filter} items`;
 }
 
-/** Set only when the live list differs from the restored one. */
-export type StartupListUpdate = { apply: () => void };
+export type StartupListStatus =
+  | { kind: "checking" }
+  | { kind: "update"; apply: () => void };
 
 /** Keeps the browser's own menu from opening where Xaga offers none. */
 const noContextMenu = {
   onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
 };
 
+const checkingStartupList: StartupListStatus = { kind: "checking" };
+
 type EntityListProps = {
   startupView?: StartupView;
   newFeed?: NewFeedList;
-  onStartupUpdateChange?: (update?: StartupListUpdate) => void;
+  onStartupStatusChange?: (update?: StartupListStatus) => void;
   filter: CollectionFilter;
   /** Saved with the startup view; the Sidebar renders the panel. */
   className?: string;
@@ -108,7 +111,7 @@ type EntityListProps = {
 export function EntityList({
   startupView,
   newFeed,
-  onStartupUpdateChange,
+  onStartupStatusChange,
   filter,
   className,
   isSelectableHeader,
@@ -279,14 +282,14 @@ export function EntityList({
     return () => cancelAnimationFrame(frame);
   }, [applyStartupResult, comparison, restoredScrolling, restoredView]);
   const hasStartupUpdate = !!restoredView && comparison?.kind === "different";
-  const startupUpdate = useMemo<StartupListUpdate | undefined>(
-    () => (hasStartupUpdate ? { apply: applyUpdate } : undefined),
-    [applyUpdate, hasStartupUpdate]
-  );
+  const startupStatus = useMemo<StartupListStatus | undefined>(() => {
+    if (startupPending) return checkingStartupList;
+    if (hasStartupUpdate) return { kind: "update", apply: applyUpdate };
+  }, [applyUpdate, hasStartupUpdate, startupPending]);
   useLayoutEffect(() => {
-    onStartupUpdateChange?.(startupUpdate);
-    return () => onStartupUpdateChange?.(undefined);
-  }, [onStartupUpdateChange, startupUpdate]);
+    onStartupStatusChange?.(startupStatus);
+    return () => onStartupStatusChange?.(undefined);
+  }, [onStartupStatusChange, startupStatus]);
 
   const recordViewport = useStartupViewSnapshot(
     data,

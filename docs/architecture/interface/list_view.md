@@ -477,9 +477,10 @@ an enabled index is initializing. The main WebView reads the open library's
 snapshot once and applies its filter to the sidebar and the
 ListView. It shows the rows of a matching snapshot, or the message of an empty
 list if there are none, and defers the live list query until initialization
-settles. The restored list usually equals the live one, so nothing says that it
-was restored or is being checked. Without a snapshot the list shows
-**Initializing list…**.
+settles. The restored list usually equals the live one, so nothing in it
+says that it was restored. Without a snapshot the list shows
+**Initializing list…**. The sidebar shows **Updating…** during the check, unless
+the library is read-only.
 
 Restored rows open the current stored article by ID. An unavailable file is
 reported in the reading pane. Activating a restored row does not fall back to
@@ -493,7 +494,7 @@ the snapshot has. Changes outside that window have no effect on the
 comparison. The existing list query still materializes its normal result.
 Changing collection or filters discards the comparison.
 
-When the rows match, the live list replaces the restored one without a notice,
+When the rows match, **Updating…** disappears and the live list replaces the restored one without a notice,
 after any scroll ends. It keeps the scroll position and focus. If the rows differ,
 **Update** appears in the sidebar, or above the restored rows when the sidebar is hidden or shows the read-only lock. Activating
 **Update** applies the checked result without writing to the library, keeps the

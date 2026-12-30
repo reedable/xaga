@@ -25,7 +25,7 @@ import EditFeedDialog from "./components/dialogs/EditFeedDialog";
 import EditTopicDialog from "./components/dialogs/EditTopicDialog";
 import {
   EntityList,
-  type StartupListUpdate,
+  type StartupListStatus,
 } from "./components/list/EntityList";
 import { saveNewFeedList } from "./components/list/newFeedList";
 import { useRestoreStartupView } from "./components/list/useRestoreStartupView";
@@ -78,8 +78,8 @@ export function AppLayout({
   const { filter, setFilter, setLibraryFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
   const startupView = useRestoreStartupView(setFilter, setLibraryFilter);
-  const [startupListUpdate, setStartupListUpdate] =
-    useState<StartupListUpdate>();
+  const [startupListStatus, setStartupListStatus] =
+    useState<StartupListStatus>();
   const appRef = useRef<HTMLDivElement>(null);
   const readingSpaceRef = useRef<HTMLDivElement>(null);
   const sidebarWidth = useRef(0);
@@ -366,7 +366,7 @@ export function AppLayout({
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
-                startupListUpdate={startupListUpdate}
+                startupListStatus={startupListStatus}
                 historyYears={
                   readingHistory?.enabled
                     ? (readingHistory.years ?? [])
@@ -398,7 +398,7 @@ export function AppLayout({
             <EntityList
               startupView={startupView}
               newFeed={newFeed}
-              onStartupUpdateChange={setStartupListUpdate}
+              onStartupStatusChange={setStartupListStatus}
               filter={filter}
               className={css.EntityList}
               isSelectableHeader={autoHideSidebar || !showSidebar}
