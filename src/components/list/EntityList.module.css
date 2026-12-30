@@ -212,6 +212,12 @@
         scroll-margin-top: 2rem;
         padding: 0.5rem 0.75rem;
 
+        /* The article that an open context menu acts on, as in Mail. */
+        &[data-menu-open] {
+          outline: 0.125rem solid var(--accent);
+          outline-offset: -0.125rem;
+        }
+
         &:hover {
           background-color: var(--fill-hover);
         }
