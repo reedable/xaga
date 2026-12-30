@@ -16,6 +16,7 @@ import type { SmartFolder, SmartFolderEdit } from "../smartFolders";
 import { debounced } from "../utils/Decorator";
 import {
   SmartFoldersContext,
+  type SmartFoldersContextValue,
   type SmartFolderStatus,
 } from "./SmartFoldersContext";
 
@@ -31,7 +32,13 @@ export default function SmartFoldersProvider({
   const [folders, setFolders] = useState<SmartFolder[]>([]);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [status, setStatus] = useState(new Map<string, SmartFolderStatus>());
-  const [editing, setEditing] = useState<SmartFolder | null>();
+  const [{ editing, onCreated }, setEditor] = useState<
+    Pick<SmartFoldersContextValue, "editing" | "onCreated">
+  >({ editing: undefined });
+  const setEditing = useCallback<SmartFoldersContextValue["setEditing"]>(
+    (editing, onCreated) => setEditor({ editing, onCreated }),
+    []
+  );
   const [revision, setRevision] = useState(0);
 
   const refresh = useCallback(async () => {
@@ -121,10 +128,20 @@ export default function SmartFoldersProvider({
       hasLoaded: indexing && hasLoaded,
       status,
       editing,
+      onCreated,
       setEditing,
       editSmartFolder,
     }),
-    [indexing, folders, hasLoaded, status, editing, editSmartFolder]
+    [
+      indexing,
+      folders,
+      hasLoaded,
+      status,
+      editing,
+      onCreated,
+      setEditing,
+      editSmartFolder,
+    ]
   );
   return (
     <SmartFoldersContext.Provider value={value}>

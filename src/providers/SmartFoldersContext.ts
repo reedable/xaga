@@ -15,7 +15,12 @@ export type SmartFoldersContextValue = {
   status: ReadonlyMap<string, SmartFolderStatus>;
   /** `null` creates a folder; `undefined` means the editor is closed. */
   editing: SmartFolder | null | undefined;
-  setEditing: (folder: SmartFolder | null | undefined) => void;
+  /** Runs with the ID of the folder that the open editor creates. */
+  onCreated?: (id: string) => Promise<void>;
+  setEditing: (
+    folder: SmartFolder | null | undefined,
+    onCreated?: (id: string) => Promise<void>
+  ) => void;
   editSmartFolder: (edit: SmartFolderEdit) => Promise<void>;
 };
 

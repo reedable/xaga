@@ -675,7 +675,8 @@ the window taller to see the favorites beneath them.
 
 A Smart Folder lists the articles and annotations that match criteria you choose.
 
-1. Click **New**, the **+** at the top of the sidebar, and choose **New Smart Folder…**.
+1. Click **New**, the **+** at the top of the sidebar, and choose **New Smart Folder…**. To
+   create it in a folder in Favorites, right-click that folder and choose **New Smart Folder…**.
 2. Enter a **Name**, which is required. Every criterion is optional: choose any
    of Topics, Tags, read status, and colors. A criterion
    left empty or on **Any** does not restrict the results, and a result must match

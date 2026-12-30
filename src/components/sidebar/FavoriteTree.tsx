@@ -33,7 +33,7 @@ import {
 } from "../../favorites";
 import { useSmartFolders } from "../../providers/SmartFoldersContext";
 import { useFavorites } from "../../providers/FavoritesContext";
-import { errorCode, errorMessage } from "../../platform/errors";
+import { errorCode, errorMessage, isAppError } from "../../platform/errors";
 import { usePlatform } from "../../platform/Platform";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -249,6 +249,24 @@ export default function FavoriteTree({
     }
   }
 
+  /** A Smart Folder is created at the top level, and stays there if this fails. */
+  async function placeSmartFolder(id: string, parent: string) {
+    try {
+      await organizeFavorites({
+        action: "move",
+        node: { type: "smart-folder", id },
+        parent,
+      });
+      expand(parent, true);
+    } catch (error) {
+      pushError({
+        code: "app:error",
+        message: `The Smart Folder was created at the top level of Favorites. It could not be put in the folder. ${errorMessage(error)}`,
+        detail: isAppError(error) ? error.detail : "",
+      });
+    }
+  }
+
   /** A folder or a Smart Folder is a record that exists only in Favorites. */
   async function deleteNode({ reference }: ResolvedFavoriteNode) {
     const deleted =
@@ -454,6 +472,20 @@ export default function FavoriteTree({
             }}
           >
             New Folder…
+          </MenuItem>,
+          <MenuItem
+            data-testid="add-smart-folder"
+            key="add-smart-folder"
+            disabled={readOnly || busy}
+            onClick={() => {
+              if (actionMenu?.reference.type !== "group") return;
+              const parent = actionMenu.reference.id;
+              // The dialog keeps the focus only if the menu closes first.
+              rowMenu.close();
+              setEditing(null, (id) => placeSmartFolder(id, parent));
+            }}
+          >
+            New Smart Folder…
           </MenuItem>,
           <MenuItem
             data-testid="rename-group"
