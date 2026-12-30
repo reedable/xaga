@@ -291,6 +291,10 @@ criteria edits, removal, the Tag deletion warning and the folder's updated
 criteria, and Back past a deleted folder. The capture platform does not verify
 native persistence or the creation journal.
 
+`e2e/folder-menu-smart-folder.spec.ts` creates Smart Folders from the menus of a top-level, a
+nested, and a collapsed folder, and checks that each is in that folder and that canceling
+leaves nothing behind. Component tests cover a Smart Folder that cannot be created or moved.
+
 `e2e/dialog-initial-focus.spec.ts` checks that the dialogs for folders, Smart Folders, Topics,
 Feeds, Tags, and favorites open with their first field focused, from the add menu, the context
 menus, and Share, and that closing a folder dialog returns focus to the folder's row.
