@@ -112,6 +112,7 @@ createRoot(document.querySelector("#counts")!).render(
             libraryFilter: { tagIds: [], text: "" },
             libraryFiltering: false,
             setLibraryFilter: () => {},
+            heldOrder: { settlesAt: 0, sections: new Map() },
           },
         },
         createElement(IndexStatusProvider, {

@@ -5,7 +5,12 @@ Entry's read/unread state changes its appearance without removing it
 from the current list, even when the list was opened with the Unread filter.
 Assigning, recoloring, or deleting an article bookmark likewise updates the
 displayed article without changing which articles are in the list, including a Site’s Saved list.
-Explicit navigation or changing the filter establishes a new list.
+Explicit navigation, changing the filter, or the list's own refresh button establishes a
+new list. Reading the open list again for another reason, such as a Feed refresh from the
+sidebar, an index notification, or a bookmark import, adds new items and keeps the listed
+ones that no longer match the filter, in place (`keepListedRows.ts`). This applies to
+every Collection. Marking articles as read from their
+[context menu](#article-context-menu) removes them.
 
 The ListView follows the [collection
 filter](../library/favorites.md#collection-filter), the one Unread, Saved, or All choice
@@ -157,6 +162,16 @@ Sidebar collection does, without selecting or opening the article. It offers:
   Read** does.
 - **Add to Favorites…** or **Move in Favorites…**, absent while indexing is off.
 
+Under Unread, the first two remove the articles that they mark, because the user is done
+with them. Each row first shows for 0.8 seconds that it is read, then
+[closes](../../conventions/interface/motion.md). An article that could not be saved, was
+already read, or is marked as unread again before then stays. The next article stays in
+view and takes the focus. Other ways to mark articles as read keep them in the list. An
+article-scoped list ignores the filter and keeps its article.
+
+While the menu is open, an accent outline marks its article, as in the
+[Sidebar](app_layout.md).
+
 A read-only library disables every item. Annotations, articles in Trash, and the
 saved startup list have no context menu.
 
@@ -164,7 +179,7 @@ A date heading opens a menu with **Mark Above as Read**, which marks the unread
 articles above the heading and none below it (`DateGroupContextMenu.tsx`). The first
 heading has nothing above it and has no menu. The heading is still not a tab stop.
 From the keyboard, **Mark This and Above as Read** on the last article above the
-heading makes the same change.
+heading marks the same articles. **Mark Above as Read** keeps them in the list.
 
 ## Date groups
 
@@ -345,8 +360,8 @@ Opening a Smart Folder favorite lists its evaluated members under the current
 collection filter, which opening it does not change.
 
 Membership is fixed until the user changes a filter, refreshes, saves the
-folder's criteria, or a Feed refresh reloads the list. Reading and color changes
-update the displayed rows.
+folder's criteria, or a Feed refresh reads the list again, which only adds rows. Reading
+and color changes update the displayed rows.
 
 Deleting or merging a Tag updates the folders that reference it, and the list of
 folders refreshes when the Tag changes. A folder left with no criteria lists every

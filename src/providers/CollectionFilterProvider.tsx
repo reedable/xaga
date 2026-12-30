@@ -5,6 +5,8 @@ import { useIndexStatus } from "./IndexStatusContext";
 import { useErrorSink } from "../hooks/useErrorSink";
 import { subscribe } from "../hooks/useEvents";
 import { usePlatform } from "../platform/Platform";
+import { onSavedStateChanged } from "../events/savedChanges";
+import { startHeldOrder } from "../utils/heldOrder";
 import { CollectionFilterContext } from "./CollectionFilterContext";
 
 /**
@@ -39,6 +41,21 @@ export function CollectionFilterProvider({
       ? filter
       : null;
   const countAll = counted && filter === "all" && !libraryFiltering;
+  const heldOrder = useMemo(
+    startHeldOrder,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Another filter orders again.
+    [filter, libraryFilter]
+  );
+  useEffect(() => {
+    const settle = () => {
+      heldOrder.settlesAt = 0;
+    };
+    const stops = [
+      subscribe(() => platform.onUnreadChanged(settle)),
+      onSavedStateChanged(platform, settle),
+    ];
+    return () => stops.forEach((stop) => stop());
+  }, [platform, heldOrder]);
   const value = useMemo(
     () => ({
       filter,
@@ -48,8 +65,9 @@ export function CollectionFilterProvider({
       libraryFilter,
       setLibraryFilter,
       libraryFiltering,
+      heldOrder,
     }),
-    [filter, countKind, countAll, libraryFilter, libraryFiltering]
+    [filter, countKind, countAll, libraryFilter, libraryFiltering, heldOrder]
   );
   return (
     <CollectionFilterContext.Provider value={value}>

@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import type { CollectionFilter, CountKind } from "../collectionFilter";
 import type { LibraryFilter } from "../libraryFilter";
+import type { HeldOrder } from "../utils/heldOrder";
 
 export type CollectionFilterContextValue = {
   filter: CollectionFilter;
@@ -18,6 +19,8 @@ export type CollectionFilterContextValue = {
   ) => void;
   /** Whether the library filter is set and the index can match it. */
   libraryFiltering: boolean;
+  /** Where the current filter placed Collections. Changing the filter renews it. */
+  heldOrder: HeldOrder;
 };
 
 export const CollectionFilterContext =

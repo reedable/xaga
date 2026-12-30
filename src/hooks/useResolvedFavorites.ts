@@ -9,7 +9,12 @@ import { useFavorites } from "../providers/FavoritesContext";
 import { useCollectionFilter } from "./useCollectionFilter";
 import { useHistoryCounts } from "../providers/HistoryCountsContext";
 import { findCounts } from "../utils/collectionCounts";
-import { projectFavoriteTree } from "../utils/projectFavoriteTree";
+import {
+  favoriteReference,
+  projectFavoriteTree,
+} from "../utils/projectFavoriteTree";
+import { favoriteKey } from "../favorites";
+import { holdPlaces } from "../utils/heldOrder";
 import FeedsContext from "../providers/FeedsContext";
 import TopicsContext from "../providers/TopicsContext";
 import SitesContext from "../providers/SitesContext";
@@ -29,7 +34,7 @@ export function useResolvedFavorites() {
   const entries = useFavoriteEntries();
   const { tree, favorites } = useFavorites();
   const historyEnabled = useHistoryNavigation()?.enabled ?? false;
-  const { countKind } = useCollectionFilter();
+  const { countKind, heldOrder } = useCollectionFilter();
   const feeds = useContext(FeedsContext);
   const topics = useContext(TopicsContext);
   const sites = useContext(SitesContext);
@@ -156,16 +161,37 @@ export function useResolvedFavorites() {
       tagState?.hasLoaded,
     ]
   );
-  const hierarchy = useMemo(
-    () =>
-      projectFavoriteTree(
-        tree,
-        targets,
-        countKind,
-        pending,
-        (target) => target.type !== "history" || historyEnabled
-      ),
-    [tree, targets, countKind, pending, historyEnabled]
-  );
+  const hierarchy = useMemo(() => {
+    const listed = !favorites.some(pending);
+    const counted = !targets.some(
+      (target) => "countPending" in target && target.countPending
+    );
+    return projectFavoriteTree(
+      tree,
+      listed
+        ? holdPlaces(
+            heldOrder,
+            "favorites",
+            targets,
+            (target) => favoriteKey(favoriteReference(target)),
+            countKind
+          )
+        : targets,
+      countKind,
+      pending,
+      (target) => target.type !== "history" || historyEnabled,
+      // A folder's total is known once every favorite in it is counted.
+      (folders, parent) =>
+        listed && counted
+          ? holdPlaces(
+              heldOrder,
+              `favorites:${parent}`,
+              folders,
+              ({ reference }) => favoriteKey(reference),
+              countKind
+            )
+          : folders
+    );
+  }, [tree, favorites, targets, countKind, heldOrder, pending, historyEnabled]);
   return { targets, missing, pending, hierarchy };
 }

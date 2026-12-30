@@ -87,6 +87,12 @@
     padding-inline: 0.5rem 0.25rem;
     width: auto;
 
+    /* The row that an open context menu acts on, as in Finder. */
+    &[data-menu-open] {
+      outline: 0.125rem solid var(--accent);
+      outline-offset: -0.125rem;
+    }
+
     &:hover {
       background-color: var(--fill-hover);
     }

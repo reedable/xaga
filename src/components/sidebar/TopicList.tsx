@@ -1,15 +1,16 @@
 import { TopicIcon } from "../collectionIcons";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import { type Topic } from "../../types";
-import { sortCollections } from "../../utils/collectionCounts";
+import { countMatching, sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import type { AddAction } from "./SidebarAddControl";
 import SidebarEntity from "./SidebarEntity";
 import CollectionContextMenu from "./CollectionContextMenu";
 import RowCount from "./RowCount";
+import { NameHighlightContext } from "./NameHighlightContext";
 
 type TopicListProps = {
   isExpanded?: boolean;
@@ -30,6 +31,7 @@ export default function TopicList({
   const { selectCollection } = useRouter();
   const { listedId } = useOpenCollection();
   const { countKind } = useCollectionFilter();
+  const nameText = useContext(NameHighlightContext);
   const sortedTopics = useMemo(
     () => sortCollections(topics, countKind),
     [countKind, topics]
@@ -38,7 +40,7 @@ export default function TopicList({
   return (
     <ExpandableList
       section="topics"
-      count={topics.length}
+      count={countMatching(topics, countKind, nameText)}
       label="Topics"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}

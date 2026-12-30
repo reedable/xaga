@@ -203,13 +203,21 @@ test("unread collection filtering follows live counts and preserves the open Top
   const garden = "A garden for every season";
   await openArticle(page, garden);
   const articleUrl = page.url();
-  await expect(topic).toHaveCount(0);
+  // The Topic has nothing unread, and keeps its place without a number.
+  const count = topic.locator("..").locator("[data-collection-count]");
+  await expect(count).toHaveCount(0);
+  await expect(topic).toHaveAttribute("aria-current", "true");
   await expect(articleButton(page, "Following the water")).toHaveCount(0);
   await expect(articleButton(page, garden)).toBeVisible();
 
   await shareAction(page, "toggle-read");
-  await expect(topic).toHaveAttribute("aria-current", "true");
+  await expect(count).toHaveCount(1);
   await shareAction(page, "toggle-read");
+  await expect(count).toHaveCount(0);
+  await expect(topic).toBeVisible();
+  // It leaves when the filter changes, and the article stays open.
+  await selectFilter(page, "all");
+  await selectFilter(page, "unread");
   await expect(topic).toHaveCount(0);
   await expect(page).toHaveURL(articleUrl);
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(

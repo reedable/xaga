@@ -182,6 +182,28 @@
         right: 1.25rem;
       }
 
+      /* A row that closes before it is removed. Virtuoso needs it to have a height. */
+      &.Leaving {
+        display: grid;
+        grid-template-rows: 0fr;
+        min-height: 1px;
+        opacity: 0;
+
+        @media (prefers-reduced-motion: no-preference) {
+          animation: leave 250ms ease-in-out;
+        }
+
+        .ListItemButton {
+          min-height: 0;
+          overflow: hidden;
+          padding-block: 0;
+
+          @media (prefers-reduced-motion: no-preference) {
+            animation: leave-padding 250ms ease-in-out;
+          }
+        }
+      }
+
       .ListItemButton {
         align-items: flex-start;
         border-radius: var(--radius-row);
@@ -189,6 +211,12 @@
         /* Keep a row that receives focus clear of the pinned date heading. */
         scroll-margin-top: 2rem;
         padding: 0.5rem 0.75rem;
+
+        /* The article that an open context menu acts on, as in Mail. */
+        &[data-menu-open] {
+          outline: 0.125rem solid var(--accent);
+          outline-offset: -0.125rem;
+        }
 
         &:hover {
           background-color: var(--fill-hover);
@@ -279,4 +307,17 @@
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+@keyframes leave {
+  from {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+@keyframes leave-padding {
+  from {
+    padding-block: 0.5rem;
+  }
 }

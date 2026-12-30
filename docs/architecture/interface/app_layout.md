@@ -73,7 +73,8 @@ selector are retained. The selector is a multiple-choice
 Feed, Topic, Site, Tag, History, and Favorites rows in the Sidebar have no actions
 button. A secondary click, Control-click, or the Menu key or Shift+F10 on the
 focused row opens a context menu (`useRowContextMenu`) at the pointer or the row,
-without selecting the row. Escape or an outside click closes it and returns focus
+without selecting the row. An accent outline marks the row while its menu is open
+(`data-menu-open`). Escape or an outside click closes it and returns focus
 to the row. An article in the ListView opens its own
 [context menu](list_view.md#article-context-menu) the same way. The menu of a
 collection is a convenience that offers no action that deletes a
@@ -86,7 +87,9 @@ and Imported, and for a History Collection while indexing is off. It marks the a
 that opening the Collection would list under the current
 [collection and library filters](../library/favorites.md#collection-filter), without
 opening it, and saves them with `mark_entries_read`. A read-only library disables it, as
-does a complete index that counts nothing to mark.
+does a complete index that counts nothing to mark. The menu of Trash offers only **Empty
+Trash…**, with the confirmation of the [ListView
+footer](list_view.md#footer-bulk-actions) (`useEmptyTrash`).
 
 The remaining `ReadingSpace` container has a zero minimum width so flex content
 cannot impose its intrinsic width on the surrounding columns. Its inner width,

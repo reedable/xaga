@@ -284,7 +284,7 @@ export interface Platform {
   markEntriesRead(
     signal: AbortSignal,
     ids: string[]
-  ): Promise<import("./errors").AppError[]>;
+  ): Promise<(import("./errors").AppError & { target: Entry["id"] })[]>;
   markEntryUnread(signal: AbortSignal, id: string): Promise<Entry>;
 
   // Articles

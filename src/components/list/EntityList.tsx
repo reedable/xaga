@@ -293,6 +293,9 @@ export function EntityList({
     listLoading,
     handleMarkEntriesRead,
     markEntriesRead,
+    markListedEntriesRead,
+    leavingIds,
+    rowAfterRemoval,
     markEntryUnread,
     historyPeriod,
     findVisitedAt,
@@ -435,6 +438,33 @@ export function EntityList({
     return registerReturnFocus(returnFocus, restore);
   }, [returnFocus, displayEntities, state.entryId, showingStartupView]);
 
+  // Removing rows moves the ones below them, which could leave the user's place
+  // out of view and without focus. Virtuoso renders the shorter list first.
+  const handledRemoval = useRef(rowAfterRemoval);
+  useEffect(() => {
+    if (!rowAfterRemoval || handledRemoval.current === rowAfterRemoval) return;
+    handledRemoval.current = rowAfterRemoval;
+    const { id } = rowAfterRemoval;
+    const index = displayEntities.findIndex((entity) => entity.id === id);
+    requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      const takesFocus =
+        focused === document.body ||
+        [...itemRefs.current.values()].some((row) => row === focused);
+      if (id === undefined || index < 0) {
+        if (takesFocus) headerRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      virtuosoRef.current?.scrollIntoView({
+        index,
+        behavior: "auto",
+        done: () => {
+          if (takesFocus) itemRefs.current.get(id)?.focus();
+        },
+      });
+    });
+  }, [rowAfterRemoval, displayEntities]);
+
   // Up/Down move the selection to the adjacent visible entity, clamped at both
   // ends (no wrap). Selecting reuses selectEntity, so it loads the entity's content
   // and pushes history exactly like a click; the newly selected row is then
@@ -570,6 +600,7 @@ export function EntityList({
     <EntityListRow
       entity={entity}
       inTrash={isInTrash(entity)}
+      leaving={leavingIds.has(entity.id)}
       contextMenu={
         isEntry(entity) && !isInTrash(entity)
           ? articleMenu.bind(entity)
@@ -788,7 +819,7 @@ export function EntityList({
           entry={menuEntry}
           menu={articleMenu}
           unreadThroughEntry={unreadAbove(menuEntry.id, true)}
-          onMarkRead={(ids) => void markEntriesRead(ids)}
+          onMarkRead={(ids) => void markListedEntriesRead(ids, menuEntry.id)}
           onMarkUnread={(id) => void markEntryUnread(id)}
         />
       )}

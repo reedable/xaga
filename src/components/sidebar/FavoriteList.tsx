@@ -8,6 +8,7 @@ import {
   type ResolvedFavorite,
 } from "../../utils/projectFavoriteTree";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { matchesPresentCount } from "../../utils/collectionCounts";
 import { favoriteArticleId } from "../../collections";
 import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
@@ -98,7 +99,14 @@ export default function FavoriteList({
           section="favorites"
           className={css.FavoriteList}
           count={countFavorites(
-            filtering ? filterFavoriteTree(nodes, filter, countKind) : nodes
+            filtering
+              ? filterFavoriteTree(
+                  nodes,
+                  filter,
+                  countKind,
+                  matchesPresentCount
+                )
+              : nodes
           )}
           label="Favorites"
           isExpanded={isExpanded}

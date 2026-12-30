@@ -86,14 +86,15 @@ test("marks All Items from the keyboard and keeps the open list", async ({
   await expect(articleButton(page, water)).toBeVisible();
 });
 
-test("offers Imported a menu and Trash none", async ({ page }) => {
+test("is offered for Imported and not for Trash", async ({ page }) => {
   await startCapture(page);
   await control(page, "button", "imported").click({ button: "right" });
   await expect(markAll(page)).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await control(page, "button", "trash").click({ button: "right" });
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(markAll(page)).toHaveCount(0);
 });
 
 test("leaves unread what the library filter hides", async ({ page }) => {

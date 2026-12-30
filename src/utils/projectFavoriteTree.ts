@@ -17,10 +17,11 @@ import {
   normalizeNameText,
   sortCollections,
   type Counted,
+  type HeldPlace,
 } from "./collectionCounts";
 
 /** The Collection or article that a favorite refers to. */
-export type ResolvedFavorite =
+export type ResolvedFavorite = { held?: HeldPlace } & (
   | (Collection &
       Countable & {
         readonly __kind: "feed" | "topic" | "site" | "tag" | "smart-folder";
@@ -29,7 +30,8 @@ export type ResolvedFavorite =
         unavailable?: boolean;
       })
   | HistoryCollection
-  | (Entry & Countable);
+  | (Entry & Countable)
+);
 /** A group's counts are the sums of its children's. Articles contribute zero. */
 export type ResolvedFavoriteNode = Counted & {
   reference: FavoriteNodeRef;
@@ -67,56 +69,66 @@ export function projectFavoriteTree(
   targets: ResolvedFavorite[],
   countKind: CountKind | null,
   pending: (target: FavoriteTarget) => boolean,
-  visible: (target: FavoriteTarget) => boolean = () => true
+  visible: (target: FavoriteTarget) => boolean = () => true,
+  /** Keeps the folders within a parent in place. */
+  holdFolders: (
+    folders: ResolvedFavoriteNode[],
+    parent: string
+  ) => ResolvedFavoriteNode[] = (folders) => folders
 ): ResolvedFavoriteNode[] {
   const resolved = new Map(
     targets.map((target) => [favoriteKey(favoriteReference(target)), target])
   );
-  function visit(nodes: FavoriteNode[]): ResolvedFavoriteNode[] {
-    const sorted = sortCollections(
-      nodes
-        .filter((node) => node.type === "group" || visible(node))
-        .map((node): ResolvedFavoriteNode => {
-          if (node.type === "group") {
-            const children = visit(node.children);
-            return {
-              reference: { type: "group", id: node.id },
-              title: node.title,
-              entryCount: sum(children, "entryCount"),
-              unreadCount: sum(children, "unreadCount"),
-              savedCount: sum(children, "savedCount"),
-              matchCount: sumMatches(children),
-              children,
-            };
-          }
-          const target = resolved.get(favoriteKey(node));
-          const counted = node.type === "entry" ? undefined : target;
+  function visit(nodes: FavoriteNode[], parent = ""): ResolvedFavoriteNode[] {
+    const resolvedNodes = nodes
+      .filter((node) => node.type === "group" || visible(node))
+      .map((node): ResolvedFavoriteNode => {
+        if (node.type === "group") {
+          const children = visit(node.children, node.id);
           return {
-            reference: node,
-            target,
-            title:
-              target?.title ??
-              (pending(node) ? "Loading Favorite…" : "Favorite Unavailable"),
-            entryCount: counted?.entryCount ?? 0,
-            unreadCount: counted?.unreadCount ?? 0,
-            savedCount: counted?.savedCount ?? 0,
-            matchCount:
-              counted && "matchCount" in counted
-                ? counted.matchCount
-                : undefined,
-            countPending:
-              counted && "countPending" in counted
-                ? counted.countPending
-                : undefined,
-            pending: !target && pending(node),
+            reference: { type: "group", id: node.id },
+            title: node.title,
+            entryCount: sum(children, "entryCount"),
+            unreadCount: sum(children, "unreadCount"),
+            savedCount: sum(children, "savedCount"),
+            matchCount: sumMatches(children),
+            children,
           };
-        }),
-      countKind
-    );
+        }
+        const target = resolved.get(favoriteKey(node));
+        const counted = node.type === "entry" ? undefined : target;
+        return {
+          reference: node,
+          target,
+          title:
+            target?.title ??
+            (pending(node) ? "Loading Favorite…" : "Favorite Unavailable"),
+          entryCount: counted?.entryCount ?? 0,
+          unreadCount: counted?.unreadCount ?? 0,
+          savedCount: counted?.savedCount ?? 0,
+          matchCount:
+            counted && "matchCount" in counted ? counted.matchCount : undefined,
+          countPending:
+            counted && "countPending" in counted
+              ? counted.countPending
+              : undefined,
+          held: counted?.held,
+          pending: !target && pending(node),
+        };
+      });
     // Folders follow, so an expanded one cannot push its siblings out of view.
     return [
-      ...sorted.filter((node) => !node.children),
-      ...sorted.filter((node) => node.children),
+      ...sortCollections(
+        resolvedNodes.filter((node) => !node.children),
+        countKind
+      ),
+      ...sortCollections(
+        holdFolders(
+          resolvedNodes.filter((node) => node.children),
+          parent
+        ),
+        countKind
+      ),
     ];
   }
   return visit(nodes);
@@ -129,7 +141,8 @@ export function projectFavoriteTree(
 function filterFavoriteTreeByCountOrName(
   nodes: ResolvedFavoriteNode[],
   countKind: CountKind | null,
-  text: string
+  text: string,
+  matches: typeof matchesCount
 ): ResolvedFavoriteNode[] {
   return nodes.flatMap((node) => {
     if (nameMatches(node.title, text)) return [node];
@@ -137,7 +150,8 @@ function filterFavoriteTreeByCountOrName(
       const children = filterFavoriteTreeByCountOrName(
         node.children,
         countKind,
-        text
+        text,
+        matches
       );
       return children.length ? [{ ...node, children }] : [];
     }
@@ -145,8 +159,8 @@ function filterFavoriteTreeByCountOrName(
       !!countKind &&
       (node.reference.type === "entry" ||
         (node.reference.type === "history"
-          ? matchesHistoryCount(node, countKind)
-          : matchesCount(node, countKind)));
+          ? matchesHistoryCount(node, countKind, matches)
+          : matches(node, countKind)));
     return counted ||
       (!node.target && nameMatches(favoriteKey(node.reference), text))
       ? [node]
@@ -171,10 +185,11 @@ export function countFavorites(nodes: ResolvedFavoriteNode[]): number {
 export function filterFavoriteTree(
   nodes: ResolvedFavoriteNode[],
   text: string,
-  countKind: CountKind | null = null
+  countKind: CountKind | null = null,
+  matches = matchesCount
 ): ResolvedFavoriteNode[] {
   const normalized = normalizeNameText(text);
   return countKind || normalized
-    ? filterFavoriteTreeByCountOrName(nodes, countKind, normalized)
+    ? filterFavoriteTreeByCountOrName(nodes, countKind, normalized, matches)
     : nodes;
 }

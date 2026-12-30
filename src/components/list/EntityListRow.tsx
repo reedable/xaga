@@ -9,6 +9,8 @@ import colorCss from "../../colors.module.css";
 type RowProps = {
   entity: ManagedEntity;
   inTrash?: boolean;
+  /** Closes the row before it is removed. */
+  leaving?: boolean;
   selected: boolean;
   tabIndex: number;
   rowRef: React.Ref<HTMLDivElement>;
@@ -20,6 +22,7 @@ type RowProps = {
 export function EntityListRow({
   entity,
   inTrash,
+  leaving,
   selected,
   tabIndex,
   rowRef,
@@ -28,7 +31,11 @@ export function EntityListRow({
   contextMenu,
 }: RowProps) {
   return (
-    <div key={entity.id} className={css.ListEntity} {...contextMenu}>
+    <div
+      key={entity.id}
+      className={cx(css.ListEntity, leaving && css.Leaving)}
+      {...contextMenu}
+    >
       <ListItemButton
         data-bookmark-color={isEntry(entity) ? (entity.color ?? "") : undefined}
         ref={rowRef}

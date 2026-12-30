@@ -152,10 +152,13 @@ test("Tags count, order and hide by the current filter", async ({
   await selectFilter(page, "unread");
   await expect(tags).toHaveText(["Outdoors"]);
   await expectCountToMatchList(page, tags.filter({ hasText: "Outdoors" }));
-  // The open Tag stays open, and leaves the Sidebar, when it stops matching.
+  // A Tag that stops matching stays until the filter changes.
   await openArticle(page, garden);
-  await expect(tags).toHaveCount(0);
+  await expect(tags).toHaveText(["Outdoors"]);
   await expect(articleButton(page, garden)).toBeVisible();
+  await selectFilter(page, "saved");
+  await selectFilter(page, "unread");
+  await expect(tags).toHaveCount(0);
 });
 
 test("History counts and filters every period and keeps its visit order", async ({

@@ -209,6 +209,9 @@ article above it in the list, including those you have scrolled past. In a list
 grouped by date, right-click a date and choose **Mark Above as Read** to mark
 everything above that date. The first date has nothing above it, so it has no menu.
 
+With **Unread** chosen, **Mark as Read** and **Mark This and Above as Read** in an
+article's menu also take the articles they mark out of the list, after a moment.
+
 To mark a whole collection, open it and choose **Mark All Read** below the list. To do it
 without opening the collection, right-click it in the sidebar and choose **Mark All as
 Read**. Both mark only the articles that the collection lists under your **All**,
@@ -286,7 +289,8 @@ one and choose **Restore**, beside **In Trash** to the right of the article view
 menu, to return it to your library.
 Choose **Empty Trash…** in the footer of the list, where **Mark All Read** appears
 in other lists, and review the count before confirming permanent deletion of
-the articles, their annotations, and their reading history.
+the articles, their annotations, and their reading history. You can also right-click
+**Trash** in the sidebar and choose **Empty Trash…**.
 
 ## Adjust the columns and Search
 
@@ -546,9 +550,12 @@ with the same count are listed by name, and History keeps its order. Under
 **Favorites** and inside each folder, favorites are listed before folders, so
 opening a folder does not push them out of view. A favorite
 folder shows the total for the favorites inside it, and is hidden when none of them
-match. **All Items**, **Imported**, **Trash**, and article favorites always stay available. If a
-collection stops matching while you have it open, its list and the reading pane stay
-open. Selecting another collection keeps your choice.
+match. **All Items**, **Imported**, **Trash**, and article favorites always stay available.
+Selecting another collection keeps your choice.
+
+The counts update as you read, but collections keep their places until you change the
+filter. One with nothing left to read stays, without a number, and one that gains its first
+matching item stays hidden. Choose another filter and return to sort and hide again.
 
 While [**Filter library**](#filter-the-library-by-tag-or-words) is active, each section header shows how many of its
 collections match in place of its arrow, and numbers of matches are bold. Point at the header to see the arrow. Favorites

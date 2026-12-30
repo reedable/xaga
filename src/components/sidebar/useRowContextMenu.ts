@@ -1,4 +1,9 @@
-import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import { flushSync } from "react-dom";
 
 type Opened<T> = {
@@ -34,6 +39,13 @@ export function useRowContextMenu<T = undefined>() {
   // The menu fades out after it closes, and its dialogs outlive it.
   const [latest, setLatest] = useState<Opened<T>>();
   if (opened && opened !== latest) setLatest(opened);
+
+  // Styles use this to show which row the open menu acts on.
+  const openedRow = opened?.focus;
+  useLayoutEffect(() => {
+    openedRow?.setAttribute("data-menu-open", "");
+    return () => openedRow?.removeAttribute("data-menu-open");
+  }, [openedRow]);
 
   /** `disabled` leaves the row's browser behavior alone. */
   function bind(value: T, disabled = false) {

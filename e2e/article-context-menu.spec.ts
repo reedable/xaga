@@ -38,15 +38,22 @@ test("changes an article's read status without opening it", async ({
   const markRead = await item(page, "article-toggle-read").textContent();
   await item(page, "article-toggle-read").click();
   await expect(page.getByRole("menu")).toHaveCount(0);
-  await expect(article).toBeFocused();
   await expect(unreadCount(page)).toHaveAttribute("data-collection-count", "1");
-  // The article stays in the open list.
-  await expect(article).toBeVisible();
+  // Unread no longer lists the article, and the next one takes its place.
+  await expect(article).toHaveCount(0);
+  await expect(articleButton(page, water)).toBeFocused();
+  await expectNothingOpened(page);
 
-  await page.keyboard.press("Shift+F10");
+  // All still lists it.
+  await selectFilter(page, "all");
+  await article.click({ button: "right" });
   await expect(item(page, "article-toggle-read")).not.toHaveText(markRead!);
   await item(page, "article-toggle-read").click();
-  await expect(unreadCount(page)).toHaveAttribute("data-collection-count", "2");
+  await expect(article).toBeFocused();
+  await page.keyboard.press("Shift+F10");
+  await expect(item(page, "article-toggle-read")).toHaveText(markRead!);
+  await item(page, "article-toggle-read").click();
+  await expect(article).toBeFocused();
   await expectNothingOpened(page);
 });
 
@@ -60,18 +67,93 @@ test("marks the chosen article and those above it, and nothing below", async ({
   await articleButton(page, garden).click({ button: "right" });
   await item(page, "article-mark-through-read").click();
   await expect(unreadCount(page)).toHaveAttribute("data-collection-count", "1");
+  await expect(articleButton(page, garden)).toHaveCount(0);
+  await expect(articleButton(page, water)).toBeVisible();
+  await selectFilter(page, "all");
   await articleButton(page, garden).click({ button: "right" });
-  await expect(item(page, "article-mark-through-read")).toBeDisabled();
   await item(page, "article-toggle-read").click();
+  await selectFilter(page, "unread");
   await expect(unreadCount(page)).toHaveAttribute("data-collection-count", "2");
-
   await articleButton(page, water).focus();
   await page.keyboard.press("ContextMenu");
   await item(page, "article-mark-through-read").click();
   await expect(unreadCount(page)).toHaveCount(0);
-  await expect(articleButton(page, garden)).toBeVisible();
-  await expect(articleButton(page, water)).toBeVisible();
+  await expect(articleButton(page, garden)).toHaveCount(0);
+  await expect(articleButton(page, water)).toHaveCount(0);
+  // The row that opened the menu is gone, so the header takes focus.
+  await expect(page.locator(":focus")).toHaveCount(1);
   await expectNothingOpened(page);
+});
+
+test("shows that an article is read before it leaves, and keeps one marked unread again", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await startCapture(page);
+  await selectFilter(page, "unread");
+  const article = articleButton(page, garden);
+  await expect(article).toBeVisible();
+  // Rows leave only when the test moves the clock.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  const toggle = async () => {
+    await article.click({ button: "right" });
+    await item(page, "article-toggle-read").click();
+    // The menu fades out.
+    await page.clock.runFor(400);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  };
+  await toggle();
+  await expect(article).toBeVisible();
+  await toggle();
+  await page.clock.runFor(2000);
+  await expect(article).toBeVisible();
+
+  await toggle();
+  await expect(article).toBeVisible();
+  await page.clock.runFor(2000);
+  await expect(article).toHaveCount(0);
+});
+
+test("outlines only the row that an open menu acts on", async ({ page }) => {
+  await startCapture(page);
+  for (const row of [
+    articleButton(page, water),
+    control(page, "button", "all-items"),
+    control(page, "button", "trash"),
+  ]) {
+    await expect(row).toHaveCSS("outline-style", "none");
+    const text = (await row.textContent())!;
+    await row.click({ button: "right" });
+    // The menu hides the page from roles while it is open.
+    const outlined = page.locator("[data-menu-open]");
+    await expect(outlined).toHaveText(text);
+    await expect(outlined).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-menu-open]")).toHaveCount(0);
+  }
+});
+
+test("keeps the user's place when many rows above leave", async ({ page }) => {
+  // This fixture has 48 articles.
+  await page.goto("/?scenario=startup-view-scrolled");
+  await waitForCaptureReady(page);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("capture:finish-startup"))
+  );
+  await selectFilter(page, "unread");
+  await control(page, "button", "all-items").click();
+  const marked = articleButton(page, "Viewport row 30");
+  const scroller = page.getByTestId("entity-list-scroller");
+  await expect(async () => {
+    await scroller.evaluate((node) => node.scrollBy({ top: 200 }));
+    await expect(marked).toBeInViewport({ timeout: 100 });
+  }).toPass();
+  await marked.click({ button: "right" });
+  await item(page, "article-mark-through-read").click();
+  await expect(marked).toHaveCount(0);
+  const next = articleButton(page, "Viewport row 31");
+  await expect(next).toBeInViewport();
+  await expect(next).toBeFocused();
 });
 
 test("reports an article that could not be marked", async ({ page }) => {
@@ -81,6 +163,9 @@ test("reports an article that could not be marked", async ({ page }) => {
   await item(page, "article-mark-through-read").click();
   await expect(page.getByRole("alert")).toHaveCount(1);
   await expect(unreadCount(page)).toHaveAttribute("data-collection-count", "1");
+  // Only the article that was saved leaves.
+  await expect(articleButton(page, garden)).toBeVisible();
+  await expect(articleButton(page, water)).toHaveCount(0);
 });
 
 test("adds an article to Favorites and removes it", async ({ page }) => {
