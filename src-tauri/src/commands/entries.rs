@@ -1,6 +1,6 @@
 use tauri::State;
 use xaga_core::embeddings::{EntityRef, INDEX_BATCH_SIZE, Message, StatePatch, Tier};
-use xaga_core::library_writer::Tier as WriteTier;
+use xaga_core::library_writer::{LibraryWriter, Tier as WriteTier, WriterError};
 use xaga_core::query::{entities, imported};
 use xaga_core::types::{Entry, Kind, ListEntity};
 
@@ -63,9 +63,9 @@ pub async fn mark_entry_read(
 
 /// File writes in progress at once. The writer serves Interactive operations in
 /// submission order, so this bounds how long another change waits behind them.
-const MARK_READ_WRITES: usize = 8;
+const BULK_WRITES: usize = 8;
 
-/// An Entry that [`mark_entries_read`] could not mark, and why.
+/// An Entry that a bulk action could not save, and why.
 #[derive(serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct EntryFailure {
@@ -100,14 +100,51 @@ pub async fn mark_entries_read(
     .await
 }
 
-/// Saves every Entry, then updates the index one batch at a time. Saving does not
-/// wait for the index, and the index queue holds at most one of these batches.
-/// `publish` announces saved Entries when document indexing is off.
 async fn mark_read(
     ids: Vec<String>,
     state: &AppState,
     publish: impl Fn(Entry),
 ) -> Result<Vec<EntryFailure>, AppError> {
+    let write = |writer: LibraryWriter, id| async move {
+        writer
+            .set_entry_unread(WriteTier::Interactive, id, false)
+            .await
+    };
+    save_entries(ids, state, write, publish).await
+}
+
+/// Takes the Entries out of Imported and changes nothing else about them.
+#[tauri::command]
+pub async fn clear_imported(
+    ids: Vec<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<EntryFailure>, AppError> {
+    clear_import_dates(ids, &state).await
+}
+
+async fn clear_import_dates(
+    ids: Vec<String>,
+    state: &AppState,
+) -> Result<Vec<EntryFailure>, AppError> {
+    let write = |writer: LibraryWriter, id| async move {
+        writer.clear_import_date(WriteTier::Interactive, id).await
+    };
+    save_entries(ids, state, write, |()| {}).await
+}
+
+/// Saves every Entry with `write`, then updates the index one batch at a time. Saving
+/// does not wait for the index, and the index queue holds at most one of these batches.
+/// `publish` announces saved Entries when document indexing is off.
+async fn save_entries<T, W>(
+    ids: Vec<String>,
+    state: &AppState,
+    write: impl Fn(LibraryWriter, String) -> W,
+    publish: impl Fn(T),
+) -> Result<Vec<EntryFailure>, AppError>
+where
+    T: Send + 'static,
+    W: Future<Output = Result<T, WriterError>> + Send + 'static,
+{
     let writer = crate::commands::require_writer(state)?;
     let (batches, saved) = flume::unbounded::<Vec<String>>();
     let save = async move {
@@ -117,15 +154,10 @@ async fn mark_read(
         let mut remaining = ids.into_iter();
         let mut writes = tokio::task::JoinSet::new();
         loop {
-            while writes.len() < MARK_READ_WRITES {
+            while writes.len() < BULK_WRITES {
                 let Some(id) = remaining.next() else { break };
-                let writer = writer.clone();
-                writes.spawn(async move {
-                    let result = writer
-                        .set_entry_unread(WriteTier::Interactive, id.clone(), false)
-                        .await;
-                    (id, result)
-                });
+                let write = write(writer.clone(), id.clone());
+                writes.spawn(async move { (id, write.await) });
             }
             let Some(write) = writes.join_next().await else {
                 break;
@@ -145,7 +177,7 @@ async fn mark_read(
                     id,
                     error: error.into(),
                 }),
-                Err(error) => log::error!("mark read task failed: {error}"),
+                Err(error) => log::error!("saving an entry failed: {error}"),
             }
         }
         if !batch.is_empty() {
@@ -427,6 +459,28 @@ mod mark_read_tests {
         assert!(published.iter().all(|entry| !entry.is_unread));
         for id in &ids {
             assert!(!saved(dir.path(), id).contains("is_unread"));
+        }
+    }
+
+    #[tokio::test]
+    async fn clearing_imported_reports_a_failed_entry_and_clears_the_others() {
+        let dir = tempfile::tempdir().unwrap();
+        for id in ["a", "b"] {
+            seed(dir.path(), id);
+            let document = saved(dir.path(), id)
+                .replace("is_unread", "imported: '2026-01-01T00:00:00Z'\nis_unread");
+            std::fs::write(xaga_core::library::entry_path(dir.path(), id), document).unwrap();
+        }
+        let state = writable_state(dir.path());
+
+        let ids = ["a", "missing", "b"].map(String::from).to_vec();
+        let failures = clear_import_dates(ids, &state).await.unwrap();
+
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].id, "missing");
+        for id in ["a", "b"] {
+            assert!(!saved(dir.path(), id).contains("imported"));
+            assert!(saved(dir.path(), id).contains("is_unread: true"));
         }
     }
 
