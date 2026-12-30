@@ -294,6 +294,7 @@ export function EntityList({
     handleMarkEntriesRead,
     markEntriesRead,
     markListedEntriesRead,
+    leavingIds,
     rowAfterRemoval,
     markEntryUnread,
     historyPeriod,
@@ -599,6 +600,7 @@ export function EntityList({
     <EntityListRow
       entity={entity}
       inTrash={isInTrash(entity)}
+      leaving={leavingIds.has(entity.id)}
       contextMenu={
         isEntry(entity) && !isInTrash(entity)
           ? articleMenu.bind(entity)

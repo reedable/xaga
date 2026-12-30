@@ -94,6 +94,12 @@ type DataOptions = {
 
 const noEntities: ManagedEntity[] = [];
 
+/** How long a row shows that it was marked as read before it leaves. */
+const MARKED_ROW_DELAY = 800;
+/** Matches the `Leaving` transition in EntityList.module.css. */
+const LEAVING_DURATION = 250;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const entityTime = (row: ManagedEntity) => getEntityDate(row)?.getTime() ?? NaN;
 
 export function useEntityListData({
@@ -834,21 +840,34 @@ export function useEntityListData({
 
   /** The row that takes the place of removed ones. None when no row is left. */
   const [rowAfterRemoval, setRowAfterRemoval] = useState<{ id?: string }>();
+  /** The rows that are closing before they are removed. */
+  const [leavingIds, setLeavingIds] = useState<ReadonlySet<string>>(new Set());
   /**
    * Marks articles read from the menu of the row `from`. The user is done with
-   * them, so Unread stops listing them. An article's own items ignore the filter.
+   * them, so Unread stops listing them, once the user has seen them change.
+   * An article's own items ignore the filter.
    */
   const markListedEntriesRead = useCallback(
     async (ids: Entry["id"][], from: Entry["id"]) => {
       const list = membershipKeyRef.current;
-      const marked = new Set(await markEntriesRead(ids));
-      if (
-        filter !== "unread" ||
-        listedArticleId ||
-        !marked.size ||
-        list !== membershipKeyRef.current
-      )
-        return;
+      const saved = await markEntriesRead(ids);
+      if (filter !== "unread" || listedArticleId || !saved.length) return;
+      await wait(MARKED_ROW_DELAY);
+      if (list !== membershipKeyRef.current) return;
+      // One that was marked as unread again stays.
+      const marked = new Set(
+        displayEntitiesRef.current
+          .filter(isEntry)
+          .filter(({ id, isUnread }) => !isUnread && saved.includes(id))
+          .map(({ id }) => id)
+      );
+      if (!marked.size) return;
+      setLeavingIds((current) => new Set([...current, ...marked]));
+      await wait(LEAVING_DURATION);
+      setLeavingIds(
+        (current) => new Set([...current].filter((id) => !marked.has(id)))
+      );
+      if (list !== membershipKeyRef.current) return;
       const rows = displayEntitiesRef.current;
       const index = rows.findIndex(({ id }) => id === from);
       const stays = ({ id }: ManagedEntity) => !marked.has(id);
@@ -1146,6 +1165,7 @@ export function useEntityListData({
     handleMarkEntriesRead,
     markEntriesRead,
     markListedEntriesRead,
+    leavingIds,
     rowAfterRemoval,
     markEntryUnread,
   };
