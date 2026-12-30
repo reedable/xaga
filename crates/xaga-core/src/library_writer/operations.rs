@@ -191,6 +191,10 @@ pub(super) enum Op {
         is_unread: bool,
         resp: oneshot::Sender<Result<Entry, WriterError>>,
     },
+    ClearImportDate {
+        id: String,
+        resp: oneshot::Sender<Result<(), WriterError>>,
+    },
     BeginTrashDeletion {
         id: String,
         resp: oneshot::Sender<Result<crate::library::trash::PendingDeletion, WriterError>>,
@@ -337,6 +341,7 @@ impl Op {
             | Op::SetAnnotationTag { article_id: id, .. }
             | Op::SetEntryTag { id, .. }
             | Op::SetEntryUnread { id, .. }
+            | Op::ClearImportDate { id, .. }
             | Op::BeginTrashDeletion { id, .. }
             | Op::FinishTrashDeletion { id, .. }
             | Op::MoveArticle { id, .. }
@@ -399,6 +404,7 @@ impl Op {
             Op::SetEntryTag { .. } => "set_entry_tag",
             Op::SetAnnotationTag { .. } => "set_annotation_tag",
             Op::SetEntryUnread { .. } => "set_entry_unread",
+            Op::ClearImportDate { .. } => "clear_import_date",
             Op::BeginTrashDeletion { .. } => "begin_trash_deletion",
             Op::FinishTrashDeletion { .. } => "finish_trash_deletion",
             Op::MoveArticle { .. } => "move_article",
@@ -457,6 +463,7 @@ impl Op {
             Op::SetEntryTag { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetAnnotationTag { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetEntryUnread { resp, .. } => drop(resp.send(Err(error()))),
+            Op::ClearImportDate { resp, .. } => drop(resp.send(Err(error()))),
             Op::BeginTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
             Op::FinishTrashDeletion { resp, .. } => drop(resp.send(Err(error()))),
             Op::MoveArticle { resp, .. } => drop(resp.send(Err(error()))),
@@ -945,6 +952,12 @@ impl Op {
                 resp,
             } => {
                 let result = entries::set_entry_unread(library_dir, &id, is_unread, token)
+                    .await
+                    .map_err(WriterError::from);
+                let _ = resp.send(result);
+            }
+            Op::ClearImportDate { id, resp } => {
+                let result = entries::clear_import_date(library_dir, &id, token)
                     .await
                     .map_err(WriterError::from);
                 let _ = resp.send(result);

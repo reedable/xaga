@@ -142,6 +142,7 @@ export function TagActions({
           name={tag.title}
           target={{ type: "tag", id: tag.id }}
           titleId={`favorite-${tag.id}`}
+          readOnly={readOnly}
           onClose={() => setFavoriteDialog(false)}
         />
       </Sheet>

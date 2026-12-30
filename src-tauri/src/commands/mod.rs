@@ -48,6 +48,7 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "mark_entry_read",
     "mark_entries_read",
     "mark_entry_unread",
+    "clear_imported",
     "add_feed",
     "refresh_all_feeds",
     "update_feed_settings",

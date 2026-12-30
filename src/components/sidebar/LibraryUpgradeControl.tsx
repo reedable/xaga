@@ -10,6 +10,8 @@ import {
 import { Alert } from "../controls/Alert";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
+import { IconButton } from "../controls/IconButton";
+import { LockIcon } from "../icons/LockIcon";
 import {
   usePlatform,
   type LibraryStatus,
@@ -208,14 +210,15 @@ export default function LibraryUpgradeControl({
     <>
       {badgeContainer &&
         createPortal(
-          <Button
+          <IconButton
             data-testid="library-options-trigger"
             size="small"
             variant="destructive"
-            className={css.ReadOnlyBadge}
+            className={css.ReadOnlyLock}
             data-read-only-cause={cause}
             aria-haspopup="dialog"
             aria-label="Read-only library options"
+            title="This library is read-only"
             onClick={() => {
               setOpen(true);
               setStatus(null);
@@ -233,8 +236,8 @@ export default function LibraryUpgradeControl({
                 .catch(() => {});
             }}
           >
-            Read-only
-          </Button>,
+            <LockIcon className={css.ReadOnlyLockIcon} />
+          </IconButton>,
           badgeContainer
         )}
       <AlertDialog

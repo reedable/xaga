@@ -139,6 +139,12 @@ the Entry files, and `query/imported.rs` reads the list from it, or from the fil
 document indexing is off. Imported has no count and lists no annotations. Nothing
 identifies articles imported before 0.34, so they are not listed.
 
+**Clear All Imported…** removes the `imported` date of the articles that the current
+filters list, and changes nothing else about them. `clear_imported` saves and indexes them
+[in batches](../runtime/carry_intent_end_to_end.md), as **Mark All Read** does. An open
+Imported list takes the rows out itself, because reading it again would
+[keep them](../interface/list_view.md). An article that could not be saved stays.
+
 ## Favorites
 
 Adding an article or collection to Favorites makes it available there. Library-scoped YAML

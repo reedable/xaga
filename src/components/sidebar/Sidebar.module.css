@@ -43,11 +43,13 @@
     z-index: 10;
   }
 
-  .ReadOnlyBadge {
-    align-self: center;
-    margin: 0 0.5rem;
+  .ReadOnlyLock {
     position: relative;
     z-index: 10;
+  }
+
+  .ReadOnlyLockIcon {
+    font-size: 1rem;
   }
 
   .CompactHeader {
@@ -126,7 +128,12 @@
   margin-top: 1rem !important;
 }
 
+/* Centers the lock between the window buttons and the button group, across the
+   row's gap. */
 .LibraryBadgeSlot {
-  display: inline-flex;
   align-items: center;
+  display: inline-flex;
+  flex: 1;
+  justify-content: center;
+  margin-inline: var(--traffic-light-width) -0.5rem;
 }

@@ -12,8 +12,9 @@ or opening a library from an older version. Opening a folder does not upgrade it
 
 Xaga refuses to open libraries at version 0.17 or earlier or libraries whose
 version it cannot determine. The startup dialog offers **Quit**. For supported
-libraries, **Continue Read-Only** is available when applicable. The
-**Read-only** button reopens the explanation.
+libraries, **Continue Read-Only** is available when applicable. A red
+lock at the top of the sidebar shows that the library is read-only. Click it to
+reopen the explanation.
 
 Close other Xaga windows using the library before upgrading. Choose
 **Backup and Upgrade** to save a compressed archive beside the library folder
@@ -35,12 +36,12 @@ The examples below use a small fictional library: **Field notes** is a feed,
 **Everyday discoveries** is a Topic.
 
 If the library index is still initializing, Xaga shows **Updating…** in the
-sidebar. **Read-only** takes precedence if it also applies. When **Keep main
+sidebar. In a read-only library, the lock shows there instead. When **Keep main
 window state between launches** is enabled and a saved list is available,
 the list shows **Saved view**. Select an item there to open the current saved
 article while search is still getting ready. If Xaga finds changes in the
 displayed list, **Update** appears. Select it when you’re ready to see the
-latest rows. If the sidebar is hidden or shows **Read-only**, look for
+latest rows. If the sidebar is hidden or shows the lock, look for
 **Update** in the list. If the check fails, use **Retry** beside the saved view.
 
 ## Download the search model
@@ -64,7 +65,7 @@ download record when one is available. A download failure or account-lock confli
 leaves **Retry** available; retrying asks for confirmation again.
 
 If Xaga reports a model checksum failure, follow the message before reopening.
-If the damaged file was removed, the next launch offers the ordinary download
+If the damaged file was deleted, the next launch offers the ordinary download
 choice.
 
 ## Index documents
@@ -268,9 +269,9 @@ move that way, including when Settings has focus.
 Turn off **Record reading history** to pause recording and hide the History
 Collections and favorites. Turn it back on to use the retained history again.
 
-Use **Settings → General → Clear History…** to remove the library’s saved visits
+Use **Settings → General → Clear History…** to delete the library’s saved visits
 and Back/Forward history while keeping the current view open. Your articles and their
-read status stay, and you can’t undo it. **History → Clear Website Data…** clears cookies and other website data, including
+read status stay, and you can’t undo it. **History → Clear Website Data…** deletes cookies and other website data, including
 the data of every website in **Keep website sessions**. The websites stay in that
 list, and your library and settings stay. You can’t undo it. Xaga relaunches to finish clearing. If some data remains, Xaga shows an error. Close any website windows and try
 again.
@@ -342,7 +343,7 @@ toolbar in Xaga. Some legacy PDFs open without these controls.
 
 To add a whole-article comment, type in the comment field (**Add a comment**) in
 the same pop-up. You can do this before choosing a bookmark color. Xaga saves
-when you leave the field or close the pop-up. Clear the field to remove the
+when you leave the field or close the pop-up. Clear the field to delete the
 comment, or press Esc while editing to restore its opening value. An article or
 PDF with a comment is under [**Saved**](#filter-collections-and-items), even
 without a color. In a read-only library, you can view saved comments and colors.
@@ -489,6 +490,12 @@ latest import comes first, under the day you made it. An article that you import
 moves to the latest import and is listed once. Moving an article to **Trash** removes it
 from **Imported**, and restoring it lists it again.
 
+When you are done with the list, choose **Clear All Imported…** below it, or right-click
+**Imported** in the sidebar. This removes the articles from **Imported** and deletes none.
+They stay in your library, with their read status, tags, bookmarks, comments, and
+annotations. Only the articles that the current filter lists are removed, and Xaga tells
+you how many others stay. You can’t undo it, but importing an article again lists it again.
+
 Importing an article does not make it **Saved** unless the file has a tag or bookmark
 color for it. Until you tag, bookmark, comment on, or annotate an article that arrived
 without them, **Export Saved Articles…** leaves it out. Articles that you imported before Xaga 0.34 are not listed, and keep
@@ -616,7 +623,8 @@ its context menu, or Control-click it, or focus it and press the Menu key or
 **Shift+F10**. The first item opens its form, such as **Edit Topic…** or
 **Site Settings…**. Choose **Mark All as Read** to
 [mark its articles](#find-and-read-an-article) without opening it. **All Items**, **Imported**, and
-**History** Collections offer it too. Choose **Add to Favorites…** to give it a favorite, or
+**History** Collections offer it too, and **Imported** also offers
+[**Clear All Imported…**](#find-what-you-imported). Choose **Add to Favorites…** to give it a favorite, or
 **Move in Favorites…** once it has one. Press Escape or click elsewhere to
 close the menu, and focus returns to the row. A secondary click does not select
 the row. Right-click the header of **Favorites**, **Topics**, or **Feeds** to add to
@@ -668,7 +676,8 @@ the window taller to see the favorites beneath them.
 
 A Smart Folder lists the articles and annotations that match criteria you choose.
 
-1. Click **New**, the **+** at the top of the sidebar, and choose **New Smart Folder…**.
+1. Click **New**, the **+** at the top of the sidebar, and choose **New Smart Folder…**. To
+   create it in a folder in Favorites, right-click that folder and choose **New Smart Folder…**.
 2. Enter a **Name**, which is required. Every criterion is optional: choose any
    of Topics, Tags, read status, and colors. A criterion
    left empty or on **Any** does not restrict the results, and a result must match
@@ -825,7 +834,7 @@ control.
 **Keep website sessions** lets listed websites retain cookies and site data in
 isolated sessions, for example to stay logged in. Persistent sessions require
 macOS 14 or later. Reopen existing loader windows after changing this list.
-Removing a website deletes its cookies and site data right away. If a loader window
+Removing a website asks first, then deletes its cookies and site data right away. If a loader window
 is using the data, Xaga deletes it after you close the window. If the deletion
 fails, Xaga tries again the next time you open the app.
 

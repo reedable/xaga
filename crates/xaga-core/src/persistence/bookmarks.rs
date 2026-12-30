@@ -1364,6 +1364,19 @@ mod tests {
             assert_eq!(from_files().await.len(), expected);
             assert_eq!(from_index(EntityFilter::All).await.len(), expected);
         }
+
+        // Clearing the date takes the article out of the files' list and the index's.
+        library
+            .writer
+            .clear_import_date(crate::library_writer::Tier::Interactive, id)
+            .await
+            .unwrap();
+        let cleared = library.entry(&page("a")).await;
+        update_entry_states(&db, vec![cleared], &unread, &bookmarked)
+            .await
+            .unwrap();
+        assert_eq!(from_files().await, titles[..2]);
+        assert_eq!(from_index(EntityFilter::All).await.len(), 2);
         library.writer.shutdown().await;
     }
 }

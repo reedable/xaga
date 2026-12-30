@@ -393,6 +393,13 @@ impl LibraryWriter {
         .await
     }
 
+    /// Removes an Entry's import date, so Imported no longer lists it.
+    pub async fn clear_import_date(&self, tier: Tier, id: String) -> Result<(), WriterError> {
+        let (resp, rx) = oneshot::channel();
+        self.submit(tier, Op::ClearImportDate { id, resp }, rx)
+            .await
+    }
+
     /// Move the saved Article and its PDF representation between the library and Trash.
     pub async fn move_article(&self, id: String, to_trash: bool) -> Result<(), WriterError> {
         let (resp, rx) = oneshot::channel();

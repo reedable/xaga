@@ -13,6 +13,7 @@ import {
 import { useHistoryNavigation } from "../../providers/HistoryNavigationContext";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { onDocumentConflict } from "../../events/documentConflict";
+import { onImportedCleared } from "../../events/imported";
 import { useIndexStatus } from "../../providers/IndexStatusContext";
 import { useIndexProblem } from "../../hooks/useIndexProblem";
 import {
@@ -1113,6 +1114,14 @@ export function useEntityListData({
       }),
     []
   );
+
+  useEffect(() => {
+    if (selectedScope.id !== IMPORTED.id) return;
+    return onImportedCleared((ids) => {
+      const cleared = new Set(ids);
+      setEntities((current) => current.filter(({ id }) => !cleared.has(id)));
+    });
+  }, [selectedScope.id]);
 
   const retryList = useCallback(() => {
     abort();

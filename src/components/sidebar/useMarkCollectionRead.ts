@@ -26,7 +26,7 @@ import { listFeedEntries, matchesFilter } from "../list/newFeedList";
 type ListOptions = {
   platform: Platform;
   signal: AbortSignal;
-  filter: Exclude<CollectionFilter, "all">;
+  filter: CollectionFilter;
   libraryFilter: LibraryFilter;
   /** Whether the index can match the library filter. If not, only its words apply. */
   libraryFiltering: boolean;
@@ -114,6 +114,28 @@ async function listFilteredItems(
   return items.filter(({ id }) => ids.has(id));
 }
 
+/** Reads what opening a Collection would list, under the current library filter. */
+export function useListFilteredItems() {
+  const platform = usePlatform();
+  const { libraryFilter, libraryFiltering } = useCollectionFilter();
+  const matches = useLibraryMatches();
+  const index = useIndexStatus();
+  return (
+    collection: Collection,
+    filter: CollectionFilter,
+    signal: AbortSignal
+  ) =>
+    listFilteredItems(collection, {
+      platform,
+      signal,
+      filter,
+      libraryFilter,
+      libraryFiltering,
+      matches,
+      indexing: index?.state !== "off",
+    });
+}
+
 /**
  * The menu item that marks as read what opening a Collection would list, as
  * Mark All Read does for the open list. It returns props rather than an element
@@ -124,11 +146,10 @@ export function useMarkCollectionRead(
   collection: (Collection & Partial<Counted>) | undefined,
   closeMenu: () => void
 ) {
-  const platform = usePlatform();
+  const listFiltered = useListFilteredItems();
   const { pushError } = useErrorSink();
   const readOnly = useLibraryReadOnly();
-  const { filter, libraryFilter, libraryFiltering } = useCollectionFilter();
-  const matches = useLibraryMatches();
+  const { filter, libraryFiltering } = useCollectionFilter();
   const index = useIndexStatus();
   // Never aborted: marking can hide the row, and must finish without it.
   const abortController = useRef(new AbortController());
@@ -136,16 +157,12 @@ export function useMarkCollectionRead(
 
   async function markRead(target: Collection) {
     try {
-      const items = await listFilteredItems(target, {
-        platform,
-        signal: abortController.current.signal,
+      const items = await listFiltered(
+        target,
         // An unread article is all that All could add to Unread.
-        filter: filter === "saved" ? "saved" : "unread",
-        libraryFilter,
-        libraryFiltering,
-        matches,
-        indexing: index?.state !== "off",
-      });
+        filter === "saved" ? "saved" : "unread",
+        abortController.current.signal
+      );
       // Saved and History can list articles that are read or in Trash.
       const ids = items
         .filter(isEntry)

@@ -116,7 +116,13 @@ favorite writer lane. It records the pending change in
 
 The journal is removed after both writes succeed. Writable startup and the next
 Smart Folder change repeat an unfinished one; each step is safe to repeat. A
-startup retry that fails is logged, and the journal stays. Matching articles and
+startup retry that fails is logged, and the journal stays.
+
+**New Smart Folder…** in the menu of a group creates the Smart Folder at the root in this way,
+then moves its favorite into the group with an ordinary move edit. The journal does not
+record the group. If the move fails or is interrupted, the Smart Folder stays at the root.
+
+Matching articles and
 annotations are never modified. Smart Folder favorites move between folders like
 other targets. Removing one removes the definition.
 
@@ -472,7 +478,7 @@ The interface calls a group a folder. The Sidebar toolbar's add menu
 off it offers only **New Feed…**. The context menus of the Favorites, Topics, and
 Feeds headers offer the actions of their own section. The Sites, Tags, and History
 headers have no menu.
-Each group has a context menu with **New Folder…**, **Rename Folder…**,
+Each group has a context menu with **New Folder…**, **New Smart Folder…**, **Rename Folder…**,
 **Move to…**, and **Delete Folder…**, which asks first. A secondary click, Control-click, or the
 Menu key or Shift+F10 on the focused row opens it at the pointer or the row, and
 closing it returns focus to the row. The row has no actions button, and its

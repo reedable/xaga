@@ -1,8 +1,13 @@
-import { act } from "react";
+import { act, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import FavoriteTree from "./FavoriteTree";
 import FolderDialog from "../dialogs/FolderDialog";
+import SmartFolderDialog from "../dialogs/SmartFolderDialog";
+import {
+  SmartFoldersContext,
+  type SmartFoldersContextValue,
+} from "../../providers/SmartFoldersContext";
 import type { FavoriteNode, FavoriteTarget } from "../../favorites";
 import type { ResolvedFavoriteNode } from "../../utils/projectFavoriteTree";
 
@@ -274,6 +279,7 @@ it("opens a single group action menu with visible labels and keyboard dismissal"
     )
   ).toEqual([
     "add-group",
+    "add-smart-folder",
     "rename-group",
     "collection-mark-all-read",
     "move-favorite",
@@ -397,4 +403,108 @@ it("marks the open folder, and opens one while a filter keeps folders expanded",
   expect(toggle.getAttribute("aria-disabled")).toBe("true");
   await click(nameButton("Research"));
   expect(mocks.onOpenFolder).toHaveBeenCalledOnce();
+});
+
+/** Holds the open editor, as SmartFoldersProvider does. */
+function SmartFolders({
+  editSmartFolder,
+  children,
+}: {
+  editSmartFolder: SmartFoldersContextValue["editSmartFolder"];
+  children: ReactNode;
+}) {
+  const [editor, setEditor] = useState<
+    Pick<SmartFoldersContextValue, "editing" | "onCreated">
+  >({ editing: undefined });
+  return (
+    <SmartFoldersContext
+      value={{
+        folders: [],
+        hasLoaded: true,
+        status: new Map(),
+        ...editor,
+        setEditing: (editing, onCreated) => setEditor({ editing, onCreated }),
+        editSmartFolder,
+      }}
+    >
+      {children}
+      <SmartFolderDialog />
+    </SmartFoldersContext>
+  );
+}
+const smartFolderName = () =>
+  document.querySelector<HTMLInputElement>('input[name="smart-folder-name"]');
+/** Creates a Smart Folder from the menu of Research, which starts collapsed. */
+async function createInResearch(
+  editSmartFolder: SmartFoldersContextValue["editSmartFolder"]
+) {
+  mocks.getViewState.mockResolvedValue({ outer: false });
+  await act(async () =>
+    root.render(
+      <SmartFolders editSmartFolder={editSmartFolder}>
+        <FavoriteTree
+          nodes={nodes}
+          filter=""
+          onOpenFolder={mocks.onOpenFolder}
+          renderTarget={(node) => <button>{node.title}</button>}
+          renderSection={(rows) => rows}
+        />
+      </SmartFolders>
+    )
+  );
+  await groupAction("Research", "add-smart-folder");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(smartFolderName(), "Fixture");
+    smartFolderName()!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () =>
+    smartFolderName()!
+      .closest("form")!
+      .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  );
+}
+const researchExpanded = () =>
+  row("Research")
+    .querySelector("[aria-expanded]")!
+    .getAttribute("aria-expanded");
+
+it("closes the dialog and reports a Smart Folder that could not be put in the folder", async () => {
+  const cause = { code: "app:error", message: "fixture-cause", detail: "why" };
+  mocks.organizeFavorites.mockRejectedValue(cause);
+  const editSmartFolder = vi
+    .fn<SmartFoldersContextValue["editSmartFolder"]>()
+    .mockResolvedValue(undefined);
+  await createInResearch(editSmartFolder);
+
+  expect(editSmartFolder).toHaveBeenCalledOnce();
+  const [created] = editSmartFolder.mock.calls[0];
+  expect(created.action).toBe("create");
+  expect(mocks.organizeFavorites).toHaveBeenCalledExactlyOnceWith({
+    action: "move",
+    node: {
+      type: "smart-folder",
+      id: created.action === "create" && created.folder.id,
+    },
+    parent: "outer",
+  });
+  await vi.waitFor(() => expect(smartFolderName()).toBeNull());
+  expect(researchExpanded()).toBe("false");
+  expect(mocks.pushError).toHaveBeenCalledOnce();
+  const [reported] = mocks.pushError.mock.calls[0];
+  expect(reported.detail).toBe("why");
+  // It says more than why the move failed.
+  expect(reported.message).toContain("fixture-cause");
+  expect(reported.message).not.toBe("fixture-cause");
+});
+
+it("keeps the dialog open with its name when the Smart Folder cannot be created", async () => {
+  const cause = new Error("fixture-cause");
+  await createInResearch(vi.fn().mockRejectedValue(cause));
+  expect(smartFolderName()!.value).toBe("Fixture");
+  expect(mocks.organizeFavorites).not.toHaveBeenCalled();
+  expect(researchExpanded()).toBe("false");
+  expect(mocks.pushError).toHaveBeenCalledExactlyOnceWith(cause);
 });
