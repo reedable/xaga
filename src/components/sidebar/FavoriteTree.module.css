@@ -59,8 +59,18 @@
         margin: 0 0.5rem;
         min-width: 0;
 
+        /* Pointing at the name marks the row that it opens, as for every other row. */
+        &:not(.Open):has(.GroupName:hover) {
+          background-color: var(--fill-hover);
+        }
+
         &.Open {
           background-color: var(--system-sidebar-selection);
+
+          /* As the icon of every selected Collection. */
+          .GroupToggle:not([aria-disabled="true"]) {
+            color: var(--accent);
+          }
 
           /* As for every selected row, so that it never relies on color alone. */
           &,
@@ -81,6 +91,10 @@
         /* As tall as a favorite's row. */
         min-height: 2.125rem;
 
+        &:hover {
+          background-color: transparent;
+        }
+
         &[data-menu-open] {
           outline: none;
         }
@@ -92,6 +106,13 @@
 
         &[aria-disabled="true"] {
           color: var(--text-disabled);
+        }
+
+        /* A small tile, so that it does not look like the row that opens. */
+        &:hover:not([aria-disabled="true"]) .GroupChevron {
+          background-color: var(--fill-hover);
+          border-radius: 0.125rem;
+          box-shadow: 0 0 0 0.125rem var(--fill-hover);
         }
 
         &[aria-expanded="true"] .GroupChevron {
