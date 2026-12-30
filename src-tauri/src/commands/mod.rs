@@ -100,6 +100,8 @@ pub(crate) fn requires_document_indexing(command: &str) -> bool {
             | "list_favorite_entries"
             | "read_article_scope"
             | "list_favorites"
+            | "count_folders"
+            | "list_folder_entities"
             | "set_favorite"
             | "organize_favorites"
             | "create_tag"

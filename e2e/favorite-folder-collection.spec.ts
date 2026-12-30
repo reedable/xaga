@@ -310,6 +310,69 @@ test.describe("new behavior", () => {
     );
   });
 
+  test("the open folder follows what is added to it and keeps what is removed", async ({
+    page,
+  }) => {
+    await load(page);
+    await addFavorite(page, "feeds", "Field notes", "work");
+    await control(page, "button", "sidebar-favorites-toggle").click();
+    await openFolder(page, "work", "Work");
+    await expect(articleButton(page, garden)).toHaveCount(1);
+    await expect(articleButton(page, wood)).toHaveCount(0);
+    await addFavorite(page, "topics", "Making things", "notes-one");
+    await expect(articleButton(page, wood)).toHaveCount(1);
+    await control(page, "button", "sidebar-favorites-toggle").click();
+    await expect(count(page, "work")).toHaveAttribute(
+      "data-collection-count",
+      "3"
+    );
+
+    await control(page, "button", "sidebar-topics-toggle").click();
+    await control(page, "list", "sidebar-topics-list")
+      .getByRole("button", { name: "Making things", exact: true })
+      .click({ button: "right" });
+    await control(page, "menuitem", "collection-favorite").click();
+    const dialog = page.getByRole("dialog");
+    await control(dialog, "button", "remove-favorite").click();
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await control(page, "button", "sidebar-favorites-toggle").click();
+    await expect(count(page, "work")).toHaveAttribute(
+      "data-collection-count",
+      "2"
+    );
+    await expect(articleButton(page, wood)).toHaveCount(1);
+    await selectFilter(page, "unread");
+    await expect(articleButton(page, garden)).toHaveCount(1);
+    await expect(articleButton(page, wood)).toHaveCount(0);
+  });
+
+  test("Back and Forward return to the folder", async ({ page }) => {
+    await start(page);
+    await openFolder(page, "work", "Work");
+    await openArticle(page, garden);
+    await allItems(page).click();
+    await openArticle(page, water);
+    await control(page, "button", "back").click();
+    await expect(title(page)).toHaveText("Work");
+    await expect(openRow(page, "work")).toHaveCount(1);
+    await expect(articleButton(page, wood)).toHaveCount(1);
+    await control(page, "button", "forward").click();
+    await expectAllItemsOpen(page);
+  });
+
+  test("the restored startup view returns to the folder", async ({ page }) => {
+    await page.goto("/?scenario=startup-view-folder&fixture=favorite-groups");
+    await expect(title(page)).toHaveText("Research");
+    await expect(articleButton(page, garden)).toHaveCount(1);
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("capture:finish-startup"))
+    );
+    await expect(openRow(page, "research")).toHaveCount(1);
+    await expect(title(page)).toHaveText("Research");
+    await expect(articleButton(page, garden)).toHaveCount(1);
+  });
+
   test("the selector in the list header opens a folder", async ({ page }) => {
     await start(page);
     await setSidebarVisible(page, false);

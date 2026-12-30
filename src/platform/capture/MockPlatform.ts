@@ -2,7 +2,8 @@ import {
   saveStartupView,
   summarizeStartupRow,
 } from "../../components/list/startupViewSnapshot";
-import { historyPeriodId } from "../../readingHistory";
+import { historyPeriodFromId, historyPeriodId } from "../../readingHistory";
+import { getEntityDate } from "../../utils/formatDate";
 import type { LibraryFilter } from "../../libraryFilter";
 import { emitDocumentConflict } from "../../events/documentConflict";
 import type { FetchSettings } from "../fetchSettings";
@@ -17,6 +18,7 @@ import type {
   Topic,
 } from "../../types";
 import {
+  favoriteFolders,
   favoriteKey,
   favoriteTargets,
   type FavoriteNode,
@@ -950,6 +952,98 @@ export class MockPlatform implements Platform {
         ).some((value) => value?.toLowerCase().includes(lower))
     );
   }
+  /** The IDs of what the favorites in a folder list, each once, without Trash. */
+  private async folderMembers(
+    signal: AbortSignal,
+    nodes: FavoriteNode[],
+    asOf: string
+  ): Promise<string[]> {
+    const lists = await Promise.all(
+      favoriteTargets(nodes).map(async (target): Promise<string[]> => {
+        const ids = (items: { id: string }[]) => items.map(({ id }) => id);
+        switch (target.type) {
+          case "entry":
+            return [target.id];
+          case "feed":
+            return ids(
+              this.data.feeds.find(({ id }) => id === target.id)?.members ?? []
+            );
+          case "topic":
+            return this.data.topics.some(({ id }) => id === target.id)
+              ? ids(
+                  await this.listTopicEntities(
+                    signal,
+                    target.id,
+                    "all",
+                    "timestamp"
+                  )
+                )
+              : [];
+          case "site":
+            return ids(
+              await this.listSiteEntries(signal, target.hostname, "all")
+            );
+          case "tag":
+            return ids(await this.listTagEntities(signal, [target.id], "all"));
+          case "smart-folder":
+            try {
+              const { entities } = await this.evaluateSmartFolder(
+                signal,
+                target.id,
+                true
+              );
+              return ids(entities);
+            } catch {
+              // A folder with missing criteria lists nothing.
+              return [];
+            }
+          case "history": {
+            const period = historyPeriodFromId(target.id);
+            return period && (await this.getReadingHistoryEnabled())
+              ? ids(
+                  this.historyRows(period, asOf).rows.map(
+                    ({ article }) => article
+                  )
+                )
+              : [];
+          }
+        }
+      })
+    );
+    const live = new Set(
+      (await this.listAllEntities(signal, "all")).map(({ id }) => id)
+    );
+    return [...new Set(lists.flat())].filter((id) => live.has(id));
+  }
+  countFolders: Platform["countFolders"] = async (signal, asOf) =>
+    Promise.all(
+      favoriteFolders(this.favorites).map(async ({ id, children }) => {
+        const members = await this.folderMembers(signal, children, asOf);
+        const articles = new Set(this.data.articles.map((a) => a.id));
+        return {
+          id,
+          ...this.collectionCounts(members),
+          entryCount: members.filter((member) => articles.has(member)).length,
+        };
+      })
+    );
+  listFolderEntities: Platform["listFolderEntities"] = async (
+    signal,
+    id,
+    filter,
+    asOf
+  ) => {
+    const folder = favoriteFolders(this.favorites).find((f) => f.id === id);
+    const members = await this.folderMembers(
+      signal,
+      folder?.children ?? [],
+      asOf
+    );
+    const time = (item: ListEntity) => getEntityDate(item)?.getTime() ?? 0;
+    return (await this.listAllEntities(signal, filter))
+      .filter((item) => members.includes(item.id))
+      .sort((a, b) => time(b) - time(a));
+  };
   matchLibrary: Platform["matchLibrary"] = async (
     signal,
     libraryFilter,
@@ -1007,6 +1101,17 @@ export class MockPlatform implements Platform {
       topics: new Map(topics),
       tags,
       smartFolders: new Map(smartFolders),
+      folders: new Map(
+        await Promise.all(
+          favoriteFolders(this.favorites).map(
+            async ({ id, children }) =>
+              [
+                id,
+                count(await this.folderMembers(signal, children, asOf)),
+              ] as const
+          )
+        )
+      ),
       history: new Map(
         periods.map((period) => [
           historyPeriodId(period),
@@ -1146,6 +1251,16 @@ export class MockPlatform implements Platform {
             articleView: "summary",
           },
         ],
+      });
+      return;
+    }
+    if (this.scenario === "startup-view-folder") {
+      const row = summarizeStartupRow(this.project(this.article("garden")));
+      await saveStartupView(await this.getLibrary(), {
+        route: { collectionId: "research" },
+        filter: "all",
+        anchor: row.id,
+        rows: [row],
       });
       return;
     }

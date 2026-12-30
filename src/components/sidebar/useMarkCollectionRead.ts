@@ -51,6 +51,13 @@ async function listItems(
     );
     return entities.filter((entity) => matchesFilter(entity, filter));
   }
+  if (collection.__kind === "folder")
+    return platform.listFolderEntities(
+      signal,
+      collection.id,
+      filter,
+      new Date().toISOString()
+    );
   if (isTag(collection))
     return platform.listTagEntities(signal, [collection.id], filter);
   if (isFeed(collection))

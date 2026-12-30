@@ -65,6 +65,56 @@ fn column<'a, T: Array + 'static>(
         .ok_or_else(|| EmbeddingsError::Parse(format!("unexpected {name} column")))
 }
 
+/// The strings of a list cell without copying them, or `None` when the cell is null.
+fn borrowed_list_at(array: &ListArray, row: usize) -> Result<Option<Vec<&str>>, EmbeddingsError> {
+    if array.is_null(row) {
+        return Ok(None);
+    }
+    let values: &StringArray = array
+        .values()
+        .as_any()
+        .downcast_ref()
+        .ok_or_else(|| EmbeddingsError::Parse("unexpected list column".into()))?;
+    let start = array.value_offsets()[row] as usize;
+    let cell = start..start + array.value_length(row) as usize;
+    Ok(Some(
+        cell.filter(|index| values.is_valid(*index))
+            .map(|index| values.value(index))
+            .collect(),
+    ))
+}
+
+/// The columns that [`item_at`] reads. A table opened read-only can predate `feeds`.
+const ITEM_COLUMNS: [&str; 7] = [
+    "id",
+    "kind",
+    "source",
+    "color",
+    "is_unread",
+    "tags",
+    "topics",
+];
+
+fn item_at(batch: &RecordBatch, row: usize) -> Result<ItemRow<'_>, EmbeddingsError> {
+    let string = |name| Ok::<_, EmbeddingsError>(column::<StringArray>(batch, name)?.value(row));
+    let feeds = batch
+        .column_by_name("feeds")
+        .and_then(|feeds| feeds.as_any().downcast_ref());
+    Ok(ItemRow {
+        kind: string("kind")?.parse().unwrap_or(Kind::Entry),
+        id: string("id")?,
+        url: string("source")?,
+        color: string("color")?,
+        is_unread: column::<BooleanArray>(batch, "is_unread")?.value(row),
+        tag_ids: borrowed_list_at(column(batch, "tags")?, row)?.unwrap_or_default(),
+        feed_ids: match feeds {
+            Some(feeds) => borrowed_list_at(feeds, row)?,
+            None => None,
+        },
+        topic_ids: borrowed_list_at(column(batch, "topics")?, row)?.unwrap_or_default(),
+    })
+}
+
 /// The `is_saved` value of each row, from the columns it derives from.
 fn derived_saved(batch: &RecordBatch) -> Result<BooleanArray, EmbeddingsError> {
     let kinds: &StringArray = column(batch, "kind")?;
@@ -704,6 +754,94 @@ impl EmbeddingsDb {
             }
         }
         Ok(Some(counts))
+    }
+
+    /// Counts the Entries and annotations outside Trash that each of `contains` accepts, in
+    /// one pass. `None` as soon as one of them cannot decide.
+    ///
+    /// Like [`Self::count_feeds`], it reads every row and checks its values here.
+    pub(crate) async fn count_items(
+        &self,
+        contains: &[impl Fn(&ItemRow) -> Option<bool>],
+    ) -> Result<Option<Vec<AllEntitiesCounts>>, EmbeddingsError> {
+        let mut columns = [&ITEM_COLUMNS[..], &["is_trashed"], self.saved_columns()].concat();
+        if self.table.schema().await?.field_with_name("feeds").is_ok() {
+            columns.push("feeds");
+        }
+        columns.sort_unstable();
+        columns.dedup();
+        let mut batches = self
+            .table
+            .query()
+            .select(Select::columns(&columns))
+            .execute()
+            .await?;
+        let none = AllEntitiesCounts {
+            entry_count: 0,
+            unread_count: 0,
+            saved_count: 0,
+        };
+        let mut counts = vec![none; contains.len()];
+        while let Some(batch) = batches.try_next().await? {
+            let kinds: &StringArray = column(&batch, "kind")?;
+            let trashed: &BooleanArray = column(&batch, "is_trashed")?;
+            let saved = self.saved_flags(&batch)?;
+            for row in 0..batch.num_rows() {
+                let is_entry = kinds.value(row) == Kind::Entry.as_str();
+                if trashed.value(row)
+                    || !(is_entry || kinds.value(row) == Kind::Annotation.as_str())
+                {
+                    continue;
+                }
+                let item = item_at(&batch, row)?;
+                for (contains, count) in contains.iter().zip(&mut counts) {
+                    let Some(contained) = contains(&item) else {
+                        return Ok(None);
+                    };
+                    if contained {
+                        count.entry_count += usize::from(is_entry);
+                        count.unread_count += usize::from(is_entry && item.is_unread);
+                        count.saved_count += usize::from(saved.value(row));
+                    }
+                }
+            }
+        }
+        Ok(Some(counts))
+    }
+
+    /// The Entries and annotations outside Trash that pass `entity_filter` and that
+    /// `contains` accepts, in no particular order. `None` as soon as it cannot decide.
+    pub(crate) async fn list_items(
+        &self,
+        entity_filter: crate::types::EntityFilter,
+        contains: impl Fn(&ItemRow) -> Option<bool>,
+    ) -> Result<Option<Vec<crate::types::ListEntity>>, EmbeddingsError> {
+        let mut columns = self.summary_columns();
+        columns.push("topics");
+        if self.table.schema().await?.field_with_name("feeds").is_ok() {
+            columns.push("feeds");
+        }
+        let matching = self.tag_filter_for(&[], entity_filter, None)?;
+        let mut batches = self
+            .table
+            .query()
+            .select(Select::columns(&columns))
+            .only_if_expr(self.visible(matching, None).into_expr())
+            .execute()
+            .await?;
+        let mut items = Vec::new();
+        while let Some(batch) = batches.try_next().await? {
+            for row in 0..batch.num_rows() {
+                match contains(&item_at(&batch, row)?) {
+                    None => return Ok(None),
+                    Some(false) => {}
+                    Some(true) => {
+                        items.extend(list_entities_from_batches(&[batch.slice(row, 1)]));
+                    }
+                }
+            }
+        }
+        Ok(Some(items))
     }
 
     /// The columns [`Self::saved_flags`] reads, besides `kind`. A table opened read-only

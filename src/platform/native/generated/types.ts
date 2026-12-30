@@ -196,6 +196,23 @@ unreadCount: number,
  */
 savedCount: number, };
 
+export type FolderCounts = { id: string, 
+/**
+ * @minimum 0
+ * @format int
+ */
+entryCount: number, 
+/**
+ * @minimum 0
+ * @format int
+ */
+unreadCount: number, 
+/**
+ * @minimum 0
+ * @format int
+ */
+savedCount: number, };
+
 export type CollectionMatches = { id: string, count: number, };
 
 export type LibraryMatches = { 
@@ -203,6 +220,10 @@ export type LibraryMatches = {
  * The ID of every matching item, whatever its read or Saved state.
  */
 ids: Array<string>, all: number, feeds: Array<CollectionMatches>, sites: Array<CollectionMatches>, topics: Array<CollectionMatches>, tags: Array<CollectionMatches>, smartFolders: Array<CollectionMatches>, 
+/**
+ * The folders in Favorites. Each counts an item once.
+ */
+folders: Array<CollectionMatches>, 
 /**
  * In the order of the requested periods.
  */

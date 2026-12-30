@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::embeddings::{EmbeddingsDb, EntityCriteria};
+use crate::embeddings::{EmbeddingsDb, EntityCriteria, ItemRow};
 use crate::library::reading_history::{self, HistoryPeriod};
 use crate::library_writer::LibraryWriter;
 use crate::persistence::feeds::{self, FeedStateIds};
+use crate::query::folders;
 use crate::tags::Tags;
 use crate::types::{EntityFilter, Kind};
 
@@ -45,11 +46,28 @@ pub(crate) struct Match {
     feed_ids: Option<Vec<String>>,
     /// The Topics the item belongs to.
     topic_ids: Vec<String>,
+    color: String,
     is_unread: bool,
     is_saved: bool,
 }
 
 impl Match {
+    fn item(&self) -> ItemRow<'_> {
+        fn borrowed(ids: &[String]) -> Vec<&str> {
+            ids.iter().map(String::as_str).collect()
+        }
+        ItemRow {
+            kind: self.kind,
+            id: &self.id,
+            url: &self.url,
+            color: &self.color,
+            is_unread: self.is_unread,
+            tag_ids: borrowed(&self.tag_ids),
+            feed_ids: self.feed_ids.as_deref().map(borrowed),
+            topic_ids: borrowed(&self.topic_ids),
+        }
+    }
+
     fn passes(&self, state: EntityFilter) -> bool {
         match state {
             EntityFilter::All => true,
@@ -119,6 +137,7 @@ async fn list_matches(
                         .unwrap_or_default(),
                     feed_ids,
                     topic_ids,
+                    color: row.entry.color.unwrap_or_default(),
                     is_unread: row.entry.is_unread,
                     id: row.entry.id,
                     url: row.entry.url,
@@ -163,6 +182,8 @@ pub struct LibraryMatches {
     pub topics: Vec<CollectionMatches>,
     pub tags: Vec<CollectionMatches>,
     pub smart_folders: Vec<CollectionMatches>,
+    /// The folders in Favorites. Each counts an item once.
+    pub folders: Vec<CollectionMatches>,
     /// In the order of the requested periods.
     pub history: Vec<usize>,
 }
@@ -297,6 +318,23 @@ pub async fn match_library(
         smart_folders.push(CollectionMatches { id, count });
     }
 
+    let smart_folder_time = lap(&mut mark);
+
+    let mut contents = folders::read_contents(library_dir, None, as_of, writer).await?;
+    if !indexed {
+        folders::read_feed_files(library_dir, &mut contents, writer).await?;
+    }
+    let folders: Vec<_> = contents
+        .iter()
+        .map(|folder| CollectionMatches {
+            id: folder.id.clone(),
+            count: passing
+                .iter()
+                .filter(|item| folder.contain(&item.item()) == Some(true))
+                .count(),
+        })
+        .collect();
+
     let folder_time = lap(&mut mark);
 
     let history =
@@ -308,7 +346,7 @@ pub async fn match_library(
     log::info!(
         "match_library took {} ms: matching {} ms ({} items, {} tags, words: {}), \
          sites and tags {} ms, {} feeds {} ms ({}), {} topics {} ms, \
-         {} smart folders {} ms, history {} ms",
+         {} smart folders {} ms, {} folders {} ms, history {} ms",
         started.elapsed().as_millis(),
         matching_time.as_millis(),
         matches.len(),
@@ -321,6 +359,8 @@ pub async fn match_library(
         topic_counts.len(),
         topic_time.as_millis(),
         smart_folders.len(),
+        smart_folder_time.as_millis(),
+        folders.len(),
         folder_time.as_millis(),
         history_time.as_millis(),
     );
@@ -333,6 +373,7 @@ pub async fn match_library(
         topics: topic_counts,
         tags: collection_matches(tags),
         smart_folders,
+        folders,
         history,
     })
 }

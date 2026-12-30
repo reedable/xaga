@@ -24,6 +24,7 @@ import { useSmartFolders } from "../providers/SmartFoldersContext";
 import { TagsContext } from "../providers/TagsContext";
 import { findFavoriteTag } from "../utils/tags";
 import { useTagCounts } from "../providers/TagCountsContext";
+import { useFolderCounts } from "../providers/FolderCountsContext";
 import {
   useLibraryMatches,
   withMatchCounts,
@@ -47,6 +48,7 @@ export function useResolvedFavorites() {
   const tagState = useContext(TagsContext);
   const tagCounts = useTagCounts();
   const historyCounts = useHistoryCounts();
+  const folderCounts = useFolderCounts();
   const matches = useLibraryMatches();
   const targets = useMemo(
     () => [
@@ -163,9 +165,6 @@ export function useResolvedFavorites() {
   );
   const hierarchy = useMemo(() => {
     const listed = !favorites.some(pending);
-    const counted = !targets.some(
-      (target) => "countPending" in target && target.countPending
-    );
     return projectFavoriteTree(
       tree,
       listed
@@ -180,18 +179,31 @@ export function useResolvedFavorites() {
       countKind,
       pending,
       (target) => target.type !== "history" || historyEnabled,
-      // A folder's total is known once every favorite in it is counted.
       (folders, parent) =>
-        listed && counted
-          ? holdPlaces(
-              heldOrder,
-              `favorites:${parent}`,
-              folders,
-              ({ reference }) => favoriteKey(reference),
-              countKind
-            )
-          : folders
+        holdPlaces(
+          heldOrder,
+          `favorites:${parent}`,
+          folders,
+          ({ reference }) => favoriteKey(reference),
+          countKind
+        ),
+      (id) => ({
+        ...findCounts(folderCounts, id),
+        // A folder that was just added is not counted yet.
+        countPending: !folderCounts?.has(id),
+        matchCount: matches?.folders.get(id),
+      })
     );
-  }, [tree, favorites, targets, countKind, heldOrder, pending, historyEnabled]);
+  }, [
+    tree,
+    favorites,
+    targets,
+    countKind,
+    heldOrder,
+    pending,
+    historyEnabled,
+    folderCounts,
+    matches,
+  ]);
   return { targets, missing, pending, hierarchy };
 }

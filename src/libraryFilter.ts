@@ -17,6 +17,8 @@ export type LibraryMatches = {
   topics: ReadonlyMap<string, number>;
   tags: ReadonlyMap<string, number>;
   smartFolders: ReadonlyMap<string, number>;
+  /** The folders in Favorites. */
+  folders: ReadonlyMap<string, number>;
   /** By History period ID. */
   history: ReadonlyMap<string, number>;
 };

@@ -70,6 +70,9 @@ vi.mock("./providers/TagsProvider", () => ({
 vi.mock("./providers/TagCountsProvider", () => ({
   TagCountsProvider: ({ children }: { children: ReactNode }) => children,
 }));
+vi.mock("./providers/FolderCountsProvider", () => ({
+  FolderCountsProvider: ({ children }: { children: ReactNode }) => children,
+}));
 vi.mock("./providers/HistoryCountsProvider", () => ({
   HistoryCountsProvider: ({ children }: { children: ReactNode }) => children,
 }));

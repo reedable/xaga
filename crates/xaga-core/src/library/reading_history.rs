@@ -73,6 +73,19 @@ impl HistoryPeriod {
         }
     }
 
+    /// The period that [`Self::id`] names.
+    pub(crate) fn from_id(id: &str) -> Option<Self> {
+        [
+            Self::Today,
+            Self::LastSevenDays,
+            Self::LastThirtyDays,
+            Self::YearToDate,
+        ]
+        .into_iter()
+        .find(|period| period.id() == id)
+        .or_else(|| id.parse().ok().map(|year| Self::Year { year }))
+    }
+
     fn bounds(self, now: DateTime<Utc>, zone: &impl TimeZone) -> Option<Range<DateTime<Utc>>> {
         use crate::util::local_day_start;
         let today = now.with_timezone(zone).date_naive();

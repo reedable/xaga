@@ -540,6 +540,27 @@ it("queries tag intersections and counts over the native read boundary", async (
   ).rejects.toThrow();
 });
 
+it("reads the counts and the items of folders in Favorites", async () => {
+  const platform = new TauriPlatform();
+  const { signal } = new AbortController();
+  const asOf = "2026-01-15T12:00:00.000Z";
+  const counts = [
+    { id: "folder", entryCount: 3, unreadCount: 2, savedCount: 1 },
+  ];
+  invokeMock.mockResolvedValueOnce(counts);
+  expect(await platform.countFolders(signal, asOf)).toEqual(counts);
+  expect(invokeMock).toHaveBeenLastCalledWith("count_folders", { asOf });
+  invokeMock.mockResolvedValueOnce([]);
+  expect(
+    await platform.listFolderEntities(signal, "folder", "unread", asOf)
+  ).toEqual([]);
+  expect(invokeMock).toHaveBeenLastCalledWith("list_folder_entities", {
+    id: "folder",
+    entityFilter: "unread",
+    asOf,
+  });
+});
+
 it("carries tag rename status and typed definition notifications", async () => {
   const platform = new TauriPlatform();
   const id = "46fa4a27-1ddf-448a-a5e6-95691a29c602";

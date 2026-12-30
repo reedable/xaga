@@ -29,6 +29,7 @@ import {
   HistoryCountsSchema,
   HistoryNavigationResultSchema,
   ImportedEntriesSchema,
+  FolderCountsSchema,
   LibraryMatchesSchema,
   ListEntitiesSchema,
   ListEntitySchema,
@@ -1795,6 +1796,27 @@ export class TauriPlatform implements Platform {
     const result = await invoke("list_favorites");
     signal.throwIfAborted();
     return FavoritesSchema.parse(result).favorites;
+  }
+
+  async countFolders(signal: AbortSignal, asOf: string) {
+    const result = await invoke("count_folders", { asOf });
+    signal.throwIfAborted();
+    return FolderCountsSchema.parse(result);
+  }
+
+  async listFolderEntities(
+    signal: AbortSignal,
+    id: string,
+    filter: Filter,
+    asOf: string
+  ): Promise<ListEntity[]> {
+    const result = await invoke("list_folder_entities", {
+      id,
+      entityFilter: filter,
+      asOf,
+    });
+    signal.throwIfAborted();
+    return ListEntitiesSchema.parse(result);
   }
 
   organizeFavorites(edit: FavoriteEdit): Promise<void> {
