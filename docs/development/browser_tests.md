@@ -291,6 +291,10 @@ criteria edits, removal, the Tag deletion warning and the folder's updated
 criteria, and Back past a deleted folder. The capture platform does not verify
 native persistence or the creation journal.
 
+`e2e/dialog-initial-focus.spec.ts` checks that the dialogs for folders, Smart Folders, Topics,
+Feeds, Tags, and favorites open with their first field focused, from the add menu, the context
+menus, and Share, and that closing a folder dialog returns focus to the folder's row.
+
 ## Dragging favorites
 
 `e2e/favorite-drop-target.spec.ts` checks which area is marked while a row is dragged

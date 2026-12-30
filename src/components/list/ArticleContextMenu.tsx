@@ -87,6 +87,7 @@ export function ArticleContextMenu({
           name={entry.title}
           target={target}
           titleId={titleId}
+          readOnly={readOnly}
           onClose={() => setFavoriteDialog(false)}
         />
       </Sheet>

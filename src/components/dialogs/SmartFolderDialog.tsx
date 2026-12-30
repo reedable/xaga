@@ -45,8 +45,14 @@ import css from "./SmartFolderDialog.module.css";
 
 export default function SmartFolderDialog() {
   const { editing } = useSmartFolders();
+  // Read here, where it is known before the form mounts. A disabled field cannot take focus.
+  const readOnly = useLibraryReadOnly();
   return editing === undefined ? null : (
-    <SmartFolderForm key={editing?.id ?? "new"} folder={editing} />
+    <SmartFolderForm
+      key={editing?.id ?? "new"}
+      folder={editing}
+      readOnly={readOnly}
+    />
   );
 }
 
@@ -66,9 +72,14 @@ function describeColors(colors: string[]): string {
   return `Item must be bookmarked or highlighted in ${names}.`;
 }
 
-function SmartFolderForm({ folder }: { folder: SmartFolder | null }) {
+function SmartFolderForm({
+  folder,
+  readOnly,
+}: {
+  folder: SmartFolder | null;
+  readOnly: boolean;
+}) {
   const { setEditing, editSmartFolder } = useSmartFolders();
-  const readOnly = useLibraryReadOnly();
   const { pushError } = useErrorSink();
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const topicsContext = useContext(TopicsContext);
