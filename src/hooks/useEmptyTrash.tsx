@@ -56,7 +56,7 @@ export function useEmptyTrash({
       <DialogTitle id="empty-trash-title">Empty Trash?</DialogTitle>
       <DialogContent>
         {confirmed?.length
-          ? `${confirmed.length} ${confirmed.length === 1 ? "article" : "articles"} and their annotations will be permanently deleted. You can’t undo this action.`
+          ? `${confirmed.length} ${confirmed.length === 1 ? "article and its" : "articles and their"} annotations will be permanently deleted. You can’t undo this action.`
           : "Trash is empty."}
       </DialogContent>
       <DialogActions>
