@@ -333,6 +333,8 @@ const TRAINING = {
         paragraphs: [
           "When you are looking at unread articles and open one, Xaga marks it as read. It changes how the article appears but leaves it in the list. You can see what you just opened and continue without losing your place.",
           "The same rule applies to bookmark changes. Deleting an article's bookmark in an open Saved list does not immediately remove the article from that list. Choosing another list or changing a filter asks for a fresh set of matching articles.",
+          "Marking from an article's menu is different, because it says that you are done with the article. With Unread chosen, Mark as Read and Mark This and Above as Read show the change for a moment, and then the articles leave the list.",
+          "The sidebar keeps its place too. Its counts change as you read, but collections do not move, disappear, or appear until you change the filter. A collection with nothing left to read stays where it is, without a number.",
           "Removing a favorite also leaves its current list and open article in place. A favorite is a way to reach content, not the content itself. Deleting an article or collection is a different operation; this rule does not specify deletion behavior.",
         ],
         example:
@@ -390,6 +392,10 @@ const TRAINING = {
           {
             title: "ListView behavior",
             path: "../architecture/interface/list_view.md",
+          },
+          {
+            title: "When the sidebar sorts and hides",
+            path: "../architecture/library/favorites.md#collection-filter",
           },
           {
             title: "Navigation state",
