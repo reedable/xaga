@@ -41,6 +41,29 @@ for (const height of [900, 480]) {
   });
 }
 
+test("the status stays in view at the minimum window height", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 256 });
+  await page.goto("/?scenario=startup-view-scrolled");
+  const status = page.getByTestId("model-setup-status");
+  await expect(status).toBeInViewport({ ratio: 1 });
+  // Nothing in the Sidebar shows over it.
+  expect(
+    await status.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return element.contains(
+        document.elementFromPoint(x + width / 2, y + height / 2)
+      );
+    })
+  ).toBe(true);
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("capture:finish-startup"))
+  );
+  await expect(status).toHaveCount(0);
+  await expect(page.getByTestId("trash")).toBeVisible();
+});
+
 test("the toolbar row shows no progress while the saved list is checked", async ({
   page,
 }) => {

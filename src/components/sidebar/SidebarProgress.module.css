@@ -6,6 +6,11 @@
   line-height: 1.25;
   overflow-wrap: anywhere;
   padding: 0.5rem 1rem 0.75rem;
+  /* Stay in view, over the rows, when the window is too short for all of them. */
+  position: sticky;
+  bottom: 0;
+  background-color: var(--system-sidebar-background);
+  z-index: 10;
 
   /* Without motion, the text alone says what is under way. */
   :global(.MuiLinearProgress-root) {
