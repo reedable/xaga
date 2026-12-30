@@ -478,7 +478,7 @@ snapshot once and applies its filter to the sidebar and the
 ListView. It presents a
 matching snapshot as **Saved view** and defers
 the live list query until initialization settles. Without a snapshot the
-list shows **Initializing list…**. **Read-only** takes precedence over
+list shows **Initializing list…**. The read-only lock takes precedence over
 **Updating…** in the sidebar.
 
 Saved rows open the current stored article by ID. An unavailable file is
@@ -495,7 +495,7 @@ Changing collection or filters discards the comparison.
 
 When the rows match, **Updating…** disappears and the displayed rows stay in
 place. If they differ, **Update** replaces **Updating…**. It appears beside
-the saved view when the sidebar is hidden or shows **Read-only**. Activating
+the saved view when the sidebar is hidden or shows the read-only lock. Activating
 **Update** applies the checked result without writing to the library, keeps the
 article open, and restores the selection and current scroll anchor if present
 in the new list. If the check fails, the saved rows stay visible with **Retry**. If the

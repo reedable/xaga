@@ -47,7 +47,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(badge).toHaveAccessibleName(/\S/);
     await expect(badge).toHaveAttribute("aria-haspopup", "dialog");
     await badge.focus();
-    await expect(badge).not.toHaveAttribute("title");
+    await expect(badge).toHaveAttribute("title", /\S/);
     // The first button of the toolbar group.
     const add = control(page, "button", "sidebar-add");
     const badgeBox = (await badge.boundingBox())!;

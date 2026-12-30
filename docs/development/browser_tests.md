@@ -397,7 +397,12 @@ tag selection, and read-only assignment display and focus return in a narrow
 drawer. These fixtures do not verify native IPC, library locks, Markdown writes,
 registry transitions, or upgrades; Rust and platform tests cover those boundaries.
 
-`e2e/library-upgrade.spec.ts` covers read-only badge layout in both themes,
+`e2e/read-only-lock.spec.ts` checks that the read-only lock stays between the space
+reserved for the window buttons and the add button at two root font sizes, has a
+name and a tooltip, and opens the explanation with the pointer and keyboard. The
+real window buttons, in a window and in full screen, need a native check.
+
+`e2e/library-upgrade.spec.ts` covers the read-only lock in both themes,
 automatic startup explanation and reopening, model-independent upgrade,
 read-only continuation, progress polling recovery, failure/retry, restart failure,
 unknown counts and memberships, backup failure and retry, unsupported or unknown
