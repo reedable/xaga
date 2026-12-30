@@ -128,12 +128,12 @@
   margin-top: 1rem !important;
 }
 
-/* Centers the lock between the window buttons, which take 82px (see
-   TitleBar.module.css), and the button group, across the row's gap. */
+/* Centers the lock between the window buttons and the button group, across the
+   row's gap. */
 .LibraryBadgeSlot {
   align-items: center;
   display: inline-flex;
   flex: 1;
   justify-content: center;
-  margin-inline: 82px -0.5rem;
+  margin-inline: var(--traffic-light-width) -0.5rem;
 }
