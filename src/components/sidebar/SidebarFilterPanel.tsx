@@ -21,9 +21,9 @@ const labels: Record<CollectionFilter, string> = {
   all: "All",
 };
 
-/** What the problem means for the Sidebar. The open list explains the problem itself. */
-const indexNotes: Record<IndexProblem, string> = {
-  preparing: "Counts appear when the library index is ready.",
+/** What the problem means for the Sidebar. The open list explains the problem itself.
+ *  An index that is being prepared needs no note: its counts appear when it is ready. */
+const indexNotes: Record<Exclude<IndexProblem, "preparing">, string> = {
   not_built: "Counts and filtering by Tag need the library index.",
   failed: "Counts and filtering by Tag are unavailable.",
   incomplete: "Counts and filter results are incomplete.",
@@ -71,7 +71,7 @@ export default function SidebarFilterPanel() {
         }
       />
 
-      {problem && (
+      {problem && problem !== "preparing" && (
         <Typography
           role="status"
           data-testid="sidebar-index-note"

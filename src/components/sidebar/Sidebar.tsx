@@ -2,6 +2,7 @@ import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
 import type { StartupListStatus } from "../list/EntityList";
 import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
+import { SidebarProgress } from "./SidebarProgress";
 import SidebarToggle from "./SidebarToggle";
 import { NameHighlightContext } from "./NameHighlightContext";
 import { AllItemsIcon, ImportedIcon, TrashIcon } from "../collectionIcons";
@@ -267,10 +268,6 @@ export function Sidebar({
             className={css.LibraryBadgeSlot}
             ref={libraryBadgeRef}
           />
-        ) : startupListStatus?.kind === "checking" ? (
-          <span key="initializing" role="status" className={css.StartupBadge}>
-            Updating…
-          </span>
         ) : startupListStatus?.kind === "update" ? (
           <Button
             key="update"
@@ -418,6 +415,12 @@ export function Sidebar({
           </SidebarListLayoutContext.Provider>
         </NameHighlightContext.Provider>
       </div>
+
+      <SidebarProgress
+        checkingList={
+          !isLibraryReadOnly && startupListStatus?.kind === "checking"
+        }
+      />
     </div>
   );
 }

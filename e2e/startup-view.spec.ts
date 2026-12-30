@@ -11,7 +11,7 @@ test("restores a saved viewport and opens the current article before readiness",
 }) => {
   await page.goto("/?scenario=startup-view-saved");
   await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
-  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("model-setup-status")).toBeVisible();
   const sort = control(page, "button", "topic-sort");
   const relevant = control(page, "menuitemradio", "topic-sort-similarity");
   const recent = control(page, "menuitemradio", "topic-sort-timestamp");
@@ -54,7 +54,7 @@ test("restores a saved viewport and opens the current article before readiness",
 test("shows an initializing list for a cache miss", async ({ page }) => {
   await page.goto("/?scenario=startup-view-miss");
   await expect(page.getByText("Initializing list…")).toBeVisible();
-  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("model-setup-status")).toBeVisible();
   await finishStartup(page);
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
@@ -102,7 +102,7 @@ test("clears Updating for a match without replacing the saved row", async ({
   await page.goto("/?scenario=startup-view-match");
   const row = page.getByRole("button", { name: /A garden for every season/ });
   await expect(row).toHaveClass(/Mui-selected/);
-  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("model-setup-status")).toBeVisible();
   const savedRow = await row.elementHandle();
   await finishStartup(page);
   await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();

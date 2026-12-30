@@ -35,8 +35,8 @@ The examples below use a small fictional library: **Field notes** is a feed,
 **A garden for every season** and **Following the water** are articles, and
 **Everyday discoveries** is a Topic.
 
-If the library index is still initializing, Xaga shows **Updating…** in the
-sidebar. In a read-only library, the lock shows there instead. When **Keep main
+While the search model and the library index get ready, the bottom of the sidebar shows
+what Xaga is doing, such as **Preparing Text Search…** or **Updating…**. When **Keep main
 window state between launches** is enabled and a saved list is available,
 the list shows **Saved view**. Select an item there to open the current saved
 article while search is still getting ready. If Xaga finds changes in the
@@ -58,8 +58,8 @@ preference. To offer the download again, turn on **Index documents** in
 **Settings → General**. Text Search becomes available after installation and
 initialization succeed. If this library already has an index, its lists, counts,
 Sites, Tags, related items, and Topics work without the model. Changes you save
-reach the index after the model is installed. During setup, Xaga shows download bytes when available,
-then reports verification and installation separately. If setup fails, open
+reach the index after the model is installed. During setup, the bottom of the
+sidebar shows download bytes when available, then verification and installation. If setup fails, open
 **Details** for the reported error. **Download Diagnostics** opens the recent
 download record when one is available. A download failure or account-lock conflict
 leaves **Retry** available; retrying asks for confirmation again.
@@ -124,7 +124,8 @@ A rebuild does not change your articles, Feeds, Topics, Tags, Favorites, annotat
 images, PDFs, or reading history. You can keep reading and saving. The new index
 includes the changes you save.
 
-**Settings → General** shows how much is done. If you quit Xaga, it completes the index
+**Settings → General** shows how much is done. The bottom of the sidebar also shows the
+first stage. If you quit Xaga, it completes the index
 the next time you open the library with write access, and shows its progress again. If
 the rebuild fails, choose **Rebuild Index…** again. The first time Xaga indexes a library,
 it shows the same progress.

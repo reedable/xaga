@@ -18,6 +18,11 @@ matches. Its width is an estimate, so it has an accessible name and no value.
 [Progress bar styles](../../../src/components/content/ArticleLoadProgress.module.css) ·
 [Address bar progress](../../architecture/runtime/article_loading_diagnostics.md#address-bar-progress)
 
+Background work shows as text at the bottom of the Sidebar. A progress bar below the
+text shows only when `prefers-reduced-motion: no-preference` matches. The status appears
+and disappears without motion.
+[Sidebar progress](../../../src/components/sidebar/SidebarProgress.module.css)
+
 Showing or hiding the Sidebar animates its width and, in the List View header, the
 library's buttons, the title, and the collection selector. They share the timing of
 `useLayoutMotion`, which gives no transition unless

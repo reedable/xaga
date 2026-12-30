@@ -173,6 +173,10 @@ its icon has the color of the severity. Set `notification` on an `Alert` in a
 moves to the top while a dialog is open so that it stays clear of the dialog's
 buttons. It is hidden while its own details are open.
 
+Background progress is not a notification. `SidebarProgress` shows it as quiet text at
+the bottom of the Sidebar: a rebuild of the index, the setup of the search model, or
+**Updating…**. A message that reports a problem or offers an action stays a notification.
+
 ## Dropdowns
 
 `Dropdown` (`src/components/Dropdown.tsx`) is the only dropdown in the app. It

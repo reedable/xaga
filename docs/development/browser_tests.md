@@ -206,6 +206,11 @@ five- and 24-level group fixtures. Screenshots cover both themes. The opt-in
 `sidebar-height` capture scenario owns the extra fixture data; it does not alter
 the default dataset. Sticky group geometry and organization are covered separately below.
 
+`e2e/sidebar-progress.spec.ts` checks that preparing Text Search, each stage of the model
+download, and an index rebuild show at the bottom of the Sidebar, that the lists take the
+space back, and that the status fits with enlarged text and at the minimum window height.
+It also checks that a missing model and a failed download stay notifications.
+
 `e2e/sidebar-controls.spec.ts` covers the filter panel in both
 themes, that the panel does not take focus at launch and that Escape keeps it, Tab
 navigation, clearing, selecting a collection, hiding the sidebar, header match counts, name highlighting, and short windows with root

@@ -4,7 +4,6 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  LinearProgress,
   Snackbar,
 } from "@mui/material";
 import { Alert } from "./controls/Alert";
@@ -16,6 +15,7 @@ import { type EmbeddingStartupState, usePlatform } from "../platform/Platform";
 import ArticleDiagnosticsDialog from "./dialogs/ArticleDiagnosticsDialog";
 import { EmbeddingStartupStatusContext } from "../providers/EmbeddingStartupContext";
 import { useIndexStatus } from "../providers/IndexStatusContext";
+import { isSettingUpModel } from "../utils/isSettingUpModel";
 import { IndexProblemText } from "./IndexNotice";
 
 const invalidDetails = {
@@ -98,14 +98,9 @@ export function ModelDownloadControl({
     state === "missing" ||
     state === "download_failed" ||
     state === "download_busy";
-  const working =
-    state === "downloading" ||
-    state === "validating" ||
-    state === "installing" ||
-    state === "initializing";
+  // The Sidebar shows the progress.
+  const working = isSettingUpModel(state);
   const failed = state === "unavailable";
-  const total = status.totalBytes;
-  const received = status.bytesReceived ?? 0;
   // Without the index, Text Search cannot start either. That is one cause, so report the
   // index and not the model. A model to download has its own action, so it comes first.
   const indexProblem =
@@ -167,82 +162,50 @@ export function ModelDownloadControl({
           onClose={() => setDiagnosticsOpen(false)}
         />
       )}
-      <Snackbar open anchorOrigin={{ vertical: "top", horizontal: "center" }}>
-        <Alert
-          data-testid="model-setup-status"
-          data-state={state}
-          notification
-          severity={
-            state === "download_failed" || state === "download_busy" || failed
-              ? "warning"
-              : "info"
-          }
-          action={
-            canDownload && (
-              <Button
-                size="small"
-                data-testid="open-model-download"
-                onClick={() => setShowConfirmation(true)}
-              >
-                {state === "missing" ? "Download Model" : "Retry"}
-              </Button>
-            )
-          }
-        >
-          {state === "missing" &&
-            "The search model is missing. Text Search is unavailable."}
-          {state === "download_failed" &&
-            "The search model download failed. You can retry when ready."}
-          {state === "download_busy" &&
-            "Another Xaga process holds the account lock. Retry when it is available."}
-          {state === "downloading" && "Downloading the search model…"}
-          {state === "validating" && "Verifying the search model…"}
-          {state === "installing" && "Installing the search model…"}
-          {failed &&
-            "Xaga couldn’t start the search model. Text Search is unavailable, and changes you save reach the index after the model starts. Restart Xaga to retry. If that doesn’t help, rebuild the library index in Settings → General."}
-          {(state === "download_failed" || failed) && status.error && (
-            <details>
-              <summary>Details</summary>
-              <p>{status.error}</p>
-              {status.diagnosticId && (
+      {!working && (
+        <Snackbar open anchorOrigin={{ vertical: "top", horizontal: "center" }}>
+          <Alert
+            data-testid="model-setup-status"
+            data-state={state}
+            notification
+            severity={state === "missing" ? "info" : "warning"}
+            action={
+              canDownload && (
                 <Button
-                  data-testid="model-diagnostics"
-                  onClick={() => setDiagnosticsOpen(true)}
+                  size="small"
+                  data-testid="open-model-download"
+                  onClick={() => setShowConfirmation(true)}
                 >
-                  Download Diagnostics
+                  {state === "missing" ? "Download Model" : "Retry"}
                 </Button>
-              )}
-            </details>
-          )}
-          {state === "downloading" && (
-            <span data-testid="model-transfer-progress">
-              {" "}
-              {status.filename} · {received.toLocaleString()} bytes
-              {total != null && ` of ${total.toLocaleString()}`}
-            </span>
-          )}
-          {state === "initializing" && "Preparing Text Search…"}
-          {working && (
-            <LinearProgress
-              aria-label="Search model setup progress"
-              variant={
-                state === "downloading" && total
-                  ? "determinate"
-                  : "indeterminate"
-              }
-              value={
-                total ? Math.min(100, (received / total) * 100) : undefined
-              }
-              sx={{
-                display: "none",
-                "@media (prefers-reduced-motion: no-preference)": {
-                  display: "block",
-                },
-              }}
-            />
-          )}
-        </Alert>
-      </Snackbar>
+              )
+            }
+          >
+            {state === "missing" &&
+              "The search model is missing. Text Search is unavailable."}
+            {state === "download_failed" &&
+              "The search model download failed. You can retry when ready."}
+            {state === "download_busy" &&
+              "Another Xaga process holds the account lock. Retry when it is available."}
+            {failed &&
+              "Xaga couldn’t start the search model. Text Search is unavailable, and changes you save reach the index after the model starts. Restart Xaga to retry. If that doesn’t help, rebuild the library index in Settings → General."}
+            {(state === "download_failed" || failed) && status.error && (
+              <details>
+                <summary>Details</summary>
+                <p>{status.error}</p>
+                {status.diagnosticId && (
+                  <Button
+                    data-testid="model-diagnostics"
+                    onClick={() => setDiagnosticsOpen(true)}
+                  >
+                    Download Diagnostics
+                  </Button>
+                )}
+              </details>
+            )}
+          </Alert>
+        </Snackbar>
+      )}
       <AlertDialog
         detailed
         open={
