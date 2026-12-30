@@ -25,6 +25,14 @@ const mocks = vi.hoisted(() => ({
   platform: {
     setCollectionFilterMenu: vi.fn().mockResolvedValue(undefined),
     onCollectionFilterSelected: vi.fn().mockResolvedValue(() => {}),
+    onUnreadChanged: vi.fn(async (_changed: () => void) => () => {}),
+    onBookmarkChanged: vi.fn(async () => () => {}),
+    onAnnotationChanged: vi.fn(async () => () => {}),
+    onAnnotationReplaced: vi.fn(async () => () => {}),
+    onAnnotationDeleted: vi.fn(async () => () => {}),
+    onEntryTagsChanged: vi.fn(async () => () => {}),
+    onAnnotationTagsChanged: vi.fn(async () => () => {}),
+    onTagsChanged: vi.fn(async () => () => {}),
     setFavoritesMenu: vi.fn(),
     onFavoriteMenuSelected: vi.fn(),
     readTopic: vi.fn(),
@@ -225,13 +233,16 @@ it("shares the sidebar order and updates titles, counts and membership", async (
     "Article",
     "example.com",
   ]);
+  // A count that changes under the same filter moves nothing.
+  const [changed] = mocks.platform.onUnreadChanged.mock.calls.at(-1)!;
+  changed();
   topics = [
     { ...topic, unreadCount: 20, savedCount: 0, title: "Renamed Topic" },
   ];
   await render();
   expect(items().map((i) => i.title)).toEqual([
-    "Renamed Topic",
     "Zulu Feed",
+    "Renamed Topic",
     "Article",
     "example.com",
   ]);

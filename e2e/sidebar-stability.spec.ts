@@ -284,6 +284,8 @@ test.describe("an open Collection keeps a read article after", () => {
         "button",
         "refresh"
       );
+      // The refresh ends only when the test moves the clock.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       await refresh.click();
       await expect(refresh).toBeDisabled();
       await page.clock.runFor(1000);

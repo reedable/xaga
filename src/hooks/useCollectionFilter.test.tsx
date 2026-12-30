@@ -9,6 +9,14 @@ const mocks = vi.hoisted(() => ({
   index: "ready",
   setCollectionFilterMenu: vi.fn(),
   onCollectionFilterSelected: vi.fn(),
+  onUnreadChanged: vi.fn(async () => () => {}),
+  onBookmarkChanged: vi.fn(async () => () => {}),
+  onAnnotationChanged: vi.fn(async () => () => {}),
+  onAnnotationReplaced: vi.fn(async () => () => {}),
+  onAnnotationDeleted: vi.fn(async () => () => {}),
+  onEntryTagsChanged: vi.fn(async () => () => {}),
+  onAnnotationTagsChanged: vi.fn(async () => () => {}),
+  onTagsChanged: vi.fn(async () => () => {}),
   pushError: vi.fn(),
 }));
 vi.mock("../platform/Platform", () => ({ usePlatform: () => mocks }));

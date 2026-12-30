@@ -7,6 +7,9 @@ export type Counts = {
   savedCount: number;
 };
 
+/** The count and name that order a Collection until the user changes the filter. */
+export type HeldPlace = { count: number; title: string };
+
 /** `countPending` marks counts that have not been read yet. Both are then zero. */
 export type Counted = Pick<Counts, "unreadCount" | "savedCount"> & {
   /** The articles under All. Absent where the count is unknown. */
@@ -14,6 +17,8 @@ export type Counted = Pick<Counts, "unreadCount" | "savedCount"> & {
   countPending?: boolean;
   /** Set while a library filter applies and its matches have been read. */
   matchCount?: number;
+  /** Set once the current filter has placed the Collection. */
+  held?: HeldPlace;
 };
 
 /** Formats a count with the reader's thousands separator. */
@@ -30,8 +35,26 @@ export function readCount(
   return kind === "unread" ? collection.unreadCount : collection.savedCount;
 }
 
+/** The count that places a Collection, which can differ from the one it shows. */
+function placeCount(
+  collection: Counted,
+  kind: CountKind | null
+): number | undefined {
+  return kind && collection.held
+    ? collection.held.count
+    : readCount(collection, kind);
+}
+
 /** Whether the filter keeps a Collection. One whose count is not known stays visible. */
 export function matchesCount(
+  collection: Counted,
+  kind: CountKind | null
+): boolean {
+  return placeCount(collection, kind) !== 0;
+}
+
+/** Whether a Collection matches by its present count, wherever it is held. */
+export function matchesPresentCount(
   collection: Counted,
   kind: CountKind | null
 ): boolean {
@@ -46,6 +69,19 @@ export function normalizeNameText(text: string): string {
 /** Whether a name contains the normalized text. No text matches no name. */
 export function nameMatches(name: string, text: string): boolean {
   return !!text && name.toLocaleLowerCase().includes(text);
+}
+
+/** How many Collections match now, by count or name. */
+export function countMatching(
+  collections: (Counted & { title: string })[],
+  kind: CountKind | null,
+  text: string
+): number {
+  return collections.filter(
+    (collection) =>
+      matchesPresentCount(collection, kind) ||
+      nameMatches(collection.title, text)
+  ).length;
 }
 
 /** Looks up a Collection's counts. `counts` is undefined until it has been read. */
@@ -69,6 +105,7 @@ export function sortCollections<T extends Counted & { title: string }>(
 ): T[] {
   return [...collections].sort(
     (a, b) =>
-      (readCount(b, kind) ?? 0) - (readCount(a, kind) ?? 0) || sortByTitle(a, b)
+      (placeCount(b, kind) ?? 0) - (placeCount(a, kind) ?? 0) ||
+      sortByTitle((kind && a.held) || a, (kind && b.held) || b)
   );
 }

@@ -23,6 +23,7 @@ function Host() {
           libraryFilter,
           setLibraryFilter,
           libraryFiltering: false,
+          heldOrder: { settlesAt: 0, sections: new Map() },
         }}
       >
         <SidebarFilterPanel />

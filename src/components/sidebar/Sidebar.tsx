@@ -17,6 +17,7 @@ import LibraryRowContextMenu from "./LibraryRowContextMenu";
 import SidebarEntity from "./SidebarEntity";
 import CollectionCount, { ArticleCount } from "./CollectionCount";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
+import { useHeldPlaces } from "../../hooks/useHeldPlaces";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import {
   useLibraryMatches,
@@ -83,22 +84,27 @@ export function Sidebar({
   const indexing = useEmbeddingStartupState() !== "disabled";
   const isLibraryReadOnly = useLibraryReadOnly();
 
-  const { tags } = useTags();
+  const { tags, hasLoaded: tagsLoaded } = useTags();
   const {
     targets: resolvedFavorites,
     missing: missingFavorites,
     hierarchy,
   } = useResolvedFavorites();
-  const { topics } = useTopics(abortControllerRef);
+  const { topics, hasLoaded: topicsLoaded } = useTopics(abortControllerRef);
 
-  const { loading, refreshing, feeds, refreshAllFeeds } =
-    useFeeds(abortControllerRef);
+  const {
+    loading,
+    refreshing,
+    feeds,
+    hasLoaded: feedsLoaded,
+    refreshAllFeeds,
+  } = useFeeds(abortControllerRef);
   const { selectCollection } = useRouter();
   const { listedId } = useOpenCollection();
   const counts = useAllEntitiesCounts();
   const matches = useLibraryMatches();
   const { expandedList, setExpandedList } = useSidebar(abortControllerRef);
-  const { sites } = useSites(abortControllerRef);
+  const { sites, hasLoaded: sitesLoaded } = useSites(abortControllerRef);
   const { countKind, libraryFilter } = useCollectionFilter();
   const tagCounts = useTagCounts();
   // Names match the library filter's text only while the Sidebar filters.
@@ -110,10 +116,34 @@ export function Sidebar({
     [countKind, nameText]
   );
 
-  const countedTopics = useMatchCounted(topics, "topics");
-  const countedFeeds = useMatchCounted(feeds, "feeds");
-  const countedSites = useMatchCounted(sites, "sites");
-  const countedTags = useMatchCounted(tags, "tags");
+  const countedTopics = useHeldPlaces(
+    "topics",
+    useMatchCounted(topics, "topics"),
+    topicsLoaded
+  );
+  const countedFeeds = useHeldPlaces(
+    "feeds",
+    useMatchCounted(feeds, "feeds"),
+    feedsLoaded
+  );
+  const countedSites = useHeldPlaces(
+    "sites",
+    useMatchCounted(sites, "sites"),
+    sitesLoaded
+  );
+  const matchedTags = useMatchCounted(tags, "tags");
+  const countedTags = useHeldPlaces(
+    "tags",
+    useMemo(
+      () =>
+        matchedTags.map((tag) => ({
+          ...tag,
+          ...findCounts(tagCounts, tag.id),
+        })),
+      [matchedTags, tagCounts]
+    ),
+    tagsLoaded
+  );
   const filteredTopics = useMemo(
     () => countedTopics.filter(matchesFilter),
     [matchesFilter, countedTopics]
@@ -128,15 +158,8 @@ export function Sidebar({
   );
 
   const filteredTags = useMemo(
-    () =>
-      countedTags.filter((tag) =>
-        matchesFilter({
-          title: tag.title,
-          matchCount: tag.matchCount,
-          ...findCounts(tagCounts, tag.id),
-        })
-      ),
-    [matchesFilter, countedTags, tagCounts]
+    () => countedTags.filter(matchesFilter),
+    [matchesFilter, countedTags]
   );
 
   const historyEnabled = historyYears !== undefined;

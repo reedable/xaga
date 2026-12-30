@@ -1,15 +1,16 @@
 import { FeedIcon } from "../collectionIcons";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import { type Feed } from "../../types";
-import { sortCollections } from "../../utils/collectionCounts";
+import { countMatching, sortCollections } from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import type { AddAction } from "./SidebarAddControl";
 import SidebarEntity from "./SidebarEntity";
 import CollectionContextMenu from "./CollectionContextMenu";
 import RowCount from "./RowCount";
+import { NameHighlightContext } from "./NameHighlightContext";
 
 type FeedListProps = {
   isExpanded?: boolean;
@@ -30,6 +31,7 @@ export default function FeedList({
   const { selectCollection } = useRouter();
   const { listedId } = useOpenCollection();
   const { countKind } = useCollectionFilter();
+  const nameText = useContext(NameHighlightContext);
   const sortedFeeds = useMemo(
     () => sortCollections(feeds, countKind),
     [feeds, countKind]
@@ -38,7 +40,7 @@ export default function FeedList({
   return (
     <ExpandableList
       section="feeds"
-      count={feeds.length}
+      count={countMatching(feeds, countKind, nameText)}
       label="Feeds"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}

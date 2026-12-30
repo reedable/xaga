@@ -1,4 +1,5 @@
 import { TagIcon } from "../collectionIcons";
+import { useContext } from "react";
 import { Typography } from "@mui/material";
 import type { Tag } from "../../domain";
 import { useOpenCollection } from "../../hooks/useOpenCollection";
@@ -7,18 +8,24 @@ import { useTags } from "../../providers/TagsContext";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import { useLibraryMatches } from "../../providers/LibraryMatchesContext";
-import { findCounts, sortCollections } from "../../utils/collectionCounts";
+import {
+  countMatching,
+  findCounts,
+  sortCollections,
+  type HeldPlace,
+} from "../../utils/collectionCounts";
 import ExpandableList from "./ExpandableList";
 import SidebarEntity from "./SidebarEntity";
 import { TagContextMenu } from "../TagActions";
 import RowCount from "./RowCount";
+import { NameHighlightContext } from "./NameHighlightContext";
 
 export default function TagList({
   tags,
   isExpanded,
   onClickHeader,
 }: {
-  tags: Tag[];
+  tags: (Tag & { held?: HeldPlace })[];
   isExpanded: boolean;
   onClickHeader: () => void;
 }) {
@@ -33,6 +40,7 @@ export default function TagList({
   const { listedId } = useOpenCollection();
   const selected = state.tagIds ?? [];
   const { countKind } = useCollectionFilter();
+  const nameText = useContext(NameHighlightContext);
   const tagCounts = useTagCounts();
   const matchCounts = useLibraryMatches()?.tags;
 
@@ -45,9 +53,11 @@ export default function TagList({
           id,
           title: "Unavailable Tag",
           __kind: "tag" as const,
+          held: undefined,
         })),
     ].map((tag) => ({
       tag,
+      held: tag.held,
       title: tag.title,
       entryCount: 0,
       ...findCounts(tagCounts, tag.id),
@@ -60,7 +70,7 @@ export default function TagList({
     <ExpandableList
       section="tags"
       label="Tags"
-      count={tags.length}
+      count={countMatching(options, countKind, nameText)}
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}
     >

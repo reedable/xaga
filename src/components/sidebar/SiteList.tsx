@@ -6,13 +6,14 @@ import { useOpenCollection } from "../../hooks/useOpenCollection";
 import useRouter from "../../hooks/useRouter";
 import SitesContext from "../../providers/SitesContext";
 import type { Site } from "../../types";
-import { sortCollections } from "../../utils/collectionCounts";
+import { countMatching, sortCollections } from "../../utils/collectionCounts";
 import { IndexNotice, ReadErrorNotice } from "../IndexNotice";
 import ExpandableList from "./ExpandableList";
 import css from "./SiteList.module.css";
 import SidebarEntity from "./SidebarEntity";
 import CollectionContextMenu from "./CollectionContextMenu";
 import RowCount from "./RowCount";
+import { NameHighlightContext } from "./NameHighlightContext";
 
 type SiteListProps = {
   isExpanded?: boolean;
@@ -30,6 +31,7 @@ export default function SiteList({
   const { selectCollection } = useRouter();
   const { listedId } = useOpenCollection();
   const { countKind } = useCollectionFilter();
+  const nameText = useContext(NameHighlightContext);
   const sortedSites = useMemo(
     () => sortCollections(sites, countKind),
     [sites, countKind]
@@ -41,7 +43,7 @@ export default function SiteList({
     <ExpandableList
       section="sites"
       className={css.SiteList}
-      count={sites.length}
+      count={countMatching(sites, countKind, nameText)}
       label="Sites"
       isExpanded={isExpanded}
       onClickHeader={onClickHeader}

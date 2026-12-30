@@ -87,9 +87,10 @@ export function historyCollection(
 /** Whether the filter keeps a period. Unread keeps every period, even an empty one. */
 export function matchesHistoryCount(
   collection: Counted,
-  kind: CountKind | null
+  kind: CountKind | null,
+  matches = matchesCount
 ): boolean {
-  return kind === "unread" || matchesCount(collection, kind);
+  return kind === "unread" || matches(collection, kind);
 }
 
 type SavedRoute = Omit<

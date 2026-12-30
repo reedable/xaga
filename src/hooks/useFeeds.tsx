@@ -154,6 +154,7 @@ export function useFeeds(abortControllerRef: RefObject<AbortController>) {
     loadingFeedIds,
     refreshing,
     feeds,
+    hasLoaded: context.hasLoaded,
     favoriteFeedIds,
     requestFeeds,
     refreshAllFeeds,

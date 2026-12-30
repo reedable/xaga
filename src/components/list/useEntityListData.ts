@@ -75,6 +75,9 @@ import {
   mergeAllEntitiesAnnotationChange,
 } from "../../utils/mergeAllEntitiesAnnotationChange";
 import { listFeedEntries, matchesFilter } from "./newFeedList";
+import { keepListedRows } from "./keepListedRows";
+import { getEntityDate } from "../../utils/formatDate";
+import { useHeldPlaces } from "../../hooks/useHeldPlaces";
 import type { StartupView } from "./useRestoreStartupView";
 import { sortCollections } from "../../utils/collectionCounts";
 
@@ -90,6 +93,8 @@ type DataOptions = {
 };
 
 const noEntities: ManagedEntity[] = [];
+
+const entityTime = (row: ManagedEntity) => getEntityDate(row)?.getTime() ?? NaN;
 
 export function useEntityListData({
   startupView,
@@ -143,7 +148,13 @@ export function useEntityListData({
       tagSelectionKey === undefined ? undefined : JSON.parse(tagSelectionKey),
     [tagSelectionKey]
   );
-  const { tags, renaming = [], deleting = [], merging = [] } = useTags();
+  const {
+    tags,
+    hasLoaded: tagsLoaded,
+    renaming = [],
+    deleting = [],
+    merging = [],
+  } = useTags();
   const tagOptions = useMemo(
     () => [
       ...tags,
@@ -160,17 +171,22 @@ export function useEntityListData({
   const { countKind, libraryFilter, libraryFiltering } = useCollectionFilter();
   const libraryMatches = useLibraryMatches();
   const tagCounts = useTagCounts();
-  const sortedTagOptions = useMemo(
-    () =>
-      sortCollections(
+  const countedTags = useHeldPlaces(
+    "tags",
+    useMemo(
+      () =>
         withMatchCounts(tagOptions, libraryMatches?.tags).map((tag) => ({
           ...tag,
           ...findCounts(tagCounts, tag.id),
           title: tag.title,
         })),
-        countKind
-      ),
-    [tagOptions, tagCounts, countKind, libraryMatches]
+      [tagOptions, tagCounts, libraryMatches]
+    ),
+    tagsLoaded
+  );
+  const sortedTagOptions = useMemo(
+    () => sortCollections(countedTags, countKind),
+    [countedTags, countKind]
   );
   const platform = usePlatform();
   const { pushError } = useErrorSink();
@@ -204,18 +220,40 @@ export function useEntityListData({
     statusUnavailable ||
     (!!smartFolderId && unavailableFolder === smartFolderId);
   const [abort, abortControllerRef] = useAbortController();
-  const { topics, listTopicEntities } = useTopics(abortControllerRef);
-  const { sites, listSiteEntries } = useSites(abortControllerRef);
+  const {
+    topics,
+    hasLoaded: topicOptionsLoaded,
+    listTopicEntities,
+  } = useTopics(abortControllerRef);
+  const {
+    sites,
+    hasLoaded: sitesLoaded,
+    listSiteEntries,
+  } = useSites(abortControllerRef);
 
   const {
     feeds,
+    hasLoaded: feedsLoaded,
     loading: loadingFeeds,
     refreshing: refreshSpin,
     refreshAllFeeds,
   } = useFeeds(abortControllerRef);
 
-  const countedTopics = useMatchCounted(topics, "topics");
-  const countedFeeds = useMatchCounted(feeds, "feeds");
+  const countedTopics = useHeldPlaces(
+    "topics",
+    useMatchCounted(topics, "topics"),
+    topicOptionsLoaded
+  );
+  const countedFeeds = useHeldPlaces(
+    "feeds",
+    useMatchCounted(feeds, "feeds"),
+    feedsLoaded
+  );
+  const countedSites = useHeldPlaces(
+    "sites",
+    useMatchCounted(sites, "sites"),
+    sitesLoaded
+  );
   const sortedTopics = useMemo(
     () => sortCollections(countedTopics, countKind),
     [countedTopics, countKind]
@@ -260,9 +298,8 @@ export function useEntityListData({
   const scopeReady = !!(state.tagIds || listedArticleId || openCollection);
 
   const siteOptions = useMemo(
-    () =>
-      sortCollections(withMatchCounts(sites, libraryMatches?.sites), countKind),
-    [sites, countKind, libraryMatches]
+    () => sortCollections(countedSites, countKind),
+    [countedSites, countKind]
   );
   const { listEntries, listAllEntities, markEntriesRead, markEntryUnread } =
     useEntries(abortControllerRef);
@@ -294,6 +331,10 @@ export function useEntityListData({
   const [importDates, setImportDates] = useState<ReadonlyMap<string, string>>(
     new Map()
   );
+  const visitsRef = useRef(visits);
+  visitsRef.current = visits;
+  const importDatesRef = useRef(importDates);
+  importDatesRef.current = importDates;
   /** When the import that lists an article in Imported was made. */
   const findImportedAt = useCallback(
     (entryId: string) => importDates.get(entryId),
@@ -372,9 +413,20 @@ export function useEntityListData({
     (indexBlocked || readFailed) && acceptedList !== listKey
       ? noEntities
       : acceptedEntities;
+  /** What established the listed rows, and what a read would establish now. */
+  const establishedKey = useRef<string>(undefined);
+  const membershipKeyRef = useRef<string>(undefined);
   const accept = useCallback(
-    (values: ManagedEntity[]) => {
-      setEntities(values);
+    (
+      values: ManagedEntity[],
+      /** Set to keep the rows that another read of the same list no longer has. */
+      timeOf?: (row: ManagedEntity) => number
+    ) => {
+      const readAgain = establishedKey.current === membershipKeyRef.current;
+      establishedKey.current = membershipKeyRef.current;
+      setEntities((current) =>
+        timeOf && readAgain ? keepListedRows(current, values, timeOf) : values
+      );
       setAcceptedList(listKey);
       setFailedList(undefined);
     },
@@ -399,6 +451,7 @@ export function useEntityListData({
     libraryFilter,
     refreshRevision,
   ]);
+  membershipKeyRef.current = membershipKey;
   const [accepted, setAccepted] = useState<{
     key: string;
     matches: typeof libraryMatches;
@@ -536,10 +589,13 @@ export function useEntityListData({
         setLoading(false);
         return;
       }
-      const commit = (entries: ListEntity[]) => {
+      const commit = (
+        entries: ListEntity[],
+        timeOf?: (row: ManagedEntity) => number
+      ) => {
         if (signal.aborted || request !== listRequestRef.current) return;
         setVisits(new Map());
-        accept(entries);
+        accept(entries, timeOf);
         setSnapshotResult({
           key: resultKey,
           platform,
@@ -561,8 +617,14 @@ export function useEntityListData({
           );
           if (!signal.aborted && request === listRequestRef.current) {
             const historyEntries = visited.map(({ entry }) => entry);
-            setVisits(new Map(visited.map((value) => [value.entry.id, value])));
-            accept(historyEntries);
+            const times = new Map([
+              ...visitsRef.current,
+              ...visited.map((value) => [value.entry.id, value] as const),
+            ]);
+            setVisits(times);
+            accept(historyEntries, ({ id }) =>
+              Date.parse(times.get(id)?.visitedAt ?? "")
+            );
             setSnapshotResult({
               key: resultKey,
               platform,
@@ -571,13 +633,18 @@ export function useEntityListData({
           }
         } else if (selectedList.id === IMPORTED.id) {
           const imported = await platform.listImportedEntries(signal, filter);
+          const dates = new Map([
+            ...importDatesRef.current,
+            ...imported.map(
+              ({ entry, importedAt }) => [entry.id, importedAt] as const
+            ),
+          ]);
           if (!signal.aborted && request === listRequestRef.current)
-            setImportDates(
-              new Map(
-                imported.map(({ entry, importedAt }) => [entry.id, importedAt])
-              )
-            );
-          commit(imported.map(({ entry }) => entry));
+            setImportDates(dates);
+          commit(
+            imported.map(({ entry }) => entry),
+            ({ id }) => Date.parse(dates.get(id) ?? "")
+          );
         } else if (selectedList.id === TRASH.id) {
           commit(await platform.listTrashedEntries(signal));
         } else if (indexing && smartFolderId) {
@@ -588,7 +655,10 @@ export function useEntityListData({
               smartFolderId,
               true
             );
-            commit(entities.filter((entity) => matchesFilter(entity, filter)));
+            commit(
+              entities.filter((entity) => matchesFilter(entity, filter)),
+              entityTime
+            );
           } catch (error) {
             if (errorCode(error) !== "smart-folder:missing-criteria")
               throw error;
@@ -604,7 +674,7 @@ export function useEntityListData({
             tagIds,
             filter
           );
-          commit(entries);
+          commit(entries, entityTime);
         } else if (isFeed(selectedList)) {
           const returned = newFeedRef.current;
           if (
@@ -612,7 +682,7 @@ export function useEntityListData({
             returned.filter === filter &&
             filter !== "saved"
           ) {
-            commit(returned.list.entries);
+            commit(returned.list.entries, entityTime);
           } else {
             newFeedRef.current = undefined;
             commit(
@@ -621,7 +691,8 @@ export function useEntityListData({
                 filter,
                 indexing ? await platform.getLibrary() : undefined,
                 (value) => listEntries(selectedList, value)
-              )
+              ),
+              entityTime
             );
           }
         } else if (indexing && isTopic(selectedList)) {
@@ -633,13 +704,22 @@ export function useEntityListData({
                 topicSort
               )
             : await listTopicEntities(selectedList.id, filter, topicSort);
-          if (entities) commit(entities);
+          // An edited Topic establishes a new list.
+          if (entities)
+            commit(
+              entities,
+              conflict
+                ? undefined
+                : topicSort === "similarity"
+                  ? () => NaN
+                  : entityTime
+            );
         } else if (indexing && isSite(selectedList)) {
           const entries = await listSiteEntries(selectedList.id, filter);
-          if (entries) commit(entries);
+          if (entries) commit(entries, entityTime);
         } else {
           const entries = await listAllEntities(filter);
-          if (entries) commit(entries);
+          if (entries) commit(entries, entityTime);
         }
       } catch (error) {
         if (!signal.aborted && request === listRequestRef.current) {

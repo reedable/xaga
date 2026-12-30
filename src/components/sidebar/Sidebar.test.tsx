@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     libraryFilter: { tagIds: [], text: "" },
     libraryFiltering: false,
     setLibraryFilter: () => {},
+    heldOrder: { settlesAt: 0, sections: new Map() },
   } as CollectionFilterContextValue,
   selectCollection: vi.fn(),
   allCounts: { entryCount: 5, unreadCount: 2, savedCount: 4 } as {
@@ -235,6 +236,7 @@ function selectFilter(filter: CollectionFilter, text = "") {
     libraryFilter: { tagIds: [], text },
     libraryFiltering,
     setLibraryFilter: () => {},
+    heldOrder: { settlesAt: 0, sections: new Map() },
   };
 }
 
