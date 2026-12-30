@@ -98,6 +98,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../platform/Platform", () => ({ usePlatform: () => ({}) }));
+vi.mock("./SidebarProgress", () => ({ SidebarProgress: () => null }));
 vi.mock("../../hooks/useErrorSink", () => ({
   useErrorSink: () => ({ pushError: vi.fn() }),
 }));
