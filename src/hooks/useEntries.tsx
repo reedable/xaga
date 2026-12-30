@@ -65,8 +65,9 @@ export default function useEntries(
     [abortControllerRef, platform, pushError]
   );
 
+  /** Returns the articles that were saved as read. */
   const markEntriesRead = useCallback(
-    async (entryIds: Entry["id"][]) => {
+    async (entryIds: Entry["id"][]): Promise<Entry["id"][]> => {
       const signal = abortControllerRef.current.signal;
       setError(null);
       setLoading(true);
@@ -74,9 +75,12 @@ export default function useEntries(
       try {
         const failures = await platform.markEntriesRead(signal, entryIds);
         failures.forEach((failure) => pushError(failure));
+        const failed = new Set(failures.map(({ target }) => target));
+        return entryIds.filter((id) => !failed.has(id));
       } catch (e) {
         setError(e);
         pushError(e);
+        return [];
       } finally {
         setLoading(false);
       }

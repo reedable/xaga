@@ -734,7 +734,7 @@ export class TauriPlatform implements Platform {
   async markEntriesRead(
     signal: AbortSignal,
     ids: string[]
-  ): Promise<SerializedAppError[]> {
+  ): ReturnType<Platform["markEntriesRead"]> {
     const name = "mark_entries_read";
     const invoker = decorate(invoke)
       .with(abortable, { signal })

@@ -491,6 +491,8 @@ export function useEntityListData({
     () => filterByLibrary(entities),
     [entities, filterByLibrary]
   );
+  const displayEntitiesRef = useRef(displayEntities);
+  displayEntitiesRef.current = displayEntities;
 
   const requestArticleScope = useCallback(async () => {
     if (!listedArticleId || deferStartupList) return;
@@ -830,6 +832,34 @@ export function useEntityListData({
     if (ids.length) await markEntriesRead(ids);
   }, [displayEntities, markEntriesRead, readOnly, selectedScope.id]);
 
+  /** The row that takes the place of removed ones. None when no row is left. */
+  const [rowAfterRemoval, setRowAfterRemoval] = useState<{ id?: string }>();
+  /**
+   * Marks articles read from the menu of the row `from`. The user is done with
+   * them, so Unread stops listing them. An article's own items ignore the filter.
+   */
+  const markListedEntriesRead = useCallback(
+    async (ids: Entry["id"][], from: Entry["id"]) => {
+      const list = membershipKeyRef.current;
+      const marked = new Set(await markEntriesRead(ids));
+      if (
+        filter !== "unread" ||
+        listedArticleId ||
+        !marked.size ||
+        list !== membershipKeyRef.current
+      )
+        return;
+      const rows = displayEntitiesRef.current;
+      const index = rows.findIndex(({ id }) => id === from);
+      const stays = ({ id }: ManagedEntity) => !marked.has(id);
+      setRowAfterRemoval({
+        id: (rows.slice(index).find(stays) ?? rows.findLast(stays))?.id,
+      });
+      setEntities((current) => current.filter(stays));
+    },
+    [markEntriesRead, filter, listedArticleId]
+  );
+
   const selectedScopeRef = useRef(selectedScope);
   selectedScopeRef.current = selectedScope;
 
@@ -1115,6 +1145,8 @@ export function useEntityListData({
     handleRefresh,
     handleMarkEntriesRead,
     markEntriesRead,
+    markListedEntriesRead,
+    rowAfterRemoval,
     markEntryUnread,
   };
 }
