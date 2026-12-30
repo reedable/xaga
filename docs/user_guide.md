@@ -12,8 +12,9 @@ or opening a library from an older version. Opening a folder does not upgrade it
 
 Xaga refuses to open libraries at version 0.17 or earlier or libraries whose
 version it cannot determine. The startup dialog offers **Quit**. For supported
-libraries, **Continue Read-Only** is available when applicable. The
-**Read-only** button reopens the explanation.
+libraries, **Continue Read-Only** is available when applicable. A red
+lock at the top of the sidebar shows that the library is read-only. Click it to
+reopen the explanation.
 
 Close other Xaga windows using the library before upgrading. Choose
 **Backup and Upgrade** to save a compressed archive beside the library folder
@@ -35,12 +36,12 @@ The examples below use a small fictional library: **Field notes** is a feed,
 **Everyday discoveries** is a Topic.
 
 If the library index is still initializing, Xaga shows **Updating…** in the
-sidebar. **Read-only** takes precedence if it also applies. When **Keep main
+sidebar. In a read-only library, the lock shows there instead. When **Keep main
 window state between launches** is enabled and a saved list is available,
 the list shows **Saved view**. Select an item there to open the current saved
 article while search is still getting ready. If Xaga finds changes in the
 displayed list, **Update** appears. Select it when you’re ready to see the
-latest rows. If the sidebar is hidden or shows **Read-only**, look for
+latest rows. If the sidebar is hidden or shows the lock, look for
 **Update** in the list. If the check fails, use **Retry** beside the saved view.
 
 ## Download the search model

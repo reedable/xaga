@@ -45,8 +45,9 @@ Manifest writes use sibling temporary files, fsync and atomic rename.
 The app exposes typed library status: read-only cause, completed version, pending
 target and app version. Read-only startup waits for an explicit choice before
 model initialization or download. The explanation dialog is mounted outside the
-embedding readiness gate. **Continue Read-Only** releases startup; the sidebar
-button reopens the dialog without a tooltip or menu.
+embedding readiness gate. **Continue Read-Only** releases startup; the lock
+button in the sidebar reopens the dialog. Its tooltip says that the library is
+read-only.
 
 Supported older and resumable interrupted libraries offer **Upgrade** and
 **Backup and Upgrade**. A newer library or future pending target offers
