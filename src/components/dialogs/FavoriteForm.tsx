@@ -3,7 +3,6 @@ import { Button } from "../controls/Button";
 import { DialogForm } from "../controls/DialogForm";
 import { useState } from "react";
 import { useErrorSink } from "../../hooks/useErrorSink";
-import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import type { FavoriteTarget } from "../../favorites";
 import { useFavoriteLabel } from "./useFavoriteLabel";
 import FavoriteDestination, {
@@ -15,15 +14,17 @@ export default function FavoriteForm({
   name,
   target,
   titleId,
+  readOnly,
   onClose,
 }: {
   name: string;
   target: FavoriteTarget;
   titleId: string;
+  /** From a component mounted before the form. A disabled field cannot take focus. */
+  readOnly: boolean;
   onClose: () => void;
 }) {
   const { pushError } = useErrorSink();
-  const readOnly = useLibraryReadOnly();
   const favorite = useFavoriteSelection(target);
   // Held so that saving does not reword the dialog as it closes.
   const { heading } = useFavoriteLabel(name, target);

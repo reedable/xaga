@@ -445,11 +445,12 @@ export default function FavoriteTree({
             disabled={readOnly || busy}
             onClick={() => {
               if (actionMenu?.reference.type !== "group") return;
+              // The dialog keeps the focus only if the menu closes first.
+              rowMenu.close();
               setFolderDraft({
                 parent: actionMenu.reference.id,
                 title: "",
               });
-              rowMenu.close();
             }}
           >
             New Folder…
@@ -460,12 +461,13 @@ export default function FavoriteTree({
             disabled={readOnly || busy}
             onClick={() => {
               if (actionMenu?.reference.type !== "group") return;
+              // The dialog keeps the focus only if the menu closes first.
+              rowMenu.close();
               setFolderDraft({
                 id: actionMenu.reference.id,
                 parent: null,
                 title: actionMenu.title,
               });
-              rowMenu.close();
             }}
           >
             Rename Folder…
@@ -482,8 +484,8 @@ export default function FavoriteTree({
                 (value) =>
                   reference.type === "smart-folder" && value.id === reference.id
               );
-              if (folder) setEditing(folder);
               rowMenu.close();
+              if (folder) setEditing(folder);
             }}
           >
             {readOnly ? "View Criteria…" : "Edit Smart Folder…"}

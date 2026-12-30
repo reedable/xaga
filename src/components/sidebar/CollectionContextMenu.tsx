@@ -91,6 +91,7 @@ export default function CollectionContextMenu({
           name={collection.title}
           target={target}
           titleId={titleId}
+          readOnly={readOnly}
           onClose={() => setFavoriteDialog(false)}
         />
       </Sheet>
