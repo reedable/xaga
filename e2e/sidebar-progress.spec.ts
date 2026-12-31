@@ -23,7 +23,7 @@ for (const height of [900, 480]) {
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height });
-    await page.goto("/?scenario=startup-view-scrolled");
+    await page.goto("/?scenario=startup-view-scrolled-match");
     const status = page.getByTestId("model-setup-status");
     await expect(status).toHaveAttribute("data-state", "initializing");
     await expectAtSidebarBottom(page, status);

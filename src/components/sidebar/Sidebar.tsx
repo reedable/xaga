@@ -45,6 +45,7 @@ import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import FeedList from "./FeedList";
 import FavoriteList from "./FavoriteList";
 import css from "./Sidebar.module.css";
+import progressCss from "./SidebarProgress.module.css";
 import TopicList from "./TopicList";
 import TagList from "./TagList";
 import { useTags } from "../../providers/TagsContext";
@@ -268,16 +269,6 @@ export function Sidebar({
             className={css.LibraryBadgeSlot}
             ref={libraryBadgeRef}
           />
-        ) : startupListStatus?.kind === "update" ? (
-          <Button
-            key="update"
-            size="small"
-            className={cx(css.StartupUpdate, css.ToolbarButton)}
-            aria-label="Show updated list"
-            onClick={startupListStatus.apply}
-          >
-            Update
-          </Button>
         ) : null}
         <ToolbarButtonGroup className={css.ButtonGroup}>
           <SidebarAddControl
@@ -421,6 +412,17 @@ export function Sidebar({
           !isLibraryReadOnly && startupListStatus?.kind === "checking"
         }
       />
+      {!isLibraryReadOnly && startupListStatus?.kind === "update" && (
+        <div className={progressCss.Progress}>
+          <Button
+            size="small"
+            aria-label="Show updated list"
+            onClick={startupListStatus.apply}
+          >
+            Update
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

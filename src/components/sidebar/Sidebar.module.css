@@ -1,7 +1,3 @@
-.StartupUpdate {
-  align-self: center;
-}
-
 .Sidebar {
   --width: var(--sidebar-width, var(--sidebar-width-default));
 
