@@ -1,7 +1,8 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import {
   articleButton,
   expect,
+  measureInk,
   openArticle,
   startCapture,
   test,
@@ -99,29 +100,6 @@ for (const [name, longer] of Object.entries(lengths)) {
   });
 }
 
-/** How much of the title is painted, as the sum of each pixel's distance from the
- *  background. Hiding the row's fill leaves the title as the only difference. */
-async function measureInk(page: Page, row: Locator) {
-  await page.mouse.move(0, 400);
-  const title = row.locator(".MuiListItemText-primary");
-  await row.evaluate((node) => {
-    node.style.setProperty("background-color", "transparent", "important");
-    node.style.setProperty("transition", "none");
-  });
-  const image = (await title.screenshot()).toString("base64");
-  return page.evaluate(async (image) => {
-    const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes]));
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext("2d")!;
-    context.drawImage(bitmap, 0, 0);
-    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
-    let ink = 0;
-    for (let i = 0; i < data.length; i += 4) ink += Math.abs(data[i] - data[0]);
-    return ink;
-  }, image);
-}
-
 for (const theme of ["light", "dark"] as const) {
   test(`a selected article's title is heavier in ${theme}`, async ({
     page,
@@ -134,9 +112,11 @@ for (const theme of ["light", "dark"] as const) {
     await openArticle(page, garden);
     await openArticle(page, water);
     await expect(row).not.toHaveClass(/Mui-selected/);
-    const plain = await measureInk(page, row);
+    const plain = await measureInk(page, row, ".MuiListItemText-primary");
     await openArticle(page, garden);
     await expect(row).toHaveClass(/Mui-selected/);
-    expect(await measureInk(page, row)).toBeGreaterThan(plain * 1.1);
+    expect(
+      await measureInk(page, row, ".MuiListItemText-primary")
+    ).toBeGreaterThan(plain * 1.1);
   });
 }

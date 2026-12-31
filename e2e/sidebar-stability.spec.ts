@@ -1,17 +1,20 @@
 // Count changes update the Sidebar's numbers at once. Its order and its rows stay until
-// the user changes the filter.
-import type { Page } from "@playwright/test";
+// the user changes the filter. Selecting a row moves nothing in it.
+import type { Locator, Page } from "@playwright/test";
 import {
   addFromSidebar,
   articleButton,
   chooseLibraryTag,
   control,
   expect,
+  libraryFilter,
+  measureInk,
   openArticle,
   selectFilter,
   setSidebarVisible,
   startCapture,
   test,
+  waitForCaptureReady,
 } from "./fixtures";
 
 const garden = "A garden for every season";
@@ -329,3 +332,69 @@ test.describe("still", () => {
     await expect(row(page, "feeds", "A workshop")).toBeVisible();
   });
 });
+
+/** The left and right edges of each word and number in a row. */
+function measureText(row: Locator) {
+  return row.evaluate((node) => {
+    const edges = [];
+    const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      const { left, right } = range.getBoundingClientRect();
+      edges.push([texts.currentNode.textContent, left, right]);
+    }
+    return edges;
+  });
+}
+
+for (const filtering of [false, true]) {
+  const when = filtering ? " while the library filter is on" : "";
+  test(`selecting a Collection moves nothing in its row${when}`, async ({
+    page,
+  }) => {
+    await startCapture(page);
+    await openSection(page, "tags");
+    if (filtering) {
+      await libraryFilter(page).fill("o");
+      await expect(section(page, "tags").locator("mark").first()).toBeVisible();
+    }
+    const button = section(page, "tags").getByRole("button").first();
+    const item = button.locator("..");
+    await expect(item.locator("[data-collection-count]")).toBeVisible();
+    await expect(button).not.toHaveAttribute("aria-current", "true");
+    const before = await measureText(item);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-current", "true");
+    expect(await measureText(item)).toEqual(before);
+  });
+}
+
+test("opening a Favorites folder moves nothing in its row", async ({
+  page,
+}) => {
+  await page.goto("/?scenario=sidebar-sticky");
+  await waitForCaptureReady(page);
+  const heading = page.locator("[data-group-heading]").first();
+  const name = heading.locator("[class*='GroupTitle']");
+  const before = await measureText(heading);
+  await name.click();
+  await expect(heading.locator('[aria-current="true"]')).toHaveCount(1);
+  expect(await measureText(heading)).toEqual(before);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`a selected Collection's name is heavier in ${theme}`, async ({
+    page,
+  }) => {
+    // The weight comes from the macOS system font.
+    test.skip(process.platform !== "darwin", "Needs the macOS system font");
+    await startCapture(page, theme);
+    const trash = control(page, "button", "trash");
+    const text = ".MuiListItemText-primary";
+    const plain = await measureInk(page, trash, text);
+    await trash.click();
+    await expect(trash).toHaveAttribute("aria-current", "true");
+    expect(await measureInk(page, trash, text)).toBeGreaterThan(plain * 1.1);
+  });
+}

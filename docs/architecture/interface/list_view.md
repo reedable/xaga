@@ -44,11 +44,9 @@ selection. Browsing several Tags together, or none, also pushes a history entry.
 
 ## Selected title
 
-The title of the selected article or annotation is heavier, so that selection does not
-rely on color alone. Selecting a row must not move anything in the list, and a title can
-wrap, so its width must not change. `EntityList.module.css` therefore sets the grade
-(`GRAD`) of the macOS system font, which makes letters heavier without making them wider,
-and not `font-weight`. The restored list uses the same rule.
+The title of the selected article or annotation is heavier but no wider, as for every
+[selected row](../../conventions/interface/ui_styling.md#selected-rows). A wider title could
+wrap onto another line and move the rows below it. The restored list uses the same rule.
 
 ## Opening a Collection
 
