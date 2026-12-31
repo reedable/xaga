@@ -103,7 +103,8 @@ system would offer Back and Reload, which act on the web view that holds the app
 covers blank space, the drawer's heading row, and controls without a menu of their own,
 such as the tabs and the rows of Related and Topics (`preventSystemMenu` in
 `EntityView.tsx`). Text fields and selected text keep the system menu, including a word
-that WebKit selects because of the click. A tag that can be edited opens its own
+that WebKit selects because of the click. The tabs' labels cannot be selected, so a click
+on one opens no menu either. A tag that can be edited opens its own
 [context menu](../library/tags.md).
 
 The inline Inspector stays mounted at its full content width when Search opens.

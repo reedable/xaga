@@ -138,6 +138,9 @@ test("tabs and rows without a menu of their own open no menu", async ({
   const inspector = panel(page);
   const topics = control(inspector, "tab", "inspector-topics");
   await topics.click();
+  // WebKit selects a label that it can on a right-click, and shows its text menu.
+  // Chromium does not, so check that the label cannot be selected.
+  await expect(topics).toHaveCSS("user-select", "none");
   await topics.click({ button: "right" });
   await expectSystemMenu(page, false);
   await inspector
