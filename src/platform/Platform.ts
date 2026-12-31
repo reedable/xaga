@@ -65,6 +65,8 @@ type ProcessedArticle = {
 export type ArticleLoadResult = {
   mimeType: string;
   article?: ProcessedArticle | null;
+  /** Addresses of the page's icons, for the call that saves the article. */
+  faviconCandidates?: string[];
   pdfBase64?: string | null;
   pdfEntryId?: string;
 };
@@ -324,7 +326,8 @@ export interface Platform {
     signal: AbortSignal,
     article: Article,
     imageData?: Record<string, string>,
-    diagnosticId?: string
+    diagnosticId?: string,
+    faviconCandidates?: string[]
   ): Promise<Article>;
   readArticle(
     signal: AbortSignal,
@@ -367,7 +370,8 @@ export interface Platform {
     signal: AbortSignal,
     article: Omit<Article, "id" | "createdAt" | "__kind" | "isFavorite">,
     imageData?: Record<string, string>,
-    diagnosticId?: string
+    diagnosticId?: string,
+    faviconCandidates?: string[]
   ): Promise<Article>;
 
   // Annotations

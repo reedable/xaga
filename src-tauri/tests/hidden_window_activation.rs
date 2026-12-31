@@ -131,8 +131,6 @@ async fn verify(app: tauri::AppHandle) {
             &attempt,
             "https://fixture.example/article",
             "<title>Article</title><p>Text of the article.</p>".into(),
-            None,
-            None,
             true,
         )
         .await

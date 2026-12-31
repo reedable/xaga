@@ -69,7 +69,7 @@ it("shows a site icon that was replaced at the same reference", async () => {
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () =>
-    root.render(<Toolbar trackLoad={(_, __, load) => load()} reload={null} />),
+    root.render(<Toolbar trackLoad={(_, __, load) => load()} reload={null} />)
   );
   const icon = () => container.querySelector("img")?.getAttribute("src");
   expect(icon()).toBe("data:image/png;base64,old");
@@ -78,9 +78,18 @@ it("shows a site icon that was replaced at the same reference", async () => {
     "data:image/png;base64,new",
   ]);
   await act(async () =>
-    mocks.faviconChanged!({ ...article } as unknown as Article),
+    mocks.faviconChanged!({ ...article } as unknown as Article)
   );
   expect(icon()).toBe("data:image/png;base64,new");
+
+  // Another article's load can also replace it.
+  mocks.platform.readEntryImages.mockResolvedValue([
+    "data:image/png;base64,newer",
+  ]);
+  await act(async () =>
+    mocks.faviconChanged!({ ...article, id: "other" } as unknown as Article)
+  );
+  expect(icon()).toBe("data:image/png;base64,newer");
   expect(mocks.sink.pushError).not.toHaveBeenCalled();
   await act(async () => root.unmount());
   container.remove();

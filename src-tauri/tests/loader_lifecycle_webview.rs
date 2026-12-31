@@ -49,12 +49,40 @@ mod lifecycle {
         keep_open: bool,
         remote_images_allowed: bool,
         save_images: bool,
+        is_favicon: bool,
         publisher_javascript_allowed: bool,
         indexed_db_allowed: bool,
     }
 
     async fn start(app: &tauri::AppHandle, server: &Server, name: &str, timeout: u64) -> Load {
         start_with_options(app, server, name, timeout, true, true, false).await
+    }
+    /// Requests one icon the way a saved article does. An unavailable icon is an error.
+    async fn start_favicon(
+        app: &tauri::AppHandle,
+        server: &Server,
+        path: &str,
+        timeout: u64,
+    ) -> Load {
+        start_with_proxy(
+            app,
+            server,
+            path,
+            timeout,
+            ViewOptions {
+                purpose: article_loader::LoaderPurpose::Image,
+                max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
+                easyprivacy_rules: None,
+                keep_open: false,
+                remote_images_allowed: true,
+                save_images: true,
+                is_favicon: true,
+                publisher_javascript_allowed: false,
+                indexed_db_allowed: false,
+            },
+            network_proxy::ProxyConfig::deny_all(),
+        )
+        .await
     }
     async fn start_with_options(
         app: &tauri::AppHandle,
@@ -77,6 +105,7 @@ mod lifecycle {
                 keep_open: false,
                 remote_images_allowed,
                 save_images: images,
+                is_favicon: false,
                 publisher_javascript_allowed,
                 indexed_db_allowed: false,
             },
@@ -138,6 +167,25 @@ mod lifecycle {
         let load_attempt = attempt.clone();
         let url = format!("{origin}/{name}");
         let result = tauri::async_runtime::spawn(async move {
+            if options.is_favicon {
+                return article_loader::load_favicon(
+                    &load_app,
+                    &pending,
+                    &url,
+                    timeout,
+                    options.max_redirects,
+                    options.indexed_db_allowed,
+                    Ok(options.easyprivacy_rules),
+                    proxy,
+                    load_attempt,
+                )
+                .await
+                .map(|data| article_loader::LoaderCapture {
+                    image_data: Some(data),
+                    ..Default::default()
+                })
+                .ok_or_else(|| "favicon unavailable".into());
+            }
             article_loader::load_via_webview(
                 &load_app,
                 &pending,
@@ -272,6 +320,7 @@ mod lifecycle {
                     keep_open: false,
                     remote_images_allowed: true,
                     save_images: false,
+                    is_favicon: false,
                     publisher_javascript_allowed: false,
                     indexed_db_allowed: false,
                 },
@@ -293,16 +342,11 @@ mod lifecycle {
         for (kind, purpose) in [
             ("article", article_loader::LoaderPurpose::Article),
             ("image", article_loader::LoaderPurpose::Image),
-            ("favicon", article_loader::LoaderPurpose::Article),
+            ("favicon", article_loader::LoaderPurpose::Image),
         ] {
             for filtered in [true, false] {
                 let name = format!("easyprivacy-{kind}-{filtered}");
-                let redirect_source = if kind == "favicon" {
-                    server.add_article(&name, None, None, None, true);
-                    format!("/{name}/icon")
-                } else {
-                    format!("/{name}")
-                };
+                let redirect_source = format!("/{name}");
                 let destination_path = format!("/{name}/target");
                 let target = if kind == "article" {
                     server.add_response(
@@ -325,7 +369,7 @@ mod lifecycle {
                     app,
                     server,
                     &name,
-                    if kind == "favicon" { 15 } else { 5 },
+                    5,
                     ViewOptions {
                         purpose,
                         max_redirects: fetch_client::DEFAULT_MAX_REDIRECTS,
@@ -342,7 +386,8 @@ mod lifecycle {
                         }),
                         keep_open: false,
                         remote_images_allowed: true,
-                        save_images: kind == "favicon",
+                        save_images: false,
+                        is_favicon: kind == "favicon",
                         publisher_javascript_allowed: false,
                         indexed_db_allowed: false,
                     },
@@ -362,9 +407,7 @@ mod lifecycle {
                     "{name} target"
                 );
                 if kind == "favicon" {
-                    let capture = result.unwrap();
-                    assert!(capture.html.contains(&format!("article-{name}")));
-                    assert_eq!(capture.favicon_data.is_some(), !filtered);
+                    assert_eq!(result.is_ok(), !filtered);
                 }
                 assert_cleanup(app, &load).await;
             }
@@ -472,8 +515,7 @@ mod lifecycle {
             );
             path
         } else {
-            server.add_article(&name, None, None, None, true);
-            format!("/{name}/icon")
+            format!("/{name}")
         };
         let redirect = server.add_redirect(
             &redirect_path,
@@ -491,6 +533,7 @@ mod lifecycle {
                 keep_open,
                 remote_images_allowed: true,
                 save_images: !keep_open && !child_frame,
+                is_favicon: !keep_open && !child_frame,
                 publisher_javascript_allowed: false,
                 indexed_db_allowed: false,
             },
@@ -502,12 +545,16 @@ mod lifecycle {
             ),
         )
         .await;
-        let capture = load.result.take().unwrap().await.unwrap().unwrap();
+        let result = load.result.take().unwrap().await.unwrap();
         assert!(redirect.seen.load(Ordering::SeqCst));
-        assert!(capture.html.contains(&format!("article-{name}")));
-        assert!(capture.favicon_data.is_none());
-        assert!(capture.pdf_bytes.is_none());
-        assert!(capture.download_error.is_none());
+        if keep_open || child_frame {
+            let capture = result.unwrap();
+            assert!(capture.html.contains(&format!("article-{name}")));
+            assert!(capture.pdf_bytes.is_none());
+            assert!(capture.download_error.is_none());
+        } else {
+            assert!(result.is_err());
+        }
         until("private-address refusal in the loader diagnostics", || {
             let report = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
             report["events"]
@@ -697,6 +744,7 @@ mod lifecycle {
                             keep_open,
                             remote_images_allowed: true,
                             save_images: purpose == article_loader::LoaderPurpose::Image,
+                            is_favicon: false,
                             publisher_javascript_allowed: false,
                             indexed_db_allowed: false,
                         },
@@ -795,6 +843,7 @@ mod lifecycle {
                     keep_open: true,
                     remote_images_allowed: true,
                     save_images: false,
+                    is_favicon: false,
                     publisher_javascript_allowed: true,
                     indexed_db_allowed: false,
                 },
@@ -831,13 +880,13 @@ mod lifecycle {
         let stalled_download =
             server.add_article("stalled-download", None, None, Some(gate.clone()), true);
         let headers_start = std::time::Instant::now();
-        let slow = start(app, server, "stalled", 5).await;
+        let slow = start_favicon(app, server, "stalled/icon", 5).await;
         until("stalled favicon requested", || {
             stalled.seen.load(Ordering::SeqCst)
         })
         .await;
         let download_start = std::time::Instant::now();
-        let slow_download = start(app, server, "stalled-download", 5).await;
+        let slow_download = start_favicon(app, server, "stalled-download/icon", 5).await;
         until("native download stalled after first byte", || {
             app.state::<article_loader::PendingRequests>()
                 .lock()
@@ -846,21 +895,16 @@ mod lifecycle {
                 .any(|r| r.attempt.get_id() == slow_download.attempt.get_id() && r.download_active)
         })
         .await;
-        let good = start(app, server, "good", 15).await;
-        let bad = start(app, server, "bad", 15).await;
+        let good = start_favicon(app, server, "good/icon", 15).await;
+        let bad = start_favicon(app, server, "bad/icon", 15).await;
         for (name, mut load) in [
             ("good", good),
             ("bad", bad),
             ("stalled", slow),
             ("stalled-download", slow_download),
         ] {
-            let capture = load.result.take().unwrap().await.unwrap().unwrap();
-            assert!(
-                capture.html.contains(&format!("article-{name}")),
-                "wrong article delivered for {name}"
-            );
-            assert_eq!(capture.favicon_data.is_some(), name == "good");
-            assert!(capture.download_error.is_none());
+            let result = load.result.take().unwrap().await.unwrap();
+            assert_eq!(result.is_ok(), name == "good", "{name}");
             if name != "good" {
                 let diagnostic = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
                 assert!(
@@ -880,13 +924,13 @@ mod lifecycle {
                 let bytes = response.body_bytes_written.load(Ordering::SeqCst);
                 assert_eq!(bytes, usize::from(name == "stalled-download"));
                 println!(
-                    "OBSERVED: {name}: {bytes} body bytes written, {:?}, retained HTML",
+                    "OBSERVED: {name}: {bytes} body bytes written, {:?}",
                     started.elapsed()
                 );
             }
             assert_cleanup(app, &load).await;
             cancel(app, &load).await; // completion followed by cancellation is harmless
-            println!("PASS: concurrent {name} retains its own article");
+            println!("PASS: concurrent icon request {name} has its own result");
         }
         gate.release();
         until("stalled resource staging removed", || {
@@ -928,6 +972,7 @@ mod lifecycle {
                 keep_open: false,
                 remote_images_allowed: true,
                 save_images: true,
+                is_favicon: false,
                 publisher_javascript_allowed: false,
                 indexed_db_allowed: false,
             },
@@ -998,6 +1043,7 @@ mod lifecycle {
                     keep_open: allowed,
                     remote_images_allowed: true,
                     save_images: false,
+                    is_favicon: false,
                     publisher_javascript_allowed: allowed,
                     indexed_db_allowed,
                 },
@@ -1153,16 +1199,10 @@ mod lifecycle {
             .await;
             println!("PASS: {route} reaches the production PDF consumer and releases staging");
         }
-        server.add_article("redirected-favicon", None, None, None, true);
         let icon = server.add_article("favicon-destination", None, None, None, true);
-        let icon_redirect =
-            server.add_redirect("/redirected-favicon/icon", "/favicon-destination/icon");
-        let mut load = start(&app, &server, "redirected-favicon", 15).await;
-        let capture = load.result.take().unwrap().await.unwrap().unwrap();
-        assert!(capture.html.contains("article-redirected-favicon"));
-        assert!(capture.favicon_data.is_some());
-        assert!(capture.pdf_bytes.is_none());
-        assert!(capture.download_error.is_none());
+        let icon_redirect = server.add_redirect("/redirected-favicon", "/favicon-destination/icon");
+        let mut load = start_favicon(&app, &server, "redirected-favicon", 15).await;
+        assert!(load.result.take().unwrap().await.unwrap().is_ok());
         assert_eq!(icon_redirect.requests.load(Ordering::SeqCst), 1);
         assert_eq!(icon.requests.load(Ordering::SeqCst), 1);
         assert_cleanup(&app, &load).await;
@@ -1170,7 +1210,7 @@ mod lifecycle {
             list_staging_directories() == baseline
         })
         .await;
-        println!("PASS: redirected favicon preserves the production article capture");
+        println!("PASS: redirected favicon is available");
 
         for (name, rejected, mime) in [
             ("favicon-fallback-pdf", pdf.clone(), "application/pdf"),
@@ -1199,32 +1239,35 @@ mod lifecycle {
             let capture = load.result.take().unwrap().await.unwrap().unwrap();
             assert!(capture.html.contains("original article HTML"));
             assert_eq!(
-                capture.favicon.as_deref(),
-                Some(format!("{origin}/favicon-destination/icon").as_str())
+                capture.favicon_candidates,
+                [
+                    format!("{origin}/{name}/rejected"),
+                    format!("{origin}/favicon-destination/icon"),
+                ]
             );
-            assert!(capture.favicon_data.is_some());
-            assert!(capture.pdf_bytes.is_none());
-            assert!(capture.download_error.is_none());
+            assert_eq!(
+                failed.requests.load(Ordering::SeqCst),
+                0,
+                "{name}: the article load requested an icon"
+            );
+            assert_cleanup(&app, &load).await;
+            let mut load = start_favicon(&app, &server, &format!("{name}/rejected"), 15).await;
+            assert!(load.result.take().unwrap().await.unwrap().is_err());
             assert!(
                 failed.requests.load(Ordering::SeqCst) > 0,
                 "{name} did not request the rejected candidate: {}",
                 serde_json::to_value(load.attempt.get_diagnostic()).unwrap()
             );
             assert_cleanup(&app, &load).await;
-            println!("PASS: {name} advances to a valid favicon");
+            println!("PASS: {name} is rejected without its bytes reaching the article");
         }
 
-        server.add_article("refused-favicon", None, None, None, true);
         let refusal = server.add_redirect(
-            "/refused-favicon/icon",
+            "/refused-favicon",
             "https://routing-refusal.example.invalid/icon.png",
         );
-        let mut load = start(&app, &server, "refused-favicon", 7).await;
-        let capture = load.result.take().unwrap().await.unwrap().unwrap();
-        assert!(capture.html.contains("article-refused-favicon"));
-        assert!(capture.favicon_data.is_none());
-        assert!(capture.pdf_bytes.is_none());
-        assert!(capture.download_error.is_none());
+        let mut load = start_favicon(&app, &server, "refused-favicon", 7).await;
+        assert!(load.result.take().unwrap().await.unwrap().is_err());
         let report = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
         assert_eq!(
             refusal.requests.load(Ordering::SeqCst),
@@ -1246,20 +1289,22 @@ mod lifecycle {
             list_staging_directories() == baseline
         })
         .await;
-        println!(
-            "PASS: refused favicon redirect preserves captured HTML and releases the production loader"
-        );
+        println!("PASS: refused favicon redirect releases the production loader");
 
-        for stage in ["before-capture", "after-capture", "during-download"] {
+        for stage in ["before-capture", "before-icon", "during-download"] {
             let gate = Arc::new(Gate::default());
             let icon = server.add_article(
                 stage,
                 (stage == "before-capture").then(|| gate.clone()),
-                (stage == "after-capture").then(|| gate.clone()),
+                (stage == "before-icon").then(|| gate.clone()),
                 (stage == "during-download").then(|| gate.clone()),
                 true,
             );
-            let mut load = start(&app, &server, stage, 20).await;
+            let mut load = if stage == "before-capture" {
+                start(&app, &server, stage, 20).await
+            } else {
+                start_favicon(&app, &server, &format!("{stage}/icon"), 20).await
+            };
             until(stage, || {
                 let pending = app.state::<article_loader::PendingRequests>();
                 let map = pending.lock().unwrap();
@@ -1270,9 +1315,7 @@ mod lifecycle {
                                 [&format!("/{stage}")]
                                 .seen
                                 .load(Ordering::SeqCst),
-                            "after-capture" => {
-                                r.partial.is_some() && icon.seen.load(Ordering::SeqCst)
-                            }
+                            "before-icon" => icon.seen.load(Ordering::SeqCst),
                             _ => {
                                 r.download_active
                                     && list_staging_directories().len() > baseline.len()
@@ -1284,6 +1327,8 @@ mod lifecycle {
             let survivor_name = format!("survivor-{stage}");
             server.add_article(&survivor_name, None, None, None, true);
             let mut survivor = start(&app, &server, &survivor_name, 15).await;
+            let survivor_icon = format!("{survivor_name}/icon");
+            let mut icon_survivor = start_favicon(&app, &server, &survivor_icon, 15).await;
             cancel(&app, &load).await;
             gate.release();
             // A cancelled capture must not be delivered as a successful load.
@@ -1302,9 +1347,10 @@ mod lifecycle {
                     )
                 });
             assert!(capture.html.contains(&format!("article-{survivor_name}")));
-            assert!(capture.favicon_data.is_some());
             assert!(!survivor.attempt.is_cancelled());
             assert_cleanup(&app, &survivor).await;
+            assert!(icon_survivor.result.take().unwrap().await.unwrap().is_ok());
+            assert_cleanup(&app, &icon_survivor).await;
             until("cancelled staging removed", || {
                 list_staging_directories() == baseline
             })
@@ -1384,7 +1430,7 @@ mod lifecycle {
             let mut load = start_with_options(&app, &server, name, 15, false, false, false).await;
             let capture = load.result.take().unwrap().await.unwrap().unwrap();
             assert!(capture.html.contains("<p>Article text</p>"));
-            assert!(capture.favicon_data.is_none());
+            assert!(capture.favicon_candidates.is_empty());
             assert_cleanup(&app, &load).await;
         }
         for resource in [&element, &css, &icon, &fallback] {
@@ -1403,7 +1449,7 @@ mod lifecycle {
         let capture = load.result.take().unwrap().await.unwrap().unwrap();
         assert!(element.requests.load(Ordering::SeqCst) > 0);
         assert!(css.requests.load(Ordering::SeqCst) > 0);
-        assert!(capture.favicon_data.is_none());
+        assert!(capture.favicon_candidates.is_empty());
         let diagnostic = serde_json::to_value(load.attempt.get_diagnostic()).unwrap();
         assert!(
             diagnostic["events"]
@@ -1445,7 +1491,6 @@ fn main() {
         article_processor::receive_processed_article,
         commands::loader_capture::receive_html,
         commands::loader_capture::capture_and_close_loader,
-        commands::loader_capture::receive_favicon,
         commands::loader_capture::receive_image,
         commands::loader_capture::add_loader_diagnostic_event,
         commands::loader_capture::loader_will_unload,

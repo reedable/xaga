@@ -59,6 +59,9 @@ mod missing_load_event {
 
     struct Outcome {
         capture: article_loader::LoaderCapture,
+        /// The result of requesting the icon that the page names.
+        icon: Option<String>,
+        icon_time: std::time::Duration,
         events: Vec<serde_json::Value>,
     }
 
@@ -98,30 +101,27 @@ mod missing_load_event {
             report(&checks)
         }
 
-        /// The icon's page ended the wait for the icon and did not replace the article.
+        /// The page at the icon's address ended the request and did not become the icon.
         fn check_rejected_icon(&self) -> Result<(), String> {
             report(&[
                 (
                     "no icon timeout",
-                    self.count("favicon", "warning", "article:timeout") == 0,
+                    self.icon_time < std::time::Duration::from_secs(DEADLINE_SECS),
                 ),
                 (
                     "icon rejected once",
-                    self.count("favicon", "warning", "article:favicon-not-image") == 1,
+                    self.count("favicon", "warning", "article:favicon-unavailable") == 1,
                 ),
                 (
                     "article text kept",
                     self.capture.html.contains("<p>article text</p>"),
                 ),
-                (
-                    "icon page not captured",
-                    !self.capture.html.contains("icon page text"),
-                ),
+                ("no icon", self.icon.is_none()),
             ])
         }
 
         fn check_icon(&self) -> Result<(), String> {
-            report(&[("site icon captured", self.capture.favicon_data.is_some())])
+            report(&[("site icon captured", self.icon.is_some())])
         }
     }
 
@@ -171,13 +171,33 @@ mod missing_load_event {
             Ok(None),
             &[],
             true,
-            proxy,
+            proxy.clone(),
             attempt.clone(),
         )
         .await?;
+        let icon_start = std::time::Instant::now();
+        let icon = match capture.favicon_candidates.first() {
+            Some(url) => {
+                article_loader::load_favicon(
+                    app,
+                    &pending,
+                    url,
+                    DEADLINE_SECS,
+                    fetch_client::DEFAULT_MAX_REDIRECTS,
+                    false,
+                    Ok(None),
+                    proxy,
+                    attempt.clone(),
+                )
+                .await
+            }
+            None => None,
+        };
         let diagnostic = serde_json::to_value(attempt.get_diagnostic()).unwrap();
         Ok(Outcome {
             capture,
+            icon,
+            icon_time: icon_start.elapsed(),
             events: diagnostic["events"].as_array().unwrap().clone(),
         })
     }
@@ -319,7 +339,6 @@ fn main() {
     let handler: Box<tauri::ipc::InvokeHandler<tauri::Wry>> = Box::new(tauri::generate_handler![
         commands::loader_capture::receive_html,
         commands::loader_capture::capture_and_close_loader,
-        commands::loader_capture::receive_favicon,
         commands::loader_capture::receive_image,
         commands::loader_capture::add_loader_diagnostic_event,
         commands::loader_capture::loader_will_unload,

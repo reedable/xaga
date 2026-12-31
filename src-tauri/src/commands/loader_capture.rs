@@ -52,8 +52,6 @@ pub(crate) async fn capture_and_close_loader<R: tauri::Runtime>(
     sessions: State<'_, crate::loader_identity::LoaderSessions>,
     html: String,
     mime_type: String,
-    favicon: Option<String>,
-    favicon_data: Option<String>,
 ) -> Result<(), AppError> {
     let (loader_url, page_url) = loader_identity(&window, &sessions)?;
     let same_page = crate::loader_identity::same_page(&loader_url, &page_url);
@@ -81,16 +79,9 @@ pub(crate) async fn capture_and_close_loader<R: tauri::Runtime>(
         event.capture_id = Some(attempt.get_id());
         event.processing = true;
         crate::events::emit_app(app, crate::events::AppEvent::LoaderClosed(event.clone()));
-        let result = crate::article_processor::process_capture(
-            app,
-            &attempt,
-            &event.page_url,
-            html,
-            favicon,
-            favicon_data,
-            true,
-        )
-        .await;
+        let result =
+            crate::article_processor::process_capture(app, &attempt, &event.page_url, html, true)
+                .await;
         event.processing = false;
         match result {
             Ok(article) => {
@@ -117,8 +108,6 @@ pub(crate) async fn receive_html(
     id: String,
     html: String,
     mime_type: String,
-    favicon: Option<String>,
-    favicon_data: Option<String>,
     favicon_candidates: Option<Vec<String>>,
 ) -> Result<bool, AppError> {
     if window.label() != format!("loader-{id}") {
@@ -128,7 +117,7 @@ pub(crate) async fn receive_html(
     // can take this same mutex, so read the URL before locking the requests.
     let current_url = window.url().ok();
     let mut map = pending.lock().map_err(|e| e.to_string())?;
-    let Some(mut request) = map.remove(&id) else {
+    let Some(request) = map.remove(&id) else {
         return Ok(false);
     };
 
@@ -147,94 +136,18 @@ pub(crate) async fn receive_html(
         return Ok(true);
     }
 
-    // An article callback can still be queued while its favicon navigation
-    // starts. Ignore it while the native webview still identifies the article.
-    if request
-        .favicon_source
-        .as_ref()
-        .is_some_and(|source| current_url.as_ref() == Some(source))
-    {
-        map.insert(id, request);
-        return Ok(false);
-    }
-
-    // A failed favicon navigation can load an HTML error document. Never
-    // replace the already captured article with that document.
-    if let Some(capture) = request.partial.take() {
-        drop(map);
-        request.attempt.add_event(
-            "native",
-            "favicon",
-            ArticleDiagnosticOutcome::Warning,
-            "article:favicon-not-image",
-            "favicon returned a non-image document",
-        );
-        let _ = request.tx.send(capture);
-        let _ = window.close();
-        return Ok(true);
-    }
     let mut favicon_candidates = favicon_candidates.unwrap_or_default();
     favicon_candidates.truncate(8);
     if !request.acquire_images || request.keep_open || mime_type == "application/pdf" {
         favicon_candidates.clear();
     }
-    // Multiple candidates use separate image-purpose views so an IPC callback
-    // from an earlier document cannot complete a later candidate.
-    let has_alternatives = favicon_candidates.len() > 1;
     request.attempt.add_succeeded_event("capture_delivery");
     let capture = article_loader::LoaderCapture {
         mime_type,
         html,
-        favicon: if has_alternatives {
-            None
-        } else {
-            favicon_candidates.first().cloned().or(favicon)
-        },
-        favicon_data: favicon_data.filter(|_| request.acquire_images && !has_alternatives),
         favicon_candidates,
         ..Default::default()
     };
-
-    // The favicon's bytes cannot be read from the article's own document (a
-    // cross-origin favicon without CORS is unreadable there), so this window is
-    // navigated to the favicon URL and the bytes come back through
-    // `receive_favicon`, which then completes this capture and closes the
-    // window. Only on the hidden single-shot path: a `keep_open` window is
-    // visible and may be in use.
-    let favicon_target =
-        if request.acquire_images && !request.keep_open && capture.mime_type != "application/pdf" {
-            capture
-                .favicon
-                .as_deref()
-                .and_then(|url| url.parse::<tauri::Url>().ok())
-                .filter(|url| matches!(url.scheme(), "http" | "https"))
-        } else {
-            None
-        };
-
-    if let Some(favicon_url) = favicon_target {
-        request.attempt.add_started_event("favicon");
-        if window.navigate(favicon_url).is_ok() {
-            request.favicon_source = current_url;
-            // Deliberately neither resolves nor closes yet. This defers the
-            // "kill after capture" close (see fetching_remote_content.md,
-            // "Fetch-adjacent hardening in the loader") by one IPC round trip —
-            // the article document is destroyed by the navigation instead, so
-            // its scripts stop either way. `load_via_webview`'s overall timeout
-            // still bounds the wait and closes the window if nothing arrives.
-            request.partial = Some(capture);
-            map.insert(id, request);
-            return Ok(true);
-        }
-        request.attempt.add_event(
-            "native",
-            "favicon",
-            ArticleDiagnosticOutcome::Warning,
-            "article:favicon-navigation",
-            "navigation refused",
-        );
-        // Navigation refused: fall through and complete without favicon bytes.
-    }
 
     if request.keep_open && capture.mime_type != "application/pdf" {
         let article_pages = window
@@ -254,100 +167,6 @@ pub(crate) async fn receive_html(
         let _ = window.close();
     }
     Ok(true)
-}
-
-/// Receives the favicon bytes read off a canvas in the favicon's own document,
-/// after `receive_html` navigated this window there. `data_uri` is `None` when
-/// the read failed — the capture still completes, with the URL recorded and no
-/// bytes, so the entry stores a recoverable broken ref rather than stalling.
-#[tauri::command]
-pub(crate) async fn receive_favicon(
-    window: tauri::WebviewWindow,
-    pending: State<'_, article_loader::PendingRequests>,
-    id: String,
-    data_uri: Option<String>,
-    reason: Option<String>,
-) -> Result<(), AppError> {
-    if window.label() != format!("loader-{id}") {
-        return Err(AppError::Unauthorized);
-    }
-    {
-        let map = pending.lock().map_err(|e| e.to_string())?;
-        if !map
-            .get(&id)
-            .is_some_and(|r| r.partial.is_some() && !r.download_active)
-        {
-            return Ok(());
-        }
-    }
-    let data_uri = if let Some(data) = data_uri {
-        tauri::async_runtime::spawn_blocking(move || {
-            crate::resource_download::validate_image_data(&data)
-                .and_then(crate::resource_download::prepare_favicon)
-        })
-        .await
-        .map_err(|e| AppError::Message(e.to_string()))?
-        .ok()
-    } else {
-        None
-    };
-    let mut map = pending.lock().map_err(|e| e.to_string())?;
-    let Some(request) = map.remove(&id) else {
-        return Ok(());
-    };
-
-    if request.download_active {
-        map.insert(id, request);
-        return Ok(());
-    }
-
-    match request.partial {
-        Some(mut capture) => {
-            request.attempt.add_event(
-                "native",
-                "favicon",
-                if data_uri.is_some() {
-                    ArticleDiagnosticOutcome::Succeeded
-                } else {
-                    ArticleDiagnosticOutcome::Warning
-                },
-                if data_uri.is_some() {
-                    ""
-                } else {
-                    "article:favicon-unavailable"
-                },
-                "",
-            );
-            if let Some(reason) = reason.as_deref().filter(|r| {
-                [
-                    "no-image",
-                    "incomplete",
-                    "decode-failed",
-                    "encode-failed",
-                    "canvas-unreadable",
-                    "image-unreadable",
-                ]
-                .contains(r)
-            }) {
-                request.attempt.add_event(
-                    "loader",
-                    "favicon",
-                    ArticleDiagnosticOutcome::Warning,
-                    reason,
-                    "page-reported reason",
-                );
-            }
-            capture.favicon_data = data_uri;
-            let _ = request.tx.send(capture);
-            let _ = window.close();
-        }
-        // No article capture is waiting: this window is not in the favicon
-        // phase, so put the request back untouched rather than dropping it.
-        None => {
-            map.insert(id, request);
-        }
-    }
-    Ok(())
 }
 
 /// Only an image-purpose pending request may accept image-document bytes.
@@ -521,7 +340,6 @@ pub(crate) fn add_loader_diagnostic_event(
             ArticleDiagnosticOutcome::Failed,
             "article:ipc",
         ),
-        "favicon_started" => ("favicon", ArticleDiagnosticOutcome::Started, ""),
         _ => return Err(AppError::Unauthorized),
     };
     let mut map = pending.lock().map_err(|e| e.to_string())?;

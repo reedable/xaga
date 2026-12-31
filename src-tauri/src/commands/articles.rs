@@ -1,13 +1,16 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, State};
 use xaga_core::embeddings::{EntityRef, Message, Payload, StatePatch, Tier};
-use xaga_core::library_writer::Tier as WriteTier;
+use xaga_core::library_writer::{LibraryWriter, Tier as WriteTier};
 use xaga_core::persistence::articles;
 use xaga_core::types::{Article, Kind};
 
 use base64::Engine as _;
 
-use crate::article_diagnostics::{ArticleDiagnosticOutcome, ArticleDiagnostics};
+use crate::article_diagnostics::{
+    ArticleDiagnosticOutcome, ArticleDiagnostics, ArticleLoadAttempt,
+};
 use crate::error::AppError;
 use crate::{AppState, article_loader};
 
@@ -17,6 +20,8 @@ use crate::{AppState, article_loader};
 pub(crate) struct LoadArticleResult {
     pub mime_type: String,
     article: Option<crate::article_processor::ProcessedArticle>,
+    /// Addresses of the page's icons, best first, for the command that saves the article.
+    favicon_candidates: Vec<String>,
     /// Base64-encoded validated PDF bytes for inline viewing.
     pub pdf_base64: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -32,12 +37,14 @@ impl LoadArticleResult {
             Self {
                 mime_type: "text/html".into(),
                 article: Some(article),
+                favicon_candidates: Vec::new(),
                 pdf_base64: None,
                 pdf_entry_id: None,
             },
             Self {
                 mime_type: "application/pdf".into(),
                 article: None,
+                favicon_candidates: Vec::new(),
                 pdf_base64: Some("JVBERg==".into()),
                 pdf_entry_id: Some("entry".into()),
             },
@@ -92,6 +99,7 @@ async fn stored_pdf_result(
     Ok(Some(LoadArticleResult {
         mime_type: "application/pdf".into(),
         article: None,
+        favicon_candidates: Vec::new(),
         pdf_base64: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
         pdf_entry_id,
     }))
@@ -136,6 +144,7 @@ pub(crate) async fn read_stored_pdf_by_id(
     Ok(Some(LoadArticleResult {
         mime_type: "application/pdf".into(),
         article: None,
+        favicon_candidates: Vec::new(),
         pdf_base64: Some(base64::engine::general_purpose::STANDARD.encode(bytes)),
         pdf_entry_id: Some(id),
     }))
@@ -208,6 +217,143 @@ pub(super) fn loader_error(error: String) -> AppError {
     AppError::from(error)
 }
 
+async fn start_proxy(
+    config: &xaga_core::network_proxy::ProxyConfig,
+    attempt: &ArticleLoadAttempt,
+) -> Result<Arc<xaga_core::network_proxy::ScopedProxy>, AppError> {
+    let attempt = attempt.clone();
+    xaga_core::network_proxy::start_scoped(config.clone().with_observer(Arc::new(
+        move |code, detail| {
+            attempt.add_event(
+                "proxy",
+                "network",
+                ArticleDiagnosticOutcome::Warning,
+                code,
+                detail,
+            );
+        },
+    )))
+    .await
+    .map(Arc::new)
+    .map_err(|e| AppError::Message(e.to_string()))
+}
+
+/// Icon requests in progress, by address. Articles that need the same icon share one.
+#[derive(Default)]
+pub(crate) struct FaviconRequests(
+    Mutex<HashMap<String, Arc<tokio::sync::OnceCell<Option<String>>>>>,
+);
+
+/// Returns the saved icon for an article, and the addresses to request after its save.
+async fn choose_favicon(
+    state: &AppState,
+    candidates: Vec<String>,
+) -> (Option<String>, Vec<String>) {
+    if !state.can_acquire_article_images() {
+        return (None, Vec::new());
+    }
+    let library = state.library_path();
+    match xaga_core::persistence::images::find_saved_favicon(&library, &candidates).await {
+        Some(saved) if saved.is_recent => (Some(saved.url), Vec::new()),
+        Some(saved) => (Some(saved.url.clone()), vec![saved.url]),
+        None => (None, candidates),
+    }
+}
+
+/// Requests the first available icon of `urls` for a saved article, without delaying it.
+/// The load that caused the request can be over, and its article closed.
+fn request_favicon(
+    app: &AppHandle,
+    writer: LibraryWriter,
+    id: String,
+    urls: Vec<String>,
+    diagnostic_id: Option<&str>,
+) {
+    if urls.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    let diagnostics = app.state::<ArticleDiagnostics>();
+    let attempt = diagnostic_id
+        .and_then(|id| diagnostics.get_attempt(id))
+        .unwrap_or_else(|| diagnostics.create_attempt("load"));
+    tauri::async_runtime::spawn(async move {
+        for url in urls {
+            let requests = app.state::<FaviconRequests>();
+            let request = {
+                let mut requests = requests.0.lock().unwrap_or_else(|e| e.into_inner());
+                requests.entry(url.clone()).or_default().clone()
+            };
+            let data = request
+                .get_or_init(|| load_favicon(&app, &url, &attempt))
+                .await
+                .clone();
+            let is_available = data.is_some();
+            if let Some(data) = data {
+                match writer.save_favicon(id.clone(), url.clone(), data).await {
+                    Ok(Some(article)) => crate::events::emit_domain(
+                        &app,
+                        xaga_core::events::DomainEvent::FaviconChanged(article),
+                    ),
+                    Ok(None) => {}
+                    Err(error) => attempt.add_event(
+                        "native",
+                        "favicon",
+                        ArticleDiagnosticOutcome::Warning,
+                        "article:favicon-unavailable",
+                        &storage_error_detail(&AppError::from(error)),
+                    ),
+                }
+            }
+            // Later loads find the saved file, or try a failed request again.
+            let mut requests = requests.0.lock().unwrap_or_else(|e| e.into_inner());
+            if requests
+                .get(&url)
+                .is_some_and(|current| Arc::ptr_eq(current, &request))
+            {
+                requests.remove(&url);
+            }
+            if is_available {
+                return;
+            }
+        }
+    });
+}
+
+async fn load_favicon(app: &AppHandle, url: &str, attempt: &ArticleLoadAttempt) -> Option<String> {
+    let state = app.state::<AppState>();
+    let proxy_config = app.state::<xaga_core::network_proxy::ProxyConfig>();
+    let proxy = match start_proxy(&proxy_config, attempt).await {
+        Ok(proxy) => proxy,
+        Err(error) => {
+            attempt.add_event(
+                "native",
+                "favicon",
+                ArticleDiagnosticOutcome::Warning,
+                "article:favicon-unavailable",
+                &error.to_string(),
+            );
+            return None;
+        }
+    };
+    let timeout_secs = *state.loader_timeout_secs.read().unwrap();
+    let max_redirects = *state.max_redirects.read().unwrap();
+    let indexed_db_allowed = *state.indexed_db_allowed.read().unwrap();
+    let easyprivacy_enabled = *state.easyprivacy_enabled.read().unwrap();
+    article_loader::load_favicon(
+        app,
+        &app.state::<article_loader::PendingRequests>(),
+        url,
+        timeout_secs,
+        max_redirects,
+        indexed_db_allowed,
+        article_loader::easyprivacy_rules(easyprivacy_enabled),
+        proxy,
+        attempt.clone(),
+    )
+    .await
+}
+
 #[tauri::command]
 pub(crate) async fn load_article(
     url: String,
@@ -229,22 +375,7 @@ pub(crate) async fn load_article(
     };
     let result = async {
         attempt.add_started_event("proxy_start");
-        let proxy_attempt = attempt.clone();
-        let proxy = Arc::new(
-            xaga_core::network_proxy::start_scoped(proxy_config.inner().clone().with_observer(
-                Arc::new(move |code, detail| {
-                    proxy_attempt.add_event(
-                        "proxy",
-                        "network",
-                        ArticleDiagnosticOutcome::Warning,
-                        code,
-                        detail,
-                    );
-                }),
-            ))
-            .await
-            .map_err(|e| AppError::Message(e.to_string()))?,
-        );
+        let proxy = start_proxy(&proxy_config, &attempt).await?;
         attempt.add_succeeded_event("proxy_start");
         let timeout_secs = *state.loader_timeout_secs.read().unwrap();
         let max_redirects = *state.max_redirects.read().unwrap();
@@ -257,7 +388,7 @@ pub(crate) async fn load_article(
         let easyprivacy_enabled = *state.easyprivacy_enabled.read().unwrap();
         let easyprivacy_rules = article_loader::easyprivacy_rules(easyprivacy_enabled);
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
-        let capture = article_loader::load_via_webview(
+        let mut capture = article_loader::load_via_webview(
             &app,
             &pending,
             &url,
@@ -304,6 +435,7 @@ pub(crate) async fn load_article(
                 "PDF bytes were not delivered by native download".into(),
             ));
         }
+        let favicon_candidates = std::mem::take(&mut capture.favicon_candidates);
         let (mime_type, article) = crate::article_processor::process_loader_capture(
             &app,
             &attempt,
@@ -316,6 +448,7 @@ pub(crate) async fn load_article(
         Ok(LoadArticleResult {
             mime_type,
             article: Some(article),
+            favicon_candidates,
             pdf_base64: None,
             pdf_entry_id: None,
         })
@@ -341,6 +474,7 @@ pub async fn save_article(
     favicon: Option<String>,
     markdown: String,
     image_data: std::collections::HashMap<String, String>,
+    favicon_candidates: Vec<String>,
     state: State<'_, AppState>,
     diagnostic_id: Option<String>,
     diagnostics: State<'_, ArticleDiagnostics>,
@@ -353,6 +487,7 @@ pub async fn save_article(
         } else {
             Default::default()
         };
+        let (saved_favicon, favicon_urls) = choose_favicon(&state, favicon_candidates).await;
         let article = writer
             .save_article(
                 WriteTier::Interactive,
@@ -362,7 +497,7 @@ pub async fn save_article(
                 published_at,
                 updated_at,
                 summary,
-                favicon,
+                saved_favicon.or(favicon),
                 markdown,
                 image_data,
             )
@@ -372,6 +507,13 @@ pub async fn save_article(
         crate::events::emit_domain(
             &app,
             xaga_core::events::DomainEvent::FaviconChanged(article.clone()),
+        );
+        request_favicon(
+            &app,
+            writer,
+            article.meta.id.clone(),
+            favicon_urls,
+            diagnostic_id.as_deref(),
         );
         Ok(article)
     }
@@ -398,6 +540,7 @@ pub async fn create_article(
     favicon: Option<String>,
     markdown: String,
     image_data: std::collections::HashMap<String, String>,
+    favicon_candidates: Vec<String>,
     state: State<'_, AppState>,
     diagnostic_id: Option<String>,
     diagnostics: State<'_, ArticleDiagnostics>,
@@ -410,6 +553,7 @@ pub async fn create_article(
         } else {
             Default::default()
         };
+        let (saved_favicon, favicon_urls) = choose_favicon(&state, favicon_candidates).await;
         let article = writer
             .create_article(
                 WriteTier::Interactive,
@@ -418,7 +562,7 @@ pub async fn create_article(
                 published_at,
                 updated_at,
                 summary,
-                favicon,
+                saved_favicon.or(favicon),
                 markdown,
                 image_data,
             )
@@ -428,6 +572,13 @@ pub async fn create_article(
         crate::events::emit_domain(
             &app,
             xaga_core::events::DomainEvent::FaviconChanged(article.clone()),
+        );
+        request_favicon(
+            &app,
+            writer,
+            article.meta.id.clone(),
+            favicon_urls,
+            diagnostic_id.as_deref(),
         );
         Ok(article)
     }

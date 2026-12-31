@@ -1040,11 +1040,13 @@
         "markdown": "Text",
         "title": "Title"
       },
+      "faviconCandidates": [],
       "mimeType": "text/html",
       "pdfBase64": null
     },
     {
       "article": null,
+      "faviconCandidates": [],
       "mimeType": "application/pdf",
       "pdfBase64": "JVBERg==",
       "pdfEntryId": "entry"
@@ -1106,21 +1108,10 @@
   ],
   "processorInput": [
     {
-      "favicon": null,
       "html": "<html></html>",
       "kind": "article",
       "url": "https://example.com/",
       "useDeclaredFavicon": true
-    },
-    {
-      "favicon": {
-        "dataUri": "data:,",
-        "url": "https://example.com/favicon.ico"
-      },
-      "html": "<html></html>",
-      "kind": "article",
-      "url": "https://example.com/",
-      "useDeclaredFavicon": false
     },
     {
       "html": [

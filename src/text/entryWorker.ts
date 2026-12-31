@@ -43,17 +43,9 @@ function extractFavicon(doc: Document, url: string): string | null {
   }
 }
 
-/**
- * The favicon the loader resolved and fetched, when it managed to. Supplied by
- * the caller rather than derived here: the loader webview is the only context
- * permitted to fetch remote content, so the bytes have to come from it.
- */
-export type LoaderFavicon = { url: string; dataUri: string };
-
 export async function processEntry(
   url: string,
   html: string,
-  loaderFavicon?: LoaderFavicon | null,
   phase?: (step: ArticleDiagnosticStep) => void,
   useDeclaredFavicon = true
 ): Promise<{
@@ -73,12 +65,9 @@ export async function processEntry(
   base.href = url;
   doc.head.prepend(base);
 
-  // Prefer the loader's pair: that URL is the one whose bytes we actually hold,
-  // so it is the one the backend must hash. When acquisition was skipped,
-  // the declared URL can identify an already persisted shared icon.
-  const favicon =
-    loaderFavicon?.url ??
-    (useDeclaredFavicon ? extractFavicon(doc, url) : null);
+  // When the loader does not collect icon addresses, the declared URL can
+  // identify an already persisted shared icon.
+  const favicon = useDeclaredFavicon ? extractFavicon(doc, url) : null;
 
   // Pre-Readability: the loader inlined each fetched image as a `data:` src and
   // stashed the remote URL in `data-xaga-url`. Capture that pairing now, then
@@ -116,10 +105,6 @@ export async function processEntry(
   phase?.("images");
   const contentDoc = parser.parseFromString(entry.content ?? "", "text/html");
   const imageData: Record<string, string> = {};
-
-  // The favicon rides in the same `url → data:` map as the body images, so it
-  // reaches the backend without widening the save API.
-  if (loaderFavicon) imageData[loaderFavicon.url] = loaderFavicon.dataUri;
 
   for (const img of Array.from(contentDoc.querySelectorAll("img"))) {
     const src = img.getAttribute("src");

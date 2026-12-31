@@ -131,6 +131,12 @@ pub(super) enum Op {
         url_data: std::collections::HashMap<String, String>,
         resp: oneshot::Sender<Result<Article, WriterError>>,
     },
+    SaveFavicon {
+        id: String,
+        url: String,
+        data: String,
+        resp: oneshot::Sender<Result<Option<Article>, WriterError>>,
+    },
     AddAnnotation {
         article_id: String,
         annotation: Annotation,
@@ -333,6 +339,7 @@ impl Op {
             Op::RecoverImages { id, .. }
             | Op::RepairSummary { id, .. }
             | Op::SaveArticle { id, .. }
+            | Op::SaveFavicon { id, .. }
             | Op::AddAnnotation { article_id: id, .. }
             | Op::ReplaceAnnotation { article_id: id, .. }
             | Op::SetAnnotationComment { article_id: id, .. }
@@ -396,6 +403,7 @@ impl Op {
             Op::EnsureHistoryPdfIdentity { .. } => "ensure_history_pdf_identity",
             Op::SavePdf { .. } => "save_pdf",
             Op::SaveArticle { .. } => "save_article",
+            Op::SaveFavicon { .. } => "save_favicon",
             Op::AddAnnotation { .. } => "add_annotation",
             Op::ReplaceAnnotation { .. } => "replace_annotation",
             Op::SetAnnotationComment { .. } => "set_annotation_comment",
@@ -455,6 +463,7 @@ impl Op {
             Op::RecoverImages { resp, .. } | Op::SaveArticle { resp, .. } => {
                 drop(resp.send(Err(error())))
             }
+            Op::SaveFavicon { resp, .. } => drop(resp.send(Err(error()))),
             Op::AddAnnotation { resp, .. } => drop(resp.send(Err(error()))),
             Op::ReplaceAnnotation { resp, .. } => drop(resp.send(Err(error()))),
             Op::SetAnnotationComment { resp, .. } => drop(resp.send(Err(error()))),
@@ -842,6 +851,20 @@ impl Op {
                     }
                     Err(error) => Err(error),
                 };
+                drop(saving);
+                let _ = resp.send(r);
+            }
+            Op::SaveFavicon {
+                id,
+                url,
+                data,
+                resp,
+            } => {
+                let saving = favicon_writes.saves.read().await;
+                favicon_writes.generation.fetch_add(1, Ordering::Relaxed);
+                let r = articles::save_favicon(library_dir, &id, &url, data, token)
+                    .await
+                    .map_err(WriterError::from);
                 drop(saving);
                 let _ = resp.send(r);
             }

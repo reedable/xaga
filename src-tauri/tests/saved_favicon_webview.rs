@@ -105,6 +105,7 @@ mod saved_favicon {
                 article["favicon"].as_str().map(Into::into),
                 article["markdown"].as_str().unwrap().into(),
                 serde_json::from_value(article["imageData"].clone()).unwrap(),
+                serde_json::from_value(result["faviconCandidates"].clone()).unwrap(),
                 self.app.state(),
                 None,
                 self.app.state(),
@@ -475,7 +476,6 @@ fn main() {
         article_processor::read_processor_capture,
         article_processor::receive_processed_article,
         commands::loader_capture::receive_html,
-        commands::loader_capture::receive_favicon,
         commands::loader_capture::receive_image,
         commands::loader_capture::add_loader_diagnostic_event,
         commands::loader_capture::loader_will_unload,
@@ -485,6 +485,7 @@ fn main() {
         .plugin(window_address::plugin())
         .manage(app_state::test_state(library.path().to_path_buf()))
         .manage(article_loader::PendingRequests::default())
+        .manage(commands::articles::FaviconRequests::default())
         .manage(article_processor::PendingProcessors::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(loader_identity::LoaderSessions::default())

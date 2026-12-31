@@ -212,16 +212,15 @@ refusal ends the load at once with `article:too-many-redirects`, destroys the
 window, and releases its proxy and pending request.
 
 The cap covers article loads, including visible windows and PDF responses, and
-image-only loads, which include image recovery and separate favicon candidates.
-Each load reads the setting when it starts. A favicon candidate over the cap is
-recorded as a warning, and the loader tries the next candidate.
+image-only loads, which include image recovery and favicon requests.
+Each load reads the setting when it starts. A favicon request over the cap is
+recorded as a warning, and the next candidate is requested.
 
 Counting stops when the first page starts loading. The handler receives only a
 URL, so after that point it cannot distinguish a redirect from an iframe, script,
 or link navigation. The cap therefore does not cover:
 
-- later navigations, including links in a visible window and the navigation from a
-  captured article to its favicon
+- later navigations, including links in a visible window
 - iframes, images, and other subresources; WebKit does not call the handler for
   image redirects
 - search model downloads, which do not navigate the webview
@@ -451,17 +450,15 @@ callback completion paths do not choose which file is read. Each request retains
 assigned path, including on macOS where completion reports no path.
 
 `loader_download.rs` is the article-loader adapter. It accepts at most one
-resource per loader. The native request ID and pending capture phase choose
-the consumer: PDF before article HTML capture, favicon during favicon capture,
-content image for an explicitly image-purpose request, or model file for a native model purpose carrying a compiled manifest entry. Content images can
-start directly from an image URL without a preceding article capture. Downloads
+resource per loader. The native request ID and purpose choose
+the consumer: PDF for an article request, image for an image-purpose request, which
+includes favicons, or model file for a native model purpose carrying a compiled manifest entry. Downloads
 without a pending consumer are rejected. Renderer callbacks cannot replace a
 capture while its native download is active. The callback may report a redirected URL, as
-verified on macOS. It is not proof of the initiating frame. During the favicon
-phase the first accepted candidate must pass the image validator regardless of
+verified on macOS. It is not proof of the initiating frame. The first accepted
+download of an image-purpose request must pass the image validator regardless of
 its response MIME type, disposition, URL, or filename; a response containing PDF bytes is
-rejected as an image and cannot reach PDF persistence or presentation. Favicon
-rejection returns the already captured article without favicon data. The original
+rejected as an image and cannot reach PDF persistence or presentation. The original
 requested favicon URL remains storage identity. Completion is matched to the accepted
 callback URL, ignoring fragments. Other backends need native verification.
 
@@ -476,14 +473,13 @@ the document base origin, including a cross-origin base. Safari tabs did not
 use touch or manifest icons in the controlled cases, even with a missing
 conventional icon. A manifest request alone did not supply a tab icon.
 
-Xaga tries up to eight distinct candidates. A single candidate uses the
-article loader's favicon phase. For multiple candidates, the article loader
-closes after delivering HTML. Each candidate uses a separate ephemeral
-image-purpose loader through the same scoped proxy and destination policy.
-The remaining load time is divided among remaining candidates so one stall can
-leave time for the next. The successful candidate's requested URL is the
-storage identity. If all candidates fail, the article capture carries no
-replacement favicon and the library writer retains the article's saved reference.
+The article loader delivers up to eight distinct candidates with the HTML and closes.
+It never requests one. After the article is saved, Xaga requests an icon only if the
+library [needs it](handling_persisted_content.md#images-in-summaries-and-bodies). Each
+candidate uses a separate ephemeral image-purpose loader (`load_favicon`) with its own
+scoped proxy, the same destination policy, and the whole load timeout. The successful
+candidate's requested URL is the storage identity. If all candidates fail, the article
+keeps its saved reference. A page without an article causes no request.
 
 Favicon and recovery responses use the same `ImageValidator`, for both native
 downloads and image-document callbacks. Image documents supply original bytes
@@ -493,14 +489,14 @@ the same 8 MiB input limit and format checks. After validation, favicon processi
 thumbnails PNG/JPEG/GIF/ICO/WebP to at most 64-by-64 with preserved aspect ratio
 and PNG encoding. SVG and AVIF retain their validated original bytes because the
 Rust thumbnail decoder does not support them. Recovery always retains original
-bytes. The resulting data URI rejoins `LoaderCapture`. The library writer stores
-it at the extensionless shared path `metadata/favicons/<normalized-url-hash>` and records
-only that local reference in the article. A successful later remote load
-atomically replaces the same identity; acquisition failure preserves the cached
+bytes. The library writer stores the favicon
+at the extensionless shared path `metadata/favicons/<normalized-url-hash>` and records
+only that local reference in the article. A later successful request
+atomically replaces the same identity; a failed one preserves the cached
 resource. PDF validation remains separate.
 
 The ordinary Rust suite injects PDF bytes into a production favicon download
-and asserts that article capture survives without favicon or PDF output.
+and asserts that it is rejected without image or PDF output.
 The macOS `favicon-pdf` smoke case checks that a real `application/pdf` WebKit
 response reaches the download callback and that the image validator rejects its
 bytes. That fixture supplies the validator itself. Run both with
@@ -546,12 +542,12 @@ with a desktop session, or run it with the other native tests through
 cancellation commands, download adapter, validators, and native WebKit policy.
 It does not start the application or open a user library.
 
-Controlled local responses cover cancellation before HTML capture, after capture
-while favicon headers are withheld, and during a native favicon download. Each
-cancellation overlaps an independent successful load. Concurrent loads also cover
+Controlled local responses cover cancellation before HTML capture, while the headers
+of a favicon request are withheld, and during a native favicon download. Each
+cancellation overlaps an independent article load and favicon request that succeed. Concurrent favicon requests also cover
 a valid favicon, rejected image bytes, a response stalled before headers, and a
 download stalled after its first byte. Both stalls end at the loader deadline.
-The cases verify article attribution, retained HTML and warning diagnostics on
+The cases verify attribution, warning diagnostics on
 resource failure, discarded cancelled captures, and harmless cancellation after
 completion. Cleanup assertions check pending requests, native windows, session
 registrations, scoped-proxy ownership and listener closure, and temporary staging
@@ -563,8 +559,8 @@ lock.
 On macOS 27.2.1 (26B131), the production loader followed same-origin HTTP
 redirects to valid PDF bytes, invalid PDF bytes, and a valid favicon. The PDF
 cases recorded the original and redirected URLs, delivered accepted bytes or a
-validation error, and released staging. The favicon case preserved the article
-HTML, delivered the validated icon, and released staging. The
+validation error, and released staging. The favicon case
+delivered the validated icon and released staging. The
 `persisted_resources_webview` fixture also followed a redirect during image
 recovery, stored the validated bytes, preserved the article body, and reused the
 local image without requesting either redirect hop again.
@@ -577,8 +573,8 @@ script navigation that start after the first page still follow two redirects. Se
 `XAGA_LOADER_REDIRECTS_ONLY=1` to run only these cases.
 
 When the production loader's favicon request redirected to a reserved
-hostname, the scoped proxy recorded the refusal and the loader returned
-the captured article HTML without a favicon. The cleanup assertions verified
+hostname, the scoped proxy recorded the refusal and the request returned
+no favicon. The cleanup assertions verified
 that the window, session, proxy listener, and staging were released.
 
 The server uses a random localhost port. The harness grants only that exact
@@ -661,7 +657,7 @@ server socket. They do not measure WebKit heap allocation, decoding work, or
 the exact bytes WebKit consumed for the cancelled readback.
 
 The before-headers and after-first-byte favicon stalls wrote zero and one body
-bytes respectively. They returned their captured articles after about five
+bytes respectively. They ended without an icon after about five
 seconds, the configured loader deadline. The oversized-image and stall cases
 released the pending request, loader window, session, scoped proxy and staging.
 The observed deadline bounds these stalls, while the 8 MiB readback and

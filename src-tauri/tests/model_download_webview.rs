@@ -57,8 +57,6 @@ async fn verify_native_proxy_routing(app: &tauri::AppHandle) {
             attempt: attempt.clone(),
             diagnostic_event_count: 0,
             download_active: false,
-            partial: None,
-            favicon_source: None,
             follow_up_pages: None,
         },
     );

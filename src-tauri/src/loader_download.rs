@@ -3,10 +3,9 @@
 //! consumers register their own validator and completion path here.
 use crate::{
     article_diagnostics::{ArticleDiagnosticOutcome, ArticleLoadAttempt},
-    article_loader::PendingRequests,
+    article_loader::{LoaderCapture, PendingRequests},
     resource_download::{
         IMAGE_MAX_BYTES, ImageValidator, ModelValidator, PdfValidator, StagedDownload, StagedFile,
-        prepare_favicon,
     },
 };
 use std::sync::{
@@ -16,13 +15,11 @@ use std::sync::{
 
 enum DownloadJob {
     Model(StagedDownload<ModelValidator>),
-    Icon(StagedDownload<ImageValidator>),
     Image(StagedDownload<ImageValidator>),
     Pdf(StagedDownload<PdfValidator>),
 }
 enum Accepted {
     Model(StagedFile),
-    Icon(String),
     Image(String),
     Pdf(Vec<u8>),
 }
@@ -30,7 +27,6 @@ impl DownloadJob {
     fn path(&self) -> &std::path::Path {
         match self {
             Self::Model(s) => s.path(),
-            Self::Icon(s) => s.path(),
             Self::Image(s) => s.path(),
             Self::Pdf(s) => s.path(),
         }
@@ -38,7 +34,6 @@ impl DownloadJob {
     fn limit(&self) -> u64 {
         match self {
             Self::Model(_) => xaga_core::embeddings::model::MODEL_MAX_FILE_BYTES,
-            Self::Icon(_) => IMAGE_MAX_BYTES,
             Self::Image(_) => IMAGE_MAX_BYTES,
             Self::Pdf(_) => xaga_core::persistence::pdfs::MAX_PDF_BYTES,
         }
@@ -46,10 +41,6 @@ impl DownloadJob {
     fn finish(self, success: bool) -> Result<Accepted, String> {
         match self {
             Self::Model(s) => s.finish(success).map(Accepted::Model),
-            Self::Icon(s) => s
-                .finish(success)
-                .and_then(prepare_favicon)
-                .map(Accepted::Icon),
             Self::Image(s) => s.finish(success).map(Accepted::Image),
             Self::Pdf(s) => s.finish(success).map(Accepted::Pdf),
         }
@@ -210,8 +201,6 @@ impl LoaderDownloads {
             .map(DownloadJob::Model)
         } else if request.purpose == crate::article_loader::LoaderPurpose::Image {
             StagedDownload::new(ImageValidator, IMAGE_MAX_BYTES).map(DownloadJob::Image)
-        } else if request.partial.is_some() {
-            StagedDownload::new(ImageValidator, IMAGE_MAX_BYTES).map(DownloadJob::Icon)
         } else {
             StagedDownload::new(PdfValidator, xaga_core::persistence::pdfs::MAX_PDF_BYTES)
                 .map(DownloadJob::Pdf)
@@ -294,13 +283,12 @@ impl LoaderDownloads {
     }
     fn complete(&self, result: Result<Accepted, String>) {
         let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(mut request) = pending.remove(&self.id) else {
+        let Some(request) = pending.remove(&self.id) else {
             return;
         };
         drop(pending);
         let is_image = request.purpose == crate::article_loader::LoaderPurpose::Image;
-        let is_icon = !is_image && request.partial.is_some();
-        let mut capture = request.partial.take().unwrap_or_default();
+        let mut capture = LoaderCapture::default();
         match result {
             Ok(Accepted::Model(file))
                 if matches!(
@@ -315,24 +303,10 @@ impl LoaderDownloads {
                 capture.image_data = Some(data);
                 self.attempt.add_succeeded_event("download_validation");
             }
-            Ok(Accepted::Icon(data)) if is_icon => {
-                capture.favicon_data = Some(data);
-                self.attempt.add_succeeded_event("download_validation");
-                self.attempt.add_succeeded_event("favicon");
-            }
-            Ok(Accepted::Pdf(bytes)) if !is_icon && !is_image => {
+            Ok(Accepted::Pdf(bytes)) if !is_image => {
                 capture.mime_type = "application/pdf".into();
                 capture.pdf_bytes = Some(bytes);
                 self.attempt.add_succeeded_event("download_validation");
-            }
-            Err(reason) if is_icon => {
-                self.attempt.add_event(
-                    "native",
-                    "favicon",
-                    ArticleDiagnosticOutcome::Warning,
-                    "article:favicon-unavailable",
-                    &reason,
-                );
             }
             Err(reason) => {
                 capture.download_error = Some(reason);
@@ -362,10 +336,7 @@ fn same_resource(left: &str, right: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        article_diagnostics::ArticleDiagnostics,
-        article_loader::{LoaderCapture, PendingRequest},
-    };
+    use crate::{article_diagnostics::ArticleDiagnostics, article_loader::PendingRequest};
     fn fixture() -> (
         LoaderDownloads,
         tokio::sync::oneshot::Receiver<LoaderCapture>,
@@ -379,18 +350,10 @@ mod tests {
                 tx,
                 keep_open: false,
                 acquire_images: true,
-                purpose: crate::article_loader::LoaderPurpose::Article,
+                purpose: crate::article_loader::LoaderPurpose::Image,
                 attempt: attempt.clone(),
                 diagnostic_event_count: 0,
                 download_active: false,
-                partial: Some(LoaderCapture {
-                    html: "original article".into(),
-                    mime_type: "text/html".into(),
-                    favicon: Some("https://example.org/favicon.ico".into()),
-                    favicon_data: None,
-                    ..Default::default()
-                }),
-                favicon_source: None,
                 follow_up_pages: None,
             },
         );
@@ -419,8 +382,7 @@ mod tests {
                 .await
                 .expect("must not wait for article deadline")
                 .unwrap();
-            assert_eq!(capture.html, "original article");
-            assert_eq!(capture.favicon_data.is_some(), valid && success);
+            assert_eq!(capture.image_data.is_some(), valid && success);
             assert!(!path.parent().unwrap().exists());
         }
     }
@@ -438,11 +400,9 @@ mod tests {
             .expect("favicon rejection must not wait for the article deadline")
             .unwrap();
 
-        assert_eq!(capture.html, "original article");
-        assert_eq!(capture.mime_type, "text/html");
-        assert!(capture.favicon_data.is_none());
+        assert!(capture.image_data.is_none());
         assert!(capture.pdf_bytes.is_none());
-        assert!(capture.download_error.is_none());
+        assert!(capture.download_error.is_some());
         assert!(!path.parent().unwrap().exists());
 
         let report = serde_json::to_value(downloads.attempt.get_diagnostic()).unwrap();
@@ -450,11 +410,6 @@ mod tests {
             event["step"] == "download_validation"
                 && event["outcome"] == "warning"
                 && event["code"] == "article:resource-rejected"
-        }));
-        assert!(report["events"].as_array().unwrap().iter().any(|event| {
-            event["step"] == "favicon"
-                && event["outcome"] == "warning"
-                && event["code"] == "article:favicon-unavailable"
         }));
     }
 
@@ -490,7 +445,7 @@ mod tests {
                 .unwrap()
                 .get_mut("1")
                 .unwrap()
-                .partial = None;
+                .purpose = crate::article_loader::LoaderPurpose::Article;
             let url = "https://example.org/redirected-paper";
             let path = downloads.request(url).unwrap();
             std::fs::write(
@@ -509,7 +464,7 @@ mod tests {
                 .unwrap();
             assert_eq!(capture.pdf_bytes.is_some(), valid);
             assert_eq!(capture.download_error.is_some(), !valid);
-            assert!(capture.favicon_data.is_none());
+            assert!(capture.image_data.is_none());
             assert!(!path.parent().unwrap().exists());
         }
     }
@@ -517,12 +472,6 @@ mod tests {
     #[tokio::test]
     async fn direct_image_consumer_does_not_require_article_capture() {
         let (downloads, rx) = fixture();
-        {
-            let mut pending = downloads.pending.lock().unwrap();
-            let request = pending.get_mut("1").unwrap();
-            request.purpose = crate::article_loader::LoaderPurpose::Image;
-            request.partial = None;
-        }
         let url = "https://example.org/comic.png";
         let path = downloads.request(url).unwrap();
         let mut bytes = std::io::Cursor::new(Vec::new());
@@ -537,7 +486,6 @@ mod tests {
             .unwrap();
         assert!(capture.image_data.is_some());
         assert!(capture.pdf_bytes.is_none());
-        assert!(capture.favicon_data.is_none());
         assert!(!path.exists());
     }
 
@@ -552,7 +500,6 @@ mod tests {
                 let mut pending = downloads.pending.lock().unwrap();
                 let request = pending.get_mut("1").unwrap();
                 request.purpose = crate::article_loader::LoaderPurpose::Model(file);
-                request.partial = None;
             }
             let path = downloads
                 .request("https://example.org/response-without-model-name")
@@ -587,7 +534,6 @@ mod tests {
             let mut pending = downloads.pending.lock().unwrap();
             let request = pending.get_mut("1").unwrap();
             request.purpose = crate::article_loader::LoaderPurpose::Model(file);
-            request.partial = None;
         }
         let path = downloads.request("https://example.org/model").unwrap();
         std::fs::File::create(&path)
@@ -604,26 +550,27 @@ mod tests {
     }
 
     #[test]
-    fn terminal_failure_delivers_article_once_without_deadline() {
+    fn terminal_failure_is_delivered_once_without_deadline() {
         let (downloads, mut rx) = fixture();
         downloads.complete(Err("invalid image".into()));
         let capture = rx.try_recv().unwrap();
-        assert_eq!(capture.html, "original article");
-        assert!(capture.favicon_data.is_none());
-        downloads.complete(Ok(Accepted::Icon("late image".into())));
+        assert_eq!(capture.download_error.as_deref(), Some("invalid image"));
+        downloads.complete(Ok(Accepted::Image("late image".into())));
         assert!(downloads.pending.lock().unwrap().is_empty());
     }
     #[test]
-    fn accepted_output_joins_existing_capture_and_late_output_is_discarded() {
+    fn accepted_output_is_delivered_and_late_output_is_discarded() {
         let (downloads, mut rx) = fixture();
-        downloads.complete(Ok(Accepted::Icon("data:image/png;base64,validated".into())));
+        downloads.complete(Ok(Accepted::Image(
+            "data:image/png;base64,validated".into(),
+        )));
         assert_eq!(
-            rx.try_recv().unwrap().favicon_data.as_deref(),
+            rx.try_recv().unwrap().image_data.as_deref(),
             Some("data:image/png;base64,validated")
         );
         let (downloads, mut rx) = fixture();
         downloads.pending.lock().unwrap().remove("1");
-        downloads.complete(Ok(Accepted::Icon("late".into())));
+        downloads.complete(Ok(Accepted::Image("late".into())));
         assert!(rx.try_recv().is_err());
     }
 }

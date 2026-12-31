@@ -182,6 +182,52 @@ pub(crate) async fn save_article(
     project_favorite(library_dir, article).await
 }
 
+/// Saves a favicon that arrived after its article, and makes the article refer to it.
+/// Returns the article if its favicon changed. The file is rewritten even with the same
+/// bytes, because its date records the request.
+pub(crate) async fn save_favicon(
+    library_dir: &Path,
+    id: &str,
+    url: &str,
+    data: String,
+    token: WriteToken,
+) -> Result<Option<Article>, EntryError> {
+    let path = find_entry_path(library_dir, id)
+        .await?
+        .ok_or(EntryError::NotFound)?;
+    let snapshot = crate::fs::read_md_capped(&path).await?;
+    let (fm, body) = crate::md::parse_indexed(&snapshot, &path)?;
+    let url_data = std::collections::HashMap::from([(url.to_owned(), data)]);
+    let Some((hash, bytes)) = crate::persistence::images::extract_shared_favicon(url, &url_data)
+    else {
+        return Ok(None);
+    };
+    let saved = tokio::fs::read(crate::library::favicon_path(library_dir, &hash)).await;
+    let is_same_image = saved.is_ok_and(|saved| saved == bytes);
+    crate::persistence::images::write_shared_favicon(library_dir, &hash, bytes, token).await?;
+
+    let reference = crate::library::favicon_ref(&hash);
+    let (fm, body) = if fm.favicon.as_deref() == Some(reference.as_str()) {
+        if is_same_image {
+            return Ok(None);
+        }
+        (fm, body)
+    } else {
+        let rendered = super::documents::upsert_from_snapshot(
+            &path,
+            &[("favicon", serde_json::json!(reference))],
+            None,
+            Some(snapshot),
+            token,
+        )
+        .await?;
+        crate::md::parse_indexed(&rendered, &path)?
+    };
+    project_favorite(library_dir, article_from_document(id, fm, body))
+        .await
+        .map(Some)
+}
+
 /// Returns the article for the given URL if it exists, or `None` if not found.
 /// The ID is derived from the normalised URL hash, matching `create_article`.
 pub async fn find_article_with_writer(
@@ -1258,6 +1304,54 @@ Original body
         let second = read_article(lib, "second-entry").await.unwrap();
 
         assert_eq!(second.favicon, first.favicon);
+    }
+
+    #[tokio::test]
+    async fn a_later_favicon_updates_only_what_changed() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = dir.path();
+        let id = "abcdef123456";
+        let url = "https://example.com/favicon.ico";
+        let file = crate::library::favicon_path(lib, &url_hash12(&normalize_url(url).unwrap()));
+        let save = |data: &str| save_favicon(lib, id, url, data.into(), WriteToken::for_test());
+        assert!(matches!(save(PNG_DATA).await, Err(EntryError::NotFound)));
+        assert!(!file.exists());
+
+        save_article(
+            lib,
+            id,
+            "https://example.com/a",
+            "T",
+            None,
+            None,
+            None,
+            None,
+            "body",
+            &no_data(),
+            WriteToken::for_test(),
+        )
+        .await
+        .unwrap();
+        let first = save(PNG_DATA).await.unwrap().unwrap();
+        assert_eq!(first.content, "body");
+        let saved = read_article(lib, id).await.unwrap();
+        assert_eq!(saved.favicon, first.favicon);
+        assert!(crate::library::parse_favicon_ref(&saved.favicon.unwrap()).is_some());
+
+        // The same image changes nothing but the date of its file.
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 24 * 60 * 60);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        assert!(save(PNG_DATA).await.unwrap().is_none());
+        assert!(std::fs::metadata(&file).unwrap().modified().unwrap() > old);
+
+        let replaced = save("data:image/gif;base64,R0lGODlh").await.unwrap();
+        assert_eq!(replaced.unwrap().favicon, first.favicon);
+        assert_eq!(std::fs::read(&file).unwrap(), b"GIF89a");
     }
 
     #[tokio::test]

@@ -420,13 +420,11 @@ export function Toolbar({
     return () => controller.abort();
   }, [entryId, platform]);
 
-  // The favicon is fetched inside the article loader at ingestion and stored
-  // in the library, so displaying it makes no network request from this
+  // The favicon is fetched by an isolated loader and stored in the library, so displaying it makes no network request from this
   // privileged window. The bytes come back over IPC.
   useEffect(() => {
     if (!entry || !storedFavicon) return;
-    const reportFailure = () =>
-      pushError(new FaviconLoadError(entry.url, true));
+    const reportFailure = () => pushError(new FaviconLoadError(entry.url));
     if (!isLocalFaviconRef) {
       reportFailure();
       return;
@@ -461,8 +459,11 @@ export function Toolbar({
     () =>
       onFaviconChanged((article) => {
         if (article.id === entryId) setLatestEntry(article);
+        // Another article's load replaced the icon that this one also uses.
+        else if (article.favicon === storedFavicon)
+          setLatestEntry((current) => current && { ...current });
       }),
-    [onFaviconChanged, entryId]
+    [onFaviconChanged, entryId, storedFavicon]
   );
   useEffect(
     () =>

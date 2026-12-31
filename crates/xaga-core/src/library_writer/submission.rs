@@ -260,6 +260,24 @@ impl LibraryWriter {
         .await
     }
 
+    /// Saves a favicon that arrived after its article. Returns the article if its
+    /// favicon changed.
+    pub async fn save_favicon(
+        &self,
+        id: String,
+        url: String,
+        data: String,
+    ) -> Result<Option<Article>, WriterError> {
+        let (resp, rx) = oneshot::channel();
+        let op = Op::SaveFavicon {
+            id,
+            url,
+            data,
+            resp,
+        };
+        self.submit(Tier::Regular, op, rx).await
+    }
+
     pub async fn add_annotation(
         &self,
         tier: Tier,

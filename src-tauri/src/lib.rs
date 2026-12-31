@@ -295,6 +295,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(startup.state)
         .manage(article_loader::PendingRequests::default())
+        .manage(commands::articles::FaviconRequests::default())
         .manage(article_processor::PendingProcessors::default())
         .manage(loader_identity::LoaderSessions::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())

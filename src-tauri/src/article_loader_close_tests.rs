@@ -11,8 +11,6 @@ fn request(download_active: bool) -> PendingRequest {
         attempt: ArticleDiagnostics::default().create_attempt("load"),
         diagnostic_event_count: 0,
         download_active,
-        partial: None,
-        favicon_source: None,
         follow_up_pages: None,
     }
 }
