@@ -210,6 +210,11 @@ article above it in the list, including those you have scrolled past. In a list
 grouped by date, right-click a date and choose **Mark Above as Read** to mark
 everything above that date. The first date has nothing above it, so it has no menu.
 
+In the reading pane, right-click or Control-click blank space in an article to open a menu
+of the toolbar's actions, such as **Reload This Page**, **Summary**, **Reader**, **Open in
+Default Browser**, and **Move to Trash**. Selected text, links, and images keep the macOS
+menu, with actions such as **Copy** and **Look Up**.
+
 With **Unread** chosen, **Mark as Read** and **Mark This and Above as Read** in an
 article's menu also take the articles they mark out of the list, after a moment.
 

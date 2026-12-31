@@ -34,6 +34,7 @@ import { onArticleMoved } from "../../events/trash";
 import type { Annotation, HtmlReaderView } from "../../types";
 import FeedsContext from "../../providers/FeedsContext";
 import { Toolbar } from "./Toolbar";
+import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 
 type EntityViewProps = {
   className?: string;
@@ -427,6 +428,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
       ? savedResolution
       : undefined;
 
+  const contextMenu = useRowContextMenu();
   const [readerRevision, setReaderRevision] = useState(0);
   const articleReaderRef = useRef<ArticleReaderHandle>(null);
 
@@ -571,6 +573,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               : undefined
           }
           inspectorOpen={inspectorOpen}
+          contextMenu={contextMenu}
           articleView={
             (url || entryId) && !isPdf && !blocked && viewReady
               ? {
@@ -610,6 +613,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               ref={articleReaderRef}
               onArticleOpened={onArticleOpened}
               onOpenInspector={indexing ? openAnnotationInspector : undefined}
+              onContextMenu={contextMenu.open}
               inspectedAnnotationId={
                 inspectorOpen ? drawerTarget?.annotationId : undefined
               }

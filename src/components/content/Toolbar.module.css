@@ -67,6 +67,11 @@
   margin-right: 0.5rem;
 }
 
+/* The dropdown menu's items have a gap of their own. */
+.ContextMenu .MenuIcon {
+  margin-right: 0;
+}
+
 .TrashStatus {
   font-size: 0.8125rem;
   margin-inline: 0.375rem 0.25rem;

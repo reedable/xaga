@@ -72,6 +72,9 @@ export const FIND_CLEAR = "find-clear";
 /** Iframe → parent: dismiss the topmost reader surface. */
 export const READER_ESCAPE = "reader-escape";
 
+/** Iframe → parent: open the app's context menu at a point in the iframe. */
+export const CONTEXT_MENU = "context-menu";
+
 /** Parent → iframe: scroll the first mark with the given annotationId into view. */
 export const SCROLL_TO_ANNOTATION = "scroll-to-annotation";
 
@@ -626,6 +629,21 @@ export function buildEntryHtml(
       } else if (e.key === 'Escape') {
         window.parent.postMessage({ type: '${READER_ESCAPE}' }, '*');
       }
+    });
+
+    // ── Context menu ───────────────────────────────────────────────────────────
+
+    // Links, media, and selected text keep the system's menu. WebKit selects the
+    // word under the pointer before this event, and clears a selection elsewhere.
+    document.addEventListener('contextmenu', function(e) {
+      if (e.target.closest('a[href], img, video, audio')) return;
+      var sel = window.getSelection();
+      if (sel && !sel.isCollapsed) {
+        var caret = document.caretRangeFromPoint(e.clientX, e.clientY);
+        if (caret && sel.getRangeAt(0).isPointInRange(caret.startContainer, caret.startOffset)) return;
+      }
+      e.preventDefault();
+      window.parent.postMessage({ type: '${CONTEXT_MENU}', x: e.clientX, y: e.clientY }, '*');
     });
 
     // ── Link interception (existing) ───────────────────────────────────────────

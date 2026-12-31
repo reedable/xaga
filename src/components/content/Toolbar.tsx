@@ -7,6 +7,7 @@ import {
   Menu,
   MenuItem,
   Popover,
+  useMediaQuery,
 } from "@mui/material";
 import { createPortal } from "react-dom";
 import { Alert } from "../controls/Alert";
@@ -22,6 +23,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import QRCode from "react-qr-code";
@@ -75,6 +77,8 @@ import { ColorSwatches } from "./ColorSwatches";
 import cx from "../../utils/cx";
 import css from "./Toolbar.module.css";
 import Dropdown from "../Dropdown";
+import dropdownCss from "../Dropdown.module.css";
+import type { RowContextMenu } from "../sidebar/useRowContextMenu";
 
 /** The toolbar takes two rows when it is narrower than this. In one row, it
  *  leaves about 7rem for the address beside the view's icon and four buttons. */
@@ -95,6 +99,8 @@ interface ToolbarProps {
     value: HtmlReaderView;
     onChange: (view: HtmlReaderView) => void;
   };
+  /** The article's context menu, which offers the toolbar's actions. */
+  contextMenu?: Pick<RowContextMenu, "close" | "menuProps">;
 }
 
 export function Toolbar({
@@ -107,7 +113,9 @@ export function Toolbar({
   onOpenInspector,
   inspectorOpen,
   articleView,
+  contextMenu,
 }: ToolbarProps) {
+  const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const platform = usePlatform();
   const { favorites, setFavorite } = useFavorites();
   const libraryReadOnly = useLibraryReadOnly();
@@ -214,6 +222,7 @@ export function Toolbar({
       : null;
 
   const shareButtonRef = useRef<HTMLButtonElement>(null);
+  const bookmarkButtonRef = useRef<HTMLButtonElement>(null);
   const restoreButtonRef = useRef<HTMLButtonElement>(null);
   const focusRestoreAfterMove = useRef(false);
   // The Share button that opened Move to Trash is removed once the article is
@@ -225,6 +234,11 @@ export function Toolbar({
     restoreButtonRef.current?.focus();
   }, [inTrash, movingArticle, libraryReadOnly]);
   const [shareAnchor, setShareAnchor] = useState<HTMLElement | null>(null);
+  /** Closes the menu that an item was chosen in: Share or the context menu. */
+  const closeMenus = () => {
+    setShareAnchor(null);
+    contextMenu?.close();
+  };
   const [qrOpen, setQrOpen] = useState(false);
 
   // In a drawer, the view and the article's actions are beside the window
@@ -377,16 +391,16 @@ export function Toolbar({
     );
   }, [abortControllerRef, url, loadArticleByUrl, trackLoad]);
 
-  const handleOpenInBrowser = useCallback(() => {
+  const handleOpenInBrowser = () => {
     if (!url) return;
-    setShareAnchor(null);
+    closeMenus();
     platform.openUrl(url);
-  }, [platform, url]);
+  };
 
-  const handleQrOpen = useCallback(() => {
-    setShareAnchor(null);
+  const handleQrOpen = () => {
+    closeMenus();
     setQrOpen(true);
-  }, []);
+  };
   const handleQrClose = useCallback(() => setQrOpen(false), []);
 
   useEffect(() => {
@@ -494,6 +508,9 @@ export function Toolbar({
       <MenuItem value="reader">Reader</MenuItem>
     </Dropdown>
   );
+  const handleRestore = () => {
+    if (entry) void changeTrashLocation(entry.id, false);
+  };
   const trashStatus = inTrash && entry && (
     <>
       <span role="status" className={css.TrashStatus}>
@@ -506,12 +523,14 @@ export function Toolbar({
         ref={restoreButtonRef}
         data-testid="restore-article"
         disabled={libraryReadOnly || movingArticle}
-        onClick={() => void changeTrashLocation(entry.id, false)}
+        onClick={handleRestore}
       >
         Restore
       </Button>
     </>
   );
+  const reloadDisabled = !stopLoading && (!reload || isLibraryReadOnly);
+  const handleReload = () => (stopLoading ?? reload)?.();
   const reloadButton = !inTrash && (
     <>
       {/* As in Safari, one button reloads the page and stops its load.
@@ -524,9 +543,9 @@ export function Toolbar({
           onClick={(event) => {
             // The second click of a double-click would undo the first.
             if (event.detail > 1) return;
-            (stopLoading ?? reload)?.();
+            handleReload();
           }}
-          disabled={!stopLoading && (!reload || isLibraryReadOnly)}
+          disabled={reloadDisabled}
           title={
             stopLoading
               ? "Stop loading this page"
@@ -546,6 +565,76 @@ export function Toolbar({
       </span>
     </>
   );
+  // The Share menu and the context menu both offer these.
+  const openInBrowserItem = (
+    <MenuItem
+      data-testid="open-browser"
+      disabled={!url}
+      onClick={handleOpenInBrowser}
+    >
+      <OpenInBrowserIcon className={css.MenuIcon} />
+      Open in Default Browser
+    </MenuItem>
+  );
+  const qrItem = (
+    <MenuItem data-testid="show-qr" disabled={!url} onClick={handleQrOpen}>
+      <QrCodeIcon className={css.MenuIcon} />
+      Show QR Code
+    </MenuItem>
+  );
+  const favoriteItem = embeddingStartupState !== "disabled" && (
+    <MenuItem
+      data-testid="favorite-toggle"
+      disabled={!entry || isLibraryReadOnly || savingFavorite}
+      onClick={() => {
+        closeMenus();
+        if (!entry) return;
+        if (entry.isFavorite) void saveFavorite(entry.id);
+        else {
+          setFavoriteError(undefined);
+          setFavoriteDialog({ id: entry.id, selection: topLevel });
+        }
+      }}
+    >
+      <StarIcon filled={entry?.isFavorite} className={css.MenuIcon} />
+      {entry?.isFavorite ? "Remove from Favorites" : "Add to Favorites"}
+    </MenuItem>
+  );
+  const readItem = (
+    <MenuItem
+      data-testid="toggle-read"
+      disabled={!entry || isLibraryReadOnly}
+      title={isLibraryReadOnly ? "This library is read-only" : undefined}
+      onClick={() => {
+        closeMenus();
+        void toggleRead();
+      }}
+    >
+      <CircleIcon filled={entry?.isUnread} className={css.MenuIcon} />
+      {entry?.isUnread ? "Mark as Read" : "Mark as Unread"}
+    </MenuItem>
+  );
+  const trashItem = entry && !inTrash && (
+    <MenuItem
+      data-testid="move-article-to-trash"
+      disabled={libraryReadOnly || movingArticle}
+      onClick={async () => {
+        closeMenus();
+        focusRestoreAfterMove.current = true;
+        const moved = await changeTrashLocation(entry.id, true);
+        if (!moved) focusRestoreAfterMove.current = false;
+      }}
+    >
+      <TrashIcon className={css.MenuIcon} />
+      Move to Trash
+    </MenuItem>
+  );
+  const openBookmark = () => {
+    const button = bookmarkButtonRef.current;
+    if (!entry || !button) return;
+    button.focus({ preventScroll: true });
+    setBookmarkAnchor({ button, entryId: entry.id });
+  };
   const articleActions = (
     <>
       {!inTrash && (
@@ -573,79 +662,21 @@ export function Toolbar({
             transitionDuration={0}
             slotProps={{ list: { "aria-label": "Share" } }}
           >
-            <MenuItem data-testid="open-browser" onClick={handleOpenInBrowser}>
-              <OpenInBrowserIcon className={css.MenuIcon} />
-              Open in Default Browser
-            </MenuItem>
-            <MenuItem data-testid="show-qr" onClick={handleQrOpen}>
-              <QrCodeIcon className={css.MenuIcon} />
-              Show QR Code
-            </MenuItem>
+            {openInBrowserItem}
+            {qrItem}
             <Divider />
-            {embeddingStartupState !== "disabled" && (
-              <MenuItem
-                data-testid="favorite-toggle"
-                disabled={!entry || isLibraryReadOnly || savingFavorite}
-                onClick={() => {
-                  setShareAnchor(null);
-                  if (!entry) return;
-                  if (entry.isFavorite) void saveFavorite(entry.id);
-                  else {
-                    setFavoriteError(undefined);
-                    setFavoriteDialog({ id: entry.id, selection: topLevel });
-                  }
-                }}
-              >
-                <StarIcon filled={entry?.isFavorite} className={css.MenuIcon} />
-                {entry?.isFavorite
-                  ? "Remove from Favorites"
-                  : "Add to Favorites"}
-              </MenuItem>
-            )}
-            <MenuItem
-              data-testid="toggle-read"
-              disabled={!entry || isLibraryReadOnly}
-              title={
-                isLibraryReadOnly ? "This library is read-only" : undefined
-              }
-              onClick={() => {
-                setShareAnchor(null);
-                void toggleRead();
-              }}
-            >
-              <CircleIcon filled={entry?.isUnread} className={css.MenuIcon} />
-              {entry?.isUnread ? "Mark as Read" : "Mark as Unread"}
-            </MenuItem>
-            {entry && !inTrash && <Divider />}
-            {entry && !inTrash && (
-              <MenuItem
-                data-testid="move-article-to-trash"
-                disabled={libraryReadOnly || movingArticle}
-                onClick={async () => {
-                  setShareAnchor(null);
-                  focusRestoreAfterMove.current = true;
-                  const moved = await changeTrashLocation(entry.id, true);
-                  if (!moved) focusRestoreAfterMove.current = false;
-                }}
-              >
-                <TrashIcon className={css.MenuIcon} />
-                Move to Trash
-              </MenuItem>
-            )}
+            {favoriteItem}
+            {readItem}
+            {trashItem && <Divider />}
+            {trashItem}
           </Menu>
 
           <span title="Article comment and bookmark">
             <IconButton
               data-testid="bookmark-toggle"
               size="large"
-              onClick={(event) => {
-                if (!entry) return;
-                event.currentTarget.focus({ preventScroll: true });
-                setBookmarkAnchor({
-                  button: event.currentTarget,
-                  entryId: entry.id,
-                });
-              }}
+              ref={bookmarkButtonRef}
+              onClick={openBookmark}
               disabled={!entry}
               aria-label="Article comment and bookmark"
               aria-haspopup="dialog"
@@ -709,6 +740,121 @@ export function Toolbar({
         </IconButton>
       )}
     </>
+  );
+
+  const searchOffered = embeddingStartupState !== "disabled" && !isSearchOpen;
+  const viewItem = (view: HtmlReaderView, label: string, icon: ReactNode) =>
+    articleView && (
+      <MenuItem
+        role="menuitemradio"
+        aria-checked={articleView.value === view}
+        selected={articleView.value === view}
+        data-testid={`article-view-${view}`}
+        onClick={() => {
+          closeMenus();
+          articleView.onChange(view);
+        }}
+      >
+        {icon}
+        {label}
+      </MenuItem>
+    );
+  /** A toolbar button's action, as an item of the context menu. */
+  const buttonItem = (
+    id: string,
+    label: string,
+    icon: ReactNode,
+    disabled: boolean,
+    onChoose: () => void
+  ) => (
+    <MenuItem
+      data-testid={id}
+      disabled={disabled}
+      onClick={() => {
+        closeMenus();
+        onChoose();
+      }}
+    >
+      {icon}
+      {label}
+    </MenuItem>
+  );
+  const articleContextMenu = contextMenu && (
+    <Menu
+      {...contextMenu.menuProps}
+      className={cx(dropdownCss.Menu, dropdownCss.FitMenu, css.ContextMenu)}
+      variant="menu"
+      transitionDuration={animate ? "auto" : 0}
+    >
+      {buttonItem("back", "Back", <LeftChevron />, !canGoBack, back)}
+      {buttonItem(
+        "forward",
+        "Forward",
+        <RightChevron />,
+        !canGoForward,
+        forward
+      )}
+      {!inTrash &&
+        buttonItem(
+          "refresh",
+          stopLoading ? "Stop Loading This Page" : "Reload This Page",
+          stopLoading ? <CloseIcon /> : <RefreshIcon />,
+          reloadDisabled,
+          handleReload
+        )}
+      <Divider />
+      {buttonItem(
+        "original-site",
+        "Show Original Site",
+        <SiteIcon />,
+        !url || inTrash,
+        () => void handleShowOriginalSite()
+      )}
+      {viewItem("summary", "Summary", <SummaryIcon />)}
+      {viewItem("reader", "Reader", <PageIcon />)}
+      <Divider />
+      {!inTrash && openInBrowserItem}
+      {!inTrash && qrItem}
+      {!inTrash && <Divider />}
+      {!inTrash && favoriteItem}
+      {!inTrash && readItem}
+      {!inTrash &&
+        buttonItem(
+          "bookmark-toggle",
+          "Article Comment and Bookmark…",
+          <BookmarkIcon filled={!!entry?.color} />,
+          !entry,
+          openBookmark
+        )}
+      {!inTrash &&
+        onOpenInspector &&
+        buttonItem(
+          "article-details",
+          "Show Article Details",
+          <InfoIcon />,
+          false,
+          onOpenInspector
+        )}
+      {trashItem && <Divider />}
+      {trashItem}
+      {inTrash &&
+        buttonItem(
+          "restore-article",
+          "Restore",
+          <TrashIcon />,
+          libraryReadOnly || movingArticle,
+          handleRestore
+        )}
+      {searchOffered && <Divider />}
+      {searchOffered &&
+        buttonItem(
+          "search",
+          "Search Library…",
+          <SearchIcon />,
+          embeddingStartupState !== "available",
+          handleSearchToggle
+        )}
+    </Menu>
   );
 
   return (
@@ -903,6 +1049,8 @@ export function Toolbar({
           </span>
         </Collapse>
       )}
+
+      {articleContextMenu}
 
       {drawerActions &&
         createPortal(

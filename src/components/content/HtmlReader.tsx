@@ -10,6 +10,7 @@ import { useEvents } from "../../hooks/useEvents";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
   authorCredit,
+  CONTEXT_MENU,
   FIND_CLEAR,
   FIND_IN_PAGE,
   FIND_NAVIGATE,
@@ -25,6 +26,7 @@ import {
   SET_AUTHORS,
 } from "../../text/buildEntryHtml";
 import type { Annotation } from "../../types";
+import type { RowContextMenu } from "../sidebar/useRowContextMenu";
 import cx from "../../utils/cx";
 import Logger from "../../utils/Logger";
 import { AnnotationTooltip } from "./AnnotationTooltip";
@@ -68,6 +70,8 @@ interface HtmlReaderProps {
     opener?: HTMLElement
   ) => void;
   inspectedAnnotationId?: string;
+  /** A secondary click where the system has no menu of its own for the content. */
+  onContextMenu?: RowContextMenu["open"];
   onClickLink?: (url: string) => void; //outgoing links in the html content
   onSaveAnnotation?: (
     annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">
@@ -91,6 +95,7 @@ export function HtmlReader({
   annotationId,
   onOpenInspector,
   inspectedAnnotationId,
+  onContextMenu,
   onClickLink,
   onSaveAnnotation,
   onReplaceAnnotation,
@@ -524,6 +529,17 @@ export function HtmlReader({
             msg.rect as HtmlReaderSelectionRect
           );
           break;
+        case CONTEXT_MENU: {
+          const iframe = iframeRef.current;
+          if (!iframe) break;
+          const { left, top } = iframe.getBoundingClientRect();
+          onContextMenu?.({
+            value: undefined,
+            position: { left: left + msg.x, top: top + msg.y },
+            focus: iframe,
+          });
+          break;
+        }
         case FIND_OPEN:
           setFindOpen(true);
           break;
@@ -553,6 +569,7 @@ export function HtmlReader({
     return () => window.removeEventListener("message", handleMessage);
   }, [
     onClickLink,
+    onContextMenu,
     handleSelectionMade,
     handleClickHighlight,
     handleCloseTooltip,
