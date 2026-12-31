@@ -206,6 +206,11 @@ five- and 24-level group fixtures. Screenshots cover both themes. The opt-in
 `sidebar-height` capture scenario owns the extra fixture data; it does not alter
 the default dataset. Sticky group geometry and organization are covered separately below.
 
+`e2e/sidebar-progress.spec.ts` checks that preparing Text Search, each stage of the model
+download, and an index rebuild show at the bottom of the Sidebar, that the lists take the
+space back, and that the status fits with enlarged text and at the minimum window height.
+It also checks that a missing model and a failed download stay notifications.
+
 `e2e/sidebar-controls.spec.ts` covers the filter panel in both
 themes, that the panel does not take focus at launch and that Escape keeps it, Tab
 navigation, clearing, selecting a collection, hiding the sidebar, header match counts, name highlighting, and short windows with root
@@ -298,6 +303,12 @@ leaves nothing behind. Component tests cover a Smart Folder that cannot be creat
 `e2e/dialog-initial-focus.spec.ts` checks that the dialogs for folders, Smart Folders, Topics,
 Feeds, Tags, and favorites open with their first field focused, from the add menu, the context
 menus, and Share, and that closing a folder dialog returns focus to the folder's row.
+
+`e2e/favorite-folder-collection.spec.ts` opens folders in Favorites from their names, counts, and
+the header's selector, and expands them from their chevrons. It checks that each article is listed
+and counted once under every filter, **Mark All as Read**, a read-only library, keyboard order,
+changes to the open folder, Back and Forward, and a restored startup view. The Rust tests in
+`crates/xaga-core/src/query/folders/tests.rs` cover the query for every kind of favorite.
 
 ## Dragging favorites
 

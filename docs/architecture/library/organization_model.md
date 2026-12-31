@@ -12,8 +12,8 @@ normalization used for Site identity.
 ## Collections and identity
 
 A Collection is something the user opens to browse the items in it. Each Feed, Topic,
-Site, Tag, Smart Folder, and History period is one, and so are All Items, Imported, and
-Trash. `Collection` is their shared type. Its members may be saved explicitly or
+Site, Tag, Smart Folder, History period, and folder in Favorites is one, and so are All
+Items, Imported, and Trash. `Collection` is their shared type. Its members may be saved explicitly or
 calculated from other data. Feeds, the sidebar section that lists every Feed, is not a
 Collection. Neither are the Topics, Sites, Tags, and History sections, nor Favorites.
 
@@ -24,7 +24,8 @@ selected manually.
 
 All Items, Imported, Trash, and each History period work out their items from the
 articles and have no saved record. A Smart Folder works out its items from saved
-[criteria](#smart-folder-criteria) and is listed only in Favorites. All Items, Imported,
+[criteria](#smart-folder-criteria) and is listed only in Favorites. A folder in Favorites
+works out its items from the [favorites in it](favorites.md#folder-collections). All Items, Imported,
 and Trash have nothing in common that sets them apart from other Collections, so no
 type, list, or name groups them.
 
@@ -42,8 +43,8 @@ In `src/domain.ts`, Entity exposes identity and title. ManagedEntity adds an
 independent managed lifecycle, including creation time and optional descriptive
 metadata. Countable supplies summary counts without requiring a managed record.
 Collection combines Entity with an optional kind: Feed, Topic, Site, Tag, Smart Folder,
-or History. All Items, Imported, and Trash have none. Feed, Topic, Site, and History
-add Countable; a Tag’s counts come from the tag counts.
+History, or folder. All Items, Imported, and Trash have none. Feed, Topic, Site, History,
+and Folder add Countable; a Tag’s counts come from the tag counts.
 `ManagedCollection<T>` combines Collection and ManagedEntity and adds
 typed member references for Feed and Topic. Loaded references may differ from
 authoritative counts. Guards require the appropriate kind and structural shape;
@@ -119,7 +120,7 @@ its ListView lists, and a Site counts the Saved Entries in the same index read
 as its other counts. A favorite Smart Folder carries both counts from its
 evaluation. `count_tags` returns both counts for every Tag.
 `count_history_entries` returns the articles, unread articles, or Saved articles of each
-History period. The [collection
+History period. `count_folders` returns the three counts of every folder in Favorites. The [collection
 filter](favorites.md#collection-filter) decides which count the sidebar shows.
 Collection counts add no stored data and do not change the storage model. They
 update through the events that refresh unread counts, and also after any change
@@ -155,8 +156,10 @@ A Tag favorite opens Tags browsing for that tag.
 See [Tag favorites](favorites.md#tag-favorites-025).
 
 The root `favorites` sequence contains target nodes. Group nodes extend the tree with
-`type: group`, a stable `id`, `title`, and `children`. Groups organize navigation;
-they do not change target content or membership. The [favorites store contract](favorites.md#nested-groups-015)
+`type: group`, a stable `id`, `title`, and `children`. The app opens a group as a folder,
+which is a [Collection](favorites.md#folder-collections). It is a node of the tree and not a
+favorite: it cannot be added to Favorites, and it does not change target content or
+membership. The [favorites store contract](favorites.md#nested-groups-015)
 defines group editing, ordering, counts, and expansion.
 
 Retain unresolved references and display that the target cannot be found, with a

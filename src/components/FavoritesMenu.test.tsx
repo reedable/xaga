@@ -9,6 +9,7 @@ import { useCollectionFilter } from "../hooks/useCollectionFilter";
 import type { CollectionFilter } from "../collectionFilter";
 import { FavoritesContext } from "../providers/FavoritesContext";
 import FeedsContext from "../providers/FeedsContext";
+import { FolderCountsContext } from "../providers/FolderCountsContext";
 import TopicsContext from "../providers/TopicsContext";
 import SitesContext from "../providers/SitesContext";
 import { emptySite } from "../sites";
@@ -97,6 +98,11 @@ let tree: FavoriteNode[] | undefined;
 let feeds: Feed[];
 let topics: Topic[];
 let loaded: boolean;
+const folderCounts = new Map([
+  ["research", { entryCount: 10, unreadCount: 6, savedCount: 0 }],
+  ["articles", { entryCount: 1, unreadCount: 0, savedCount: 0 }],
+  ["empty", { entryCount: 0, unreadCount: 0, savedCount: 0 }],
+]);
 function Host() {
   const value = useRouter();
   const { setFilter } = useCollectionFilter();
@@ -155,7 +161,9 @@ async function render() {
                     refreshSites: vi.fn(),
                   }}
                 >
-                  <Host />
+                  <FolderCountsContext.Provider value={folderCounts}>
+                    <Host />
+                  </FolderCountsContext.Provider>
                 </SitesContext.Provider>
               </TopicsContext.Provider>
             </FeedsContext.Provider>

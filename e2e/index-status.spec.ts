@@ -123,6 +123,7 @@ test("a list loads when a preparing index is ready, and stays when the index fai
   const notice = page.getByTestId("index-notice").and(page.locator(":visible"));
   await setIndexStatus(page, { state: "preparing" });
   await expect(notice.first()).toHaveAttribute("data-problem", "preparing");
+  await expect(page.getByTestId("sidebar-index-note")).toHaveCount(0);
   await expect(list).toBeVisible();
 
   // Another list has nothing to show until the index is ready.

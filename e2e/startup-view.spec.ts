@@ -11,7 +11,7 @@ test("restores the last viewport and opens the current article before readiness"
 }) => {
   await page.goto("/?scenario=startup-view-saved");
   await expect(page.getByTestId("restored-list-scroller")).toBeVisible();
-  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("model-setup-status")).toBeVisible();
   const sort = control(page, "button", "topic-sort");
   const relevant = control(page, "menuitemradio", "topic-sort-similarity");
   const recent = control(page, "menuitemradio", "topic-sort-timestamp");
@@ -54,7 +54,7 @@ test("restores the last viewport and opens the current article before readiness"
 test("shows an initializing list for a cache miss", async ({ page }) => {
   await page.goto("/?scenario=startup-view-miss");
   await expect(page.getByText("Initializing list…")).toBeVisible();
-  await expect(page.getByText("Updating…", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("model-setup-status")).toBeVisible();
   await finishStartup(page);
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
@@ -99,6 +99,7 @@ test("replaces a matching list with the live list without a notice and keeps foc
   const restored = page.getByTestId("restored-list-scroller");
   const row = page.getByRole("button", { name: /A garden for every season/ });
   await expect(row).toHaveClass(/Mui-selected/);
+  await expect(page.getByTestId("model-setup-status")).toBeVisible();
   // Nothing in the list says that it was restored.
   await expect(
     page.locator("#entity-list-column").getByRole("status")

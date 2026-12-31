@@ -55,18 +55,35 @@ const favorites: FavoriteNode[] = [
   { type: "group", id: "empty", title: "Empty", children: [] },
   { type: "topic", id: "missing" },
 ];
-it("sorts each container by recursive counts, counting collections separately and articles as zero", () => {
-  const result = projectFavoriteTree(favorites, targets, "unread", () => false);
+/** Counts folders by ID, without a count for the rest. */
+const countFolders =
+  (unread: Record<string, number>): Parameters<typeof projectFavoriteTree>[6] =>
+  (id) => ({
+    unreadCount: unread[id] ?? 0,
+    savedCount: 0,
+    countPending: !(id in unread),
+  });
+it("sorts each container by its folders' own counts, not the sums of their children's", () => {
+  const result = projectFavoriteTree(
+    favorites,
+    targets,
+    "unread",
+    () => false,
+    undefined,
+    undefined,
+    // Both favorites list the same articles, and one of theirs is in Research too.
+    countFolders({ g: 5, nested: 4, empty: 0 })
+  );
   expect(result.map((node) => [node.title, node.unreadCount])).toEqual([
     ["Favorite Unavailable", 0],
-    ["Research", 8],
+    ["Research", 5],
     ["Empty", 0],
   ]);
   expect(
     result[1].children?.map((node) => [node.title, node.unreadCount])
   ).toEqual([
     ["Article", 0],
-    ["Background", 8],
+    ["Background", 4],
   ]);
   expect(result[1].children?.[1].children?.map((node) => node.title)).toEqual([
     "Feed",
@@ -75,6 +92,15 @@ it("sorts each container by recursive counts, counting collections separately an
   expect(favorites[0].type === "group" && favorites[0].children[0].type).toBe(
     "entry"
   );
+});
+it("gives a folder no count until its own is read", () => {
+  const [, research] = projectFavoriteTree(
+    favorites,
+    targets,
+    "unread",
+    () => false
+  );
+  expect(research).toMatchObject({ unreadCount: 0, countPending: true });
 });
 it("retains ancestor paths, reveals matching group subtrees, and leaves the full projection unchanged", () => {
   const tree = projectFavoriteTree(favorites, targets, null, () => false);
@@ -150,9 +176,6 @@ it("keeps article favorites, favorites with unread items, and whatever the text 
   expect(
     filterFavoriteTree(tree, "", "unread").map((node) => node.title)
   ).toEqual(["Research"]);
-  expect(filterFavoriteTree(tree, "article", "unread")[0].unreadCount).toBe(
-    research.unreadCount
-  );
 });
 
 it("keeps favorites with Saved items, the groups that hold them, and article favorites", () => {
@@ -229,10 +252,6 @@ it("keeps favorites with Saved items, the groups that hold them, and article fav
     "topic:t",
   ]);
   expect(filtered.map((node) => node.title)).not.toContain("None saved");
-  expect(tree.find((node) => node.title === "Mixed")).toMatchObject({
-    unreadCount: 4,
-    savedCount: 1,
-  });
 
   // Unread keeps a History period with no unread articles, but no other favorite.
   const none = new Map([

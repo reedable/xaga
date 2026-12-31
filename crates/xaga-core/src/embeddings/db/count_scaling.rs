@@ -487,6 +487,48 @@ async fn collection_counts_at_design_scale() {
             })
             .await
         }
+        // Every folder, in a Favorites file written for the step. `folder-items` lists one.
+        "folder-counts" | "folder-items" => {
+            use crate::{library_writer::LibraryWriter, query::folders};
+            let library = tempfile::tempdir().unwrap();
+            let library = library.path();
+            let mut favorites = String::from("favorites:\n");
+            for folder in 0..per_collection {
+                favorites += &format!(
+                    "  - type: group\n    id: folder{folder}\n    title: Folder {folder}\n    children:\n"
+                );
+                for item in folder * 10..folder * 10 + 10 {
+                    favorites += &format!("      - {{ type: feed, id: {} }}\n", feed_id(item));
+                }
+                favorites += &format!("      - {{ type: topic, id: {} }}\n", topic_id(folder));
+                if setting("XAGA_COUNT_SITES", 0) != 0 {
+                    favorites +=
+                        &format!("      - {{ type: site, hostname: site{folder}.example }}\n");
+                }
+            }
+            let path = crate::library::favorites_path(library);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, favorites).unwrap();
+            let as_of = "2026-01-02T00:00:00Z";
+            let writer: Option<&LibraryWriter> = None;
+            time(label, rounds, || async {
+                if label == "folder-items" {
+                    let all = crate::types::EntityFilter::All;
+                    folders::list_folder_entities(library, db, "folder0", all, as_of, writer)
+                        .await
+                        .unwrap()
+                        .len()
+                } else {
+                    let counts = folders::count_folders(library, db, as_of, writer).await;
+                    counts
+                        .unwrap()
+                        .iter()
+                        .map(|folder| folder.entry_count)
+                        .sum()
+                }
+            })
+            .await
+        }
         "topic-queries" => {
             time(label, rounds, || async {
                 let mut total = 0;

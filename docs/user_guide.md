@@ -35,12 +35,13 @@ The examples below use a small fictional library: **Field notes** is a feed,
 **A garden for every season** and **Following the water** are articles, and
 **Everyday discoveries** is a Topic.
 
-When **Keep main window state between launches** is enabled, Xaga opens with the
-list you last had open, and you can read its articles while search is still
-getting ready. The sidebar shows **Updating…** until Xaga has checked the list.
-If the list has changed since then, **Update** appears in the sidebar, or in the list if the sidebar is hidden or shows the lock. Select it when
-you’re ready to see the latest rows. If Xaga can’t check the list, use **Retry**
-above it.
+While the search model and the library index get ready, the bottom of the sidebar shows
+what Xaga is doing, such as **Preparing Text Search…** or **Updating…**. When **Keep main
+window state between launches** is enabled, Xaga opens with the list you last had open,
+and you can read its articles while search is still getting ready. If the list has
+changed since then, **Update** appears in the sidebar, or in the list if the sidebar is
+hidden or shows the lock. Select it when you’re ready to see the latest rows. If Xaga
+can’t check the list, use **Retry** above it.
 
 ## Download the search model
 
@@ -56,8 +57,8 @@ preference. To offer the download again, turn on **Index documents** in
 **Settings → General**. Text Search becomes available after installation and
 initialization succeed. If this library already has an index, its lists, counts,
 Sites, Tags, related items, and Topics work without the model. Changes you save
-reach the index after the model is installed. During setup, Xaga shows download bytes when available,
-then reports verification and installation separately. If setup fails, open
+reach the index after the model is installed. During setup, the bottom of the
+sidebar shows download bytes when available, then verification and installation. If setup fails, open
 **Details** for the reported error. **Download Diagnostics** opens the recent
 download record when one is available. A download failure or account-lock conflict
 leaves **Retry** available; retrying asks for confirmation again.
@@ -122,7 +123,8 @@ A rebuild does not change your articles, Feeds, Topics, Tags, Favorites, annotat
 images, PDFs, or reading history. You can keep reading and saving. The new index
 includes the changes you save.
 
-**Settings → General** shows how much is done. If you quit Xaga, it completes the index
+**Settings → General** shows how much is done. The bottom of the sidebar also shows the
+first stage. If you quit Xaga, it completes the index
 the next time you open the library with write access, and shows its progress again. If
 the rebuild fails, choose **Rebuild Index…** again. The first time Xaga indexes a library,
 it shows the same progress.
@@ -222,8 +224,8 @@ tries to reload the affected open view so you can review the saved content
 before trying again.
 
 Lists ordered newest first group their rows under date headings. This covers
-Feeds, Sites, All Items, Tags, Smart Folders, and Topics sorted by **Most
-Recent**. A heading shows the local calendar day, with the year when it is not
+Feeds, Sites, All Items, Tags, Smart Folders, folders in **Favorites**, and Topics sorted by
+**Most Recent**. A heading shows the local calendar day, with the year when it is not
 the current year, and stays at the top of the list until the next day's heading
 replaces it. Items without a usable date appear last under **Undated**. Sorting
 a Topic by **Most Relevant** removes the headings, and sorting it by **Most
@@ -537,8 +539,8 @@ Choose **All**, **Unread**, or **Saved** at the top of the sidebar, above
 Under **All**, **All Items** shows how many articles your library holds, read and
 unread, without annotations or items in Trash. It shows 0 for an empty library, and
 it updates when you move an article to Trash or restore it. Every other collection
-shows how many articles it holds, and a folder of favorites shows the total for the
-favorites inside it. Counts of a thousand or more use your system's thousands
+shows how many articles it holds. A folder of favorites counts each article in it once,
+even when several of its favorites list the article. Counts of a thousand or more use your system's thousands
 separator, such as 6,191. A collection with no articles shows no count. **History**
 Collections include articles in Trash in their counts.
 
@@ -554,8 +556,7 @@ The choice covers Favorites, Topics, Feeds, Sites, Tags, and History. Collection
 with the same count are listed by name, and History keeps its order. Under
 **Favorites** and inside each folder, favorites are listed before folders, so
 opening a folder does not push them out of view. A favorite
-folder shows the total for the favorites inside it, and is hidden when none of them
-match. **All Items**, **Imported**, **Trash**, and article favorites always stay available.
+folder is hidden when none of the favorites inside it match. **All Items**, **Imported**, **Trash**, and article favorites always stay available.
 Selecting another collection keeps your choice.
 
 The counts update as you read, but collections keep their places until you change the
@@ -638,6 +639,12 @@ favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or
 click **Remove from Favorites** and save to remove it. **Cancel** leaves
 Favorites as they were when you opened the form.
+
+Click the name of a folder in **Favorites** to list everything in it: the items of each
+collection, including those in the folders inside it, and your favorite articles. Each item is
+listed once, newest first. Click the arrow before the name to expand or collapse the folder
+without opening it. Choose **Mark All as Read** from the folder's context menu to mark its
+articles without opening it. A folder does not include articles in **Trash**.
 
 Choose **Share → Remove from Favorites** to remove an article from Favorites. Removing a favorite
 keeps its destination and your current reading context.

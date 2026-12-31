@@ -146,6 +146,8 @@
     "commands::smart_folders::evaluate_smart_folder",
     "commands::smart_folders::list_smart_folders_referencing",
     "commands::favorites::list_favorites",
+    "commands::favorites::count_folders",
+    "commands::favorites::list_folder_entities",
     "commands::favorites::set_favorite",
     "commands::favorites::organize_favorites",
     "commands::tags::create_tag",

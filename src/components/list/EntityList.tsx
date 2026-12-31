@@ -332,7 +332,6 @@ export function EntityList({
     smartFolder,
     folderUnavailable,
     missing,
-    loadingFeeds,
     loading,
     selectedScope,
     entities,
@@ -756,10 +755,7 @@ export function EntityList({
 
       <div>
         <Collapse in={!showingStartupView && loading}>
-          <LinearProgress
-            variant="indeterminate"
-            color={loadingFeeds ? "warning" : "primary"}
-          />
+          <LinearProgress variant="indeterminate" />
         </Collapse>
       </div>
 

@@ -69,6 +69,8 @@ run("cargo", [
   "tauri/custom-protocol",
   "--test",
   "article_processor_webview",
+  "--test",
+  "hidden_window_activation",
   "--locked",
 ]);
 

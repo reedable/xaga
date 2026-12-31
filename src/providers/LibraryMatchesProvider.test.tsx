@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
       libraryFiltering: true,
     },
     favorites: [],
+    tree: [],
     folders: [],
   };
 });
@@ -39,7 +40,7 @@ vi.mock("./HistoryNavigationContext", () => ({
   useHistoryNavigation: () => undefined,
 }));
 vi.mock("./FavoritesContext", () => ({
-  useFavorites: () => ({ favorites: mocks.favorites }),
+  useFavorites: () => ({ favorites: mocks.favorites, tree: mocks.tree }),
 }));
 vi.mock("./SmartFoldersContext", () => ({
   useSmartFolders: () => ({ folders: mocks.folders }),

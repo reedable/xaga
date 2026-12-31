@@ -818,6 +818,14 @@
       "refererAllowed": false
     }
   ],
+  "folderCounts": [
+    {
+      "entryCount": 3,
+      "id": "group",
+      "savedCount": 1,
+      "unreadCount": 2
+    }
+  ],
   "htmlReaderPrefs": [
     {
       "fontFamily": "serif",
@@ -875,6 +883,12 @@
     {
       "all": 1,
       "feeds": [
+        {
+          "count": 1,
+          "id": "id"
+        }
+      ],
+      "folders": [
         {
           "count": 1,
           "id": "id"

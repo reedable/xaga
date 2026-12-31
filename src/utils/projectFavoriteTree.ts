@@ -9,7 +9,7 @@ import {
   matchesHistoryCount,
   type HistoryCollection,
 } from "../readingHistory";
-import type { Collection, Countable, Entry } from "../types";
+import type { Collection, Countable, Entry, Folder } from "../types";
 import type { CountKind } from "../collectionFilter";
 import {
   matchesCount,
@@ -32,7 +32,7 @@ export type ResolvedFavorite = { held?: HeldPlace } & (
   | HistoryCollection
   | (Entry & Countable)
 );
-/** A group's counts are the sums of its children's. Articles contribute zero. */
+/** A favorite or a folder. An article's own row has no counts. */
 export type ResolvedFavoriteNode = Counted & {
   reference: FavoriteNodeRef;
   title: string;
@@ -48,22 +48,32 @@ export function favoriteReference(target: ResolvedFavorite): FavoriteTarget {
     : { type: target.__kind, id: target.id };
 }
 
-function sum(
-  nodes: ResolvedFavoriteNode[],
-  count: "entryCount" | "unreadCount" | "savedCount"
-) {
-  return nodes.reduce((total, node) => total + (node[count] ?? 0), 0);
+/** The Collection that a folder's row opens, or undefined for another row. */
+export function favoriteFolder(
+  node: ResolvedFavoriteNode | undefined
+): (Folder & Counted) | undefined {
+  if (node?.reference.type !== "group") return undefined;
+  const { reference, title, entryCount = 0, unreadCount, savedCount } = node;
+  const { countPending, matchCount } = node;
+  return {
+    __kind: "folder",
+    id: reference.id,
+    title,
+    entryCount,
+    unreadCount,
+    savedCount,
+    countPending,
+    matchCount,
+  };
 }
 
-/** Undefined until a descendant has a number of matches. */
-function sumMatches(nodes: ResolvedFavoriteNode[]) {
-  const counted = nodes.filter((node) => node.matchCount !== undefined);
-  return counted.length
-    ? counted.reduce((total, node) => total + node.matchCount!, 0)
-    : undefined;
-}
+const uncounted = (): Counted => ({
+  unreadCount: 0,
+  savedCount: 0,
+  countPending: true,
+});
 
-/** One projection supplies hierarchy, recursive counts and sorting to all views. */
+/** One projection supplies hierarchy, counts and sorting to all views. */
 export function projectFavoriteTree(
   nodes: FavoriteNode[],
   targets: ResolvedFavorite[],
@@ -74,7 +84,9 @@ export function projectFavoriteTree(
   holdFolders: (
     folders: ResolvedFavoriteNode[],
     parent: string
-  ) => ResolvedFavoriteNode[] = (folders) => folders
+  ) => ResolvedFavoriteNode[] = (folders) => folders,
+  /** A folder's own counts. The sum of its children's would repeat shared items. */
+  countFolder: (id: string) => Counted = uncounted
 ): ResolvedFavoriteNode[] {
   const resolved = new Map(
     targets.map((target) => [favoriteKey(favoriteReference(target)), target])
@@ -84,15 +96,11 @@ export function projectFavoriteTree(
       .filter((node) => node.type === "group" || visible(node))
       .map((node): ResolvedFavoriteNode => {
         if (node.type === "group") {
-          const children = visit(node.children, node.id);
           return {
             reference: { type: "group", id: node.id },
             title: node.title,
-            entryCount: sum(children, "entryCount"),
-            unreadCount: sum(children, "unreadCount"),
-            savedCount: sum(children, "savedCount"),
-            matchCount: sumMatches(children),
-            children,
+            ...countFolder(node.id),
+            children: visit(node.children, node.id),
           };
         }
         const target = resolved.get(favoriteKey(node));

@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   organizeFavorites: vi.fn(),
   setFavorite: vi.fn(),
   readOnly: false,
+  onOpenFolder: vi.fn(),
   pushError: vi.fn(),
   getLibrary: vi.fn(),
   getViewState: vi.fn(),
@@ -60,7 +61,10 @@ const nodes: ResolvedFavoriteNode[] = [
 let root: ReturnType<typeof createRoot>;
 let container: HTMLDivElement;
 let filter: string;
-const render = (items: ResolvedFavoriteNode[] = nodes) => {
+const render = (
+  items: ResolvedFavoriteNode[] = nodes,
+  openFolderId?: string
+) => {
   const favoriteNodes = (items: ResolvedFavoriteNode[]): FavoriteNode[] =>
     items.map(({ reference, title, children }) =>
       reference.type === "group"
@@ -75,6 +79,8 @@ const render = (items: ResolvedFavoriteNode[] = nodes) => {
         filter={filter}
         renderTarget={(node) => <button>{node.title}</button>}
         renderSection={(rows) => rows}
+        openFolderId={openFolderId}
+        onOpenFolder={mocks.onOpenFolder}
       />
     )
   );
@@ -195,8 +201,13 @@ it("keeps failed mutations visible and disables organization in read-only mode",
   expect(container.textContent).toContain("Research");
   mocks.readOnly = true;
   await render();
-  expect(await contextMenu("Research")).toBe(false);
-  expect(menuOpen()).toBe(false);
+  // The menu opens so that it can explain what the folder offers.
+  expect(await contextMenu("Research")).toBe(true);
+  expect(
+    [...document.querySelectorAll('[role="menuitem"]')].every(
+      (item) => item.getAttribute("aria-disabled") === "true"
+    )
+  ).toBe(true);
   await click(container.querySelector<HTMLElement>("[aria-expanded]")!);
   expect(
     container.querySelector("[aria-expanded]")?.getAttribute("aria-expanded")
@@ -226,9 +237,9 @@ it("saves a new root folder with a trimmed title and stable identity", async () 
 it("accepts a drop into a collapsed group, expands it after saving, and keeps root moves available", async () => {
   await render();
   await click(container.querySelector<HTMLElement>("[aria-expanded]")!);
-  const groupRow =
-    container.querySelector<HTMLElement>("[aria-expanded]")!.parentElement!
-      .parentElement!;
+  const groupRow = container.querySelector<HTMLElement>(
+    "[data-group-heading]"
+  )!;
   const transfer = {
     types: ["application/x-xaga-favorite"],
     getData: () => JSON.stringify({ type: "entry", id: "article" }),
@@ -270,6 +281,7 @@ it("opens a single group action menu with visible labels and keyboard dismissal"
     "add-group",
     "add-smart-folder",
     "rename-group",
+    "collection-mark-all-read",
     "move-favorite",
     "remove-node",
   ]);
@@ -365,6 +377,34 @@ it("keeps descendant elements mounted when their group collapses and reopens", a
   ).toBe(article);
 });
 
+const nameButton = (label: string) =>
+  row(label).querySelector<HTMLElement>("[aria-expanded] + [role=button]")!;
+
+it("opens a folder from its name and toggles it only from its chevron", async () => {
+  await render();
+  const toggle = row("Research").querySelector<HTMLElement>("[aria-expanded]")!;
+  expect(toggle.getAttribute("aria-label")).toContain("Research");
+  await click(nameButton("Research"));
+  expect(mocks.onOpenFolder).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ __kind: "folder", id: "outer" })
+  );
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  await click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(mocks.onOpenFolder).toHaveBeenCalledOnce();
+});
+
+it("marks the open folder, and opens one while a filter keeps folders expanded", async () => {
+  filter = "Article";
+  await render(nodes, "inner");
+  expect(nameButton("Background").getAttribute("aria-current")).toBe("true");
+  expect(nameButton("Research").hasAttribute("aria-current")).toBe(false);
+  const toggle = row("Research").querySelector<HTMLElement>("[aria-expanded]")!;
+  expect(toggle.getAttribute("aria-disabled")).toBe("true");
+  await click(nameButton("Research"));
+  expect(mocks.onOpenFolder).toHaveBeenCalledOnce();
+});
+
 /** Holds the open editor, as SmartFoldersProvider does. */
 function SmartFolders({
   editSmartFolder,
@@ -405,6 +445,7 @@ async function createInResearch(
         <FavoriteTree
           nodes={nodes}
           filter=""
+          onOpenFolder={mocks.onOpenFolder}
           renderTarget={(node) => <button>{node.title}</button>}
           renderSection={(rows) => rows}
         />

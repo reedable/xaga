@@ -140,11 +140,12 @@ items also need vectors. History, Trash, and an article's items need neither.
 
 - A view never says that it is empty while the index cannot be used or its read failed. It
   keeps only results of the same list.
-- The sidebar shows one note for counts and the library filter. The **Sites** section has
-  its own notice, because only the index lists Sites.
-- At startup, **Updating…** and the restored list or the first list's progress take the place of the notice
-  in the list. A restored list without rows shows the message of an empty list while it is
-  checked, because the list was empty when Xaga last displayed it.
+- The sidebar shows one note for counts and the library filter, except while the index is
+  Preparing. The **Sites** section has its own notice, because only the index lists Sites.
+- At startup, the status at the bottom of the sidebar and the restored list or the first
+  list's progress take the place of the notice in the list. A restored list without rows
+  shows the message of an empty list while it is checked, because the list was empty when
+  Xaga last displayed it.
 - A Failed index has one notification, in the place of the search model's. It replaces the
   message that the model could not start, because Text Search cannot start without the
   index. A model that can be downloaded keeps its own notification, which has the action.

@@ -12,4 +12,4 @@ resolver = "2"
 strip = "none"
 
 [patch.crates-io]
-wry = { git = "https://github.com/reedable/wry.git", rev = "343436e2f856f941fb311cde9299fbc95a372901" }
+wry = { git = "https://github.com/reedable/wry.git", rev = "529eac8e66b2e0449c9541cc395a64c0b8aede8c" }

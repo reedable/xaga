@@ -37,6 +37,7 @@ import {
   favoriteIcon,
 } from "../collectionIcons";
 import Dropdown from "../Dropdown";
+import { FolderIcon } from "../icons/FolderIcons";
 import { GearIcon } from "../icons/GearIcon";
 import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
@@ -94,6 +95,7 @@ export function EntityListHeader({
     selectedScope,
     tagIds,
     smartFolderId,
+    favoriteFolderId,
     refreshSpin,
     loadingFeeds,
     handleRefresh,
@@ -184,14 +186,16 @@ export function EntityListHeader({
             </MenuItem>,
           ];
       return [
-        <ListSubheader
+        <MenuItem
           key={key}
-          data-folder=""
-          disableSticky
+          value={
+            node.reference.type === "group" ? node.reference.id : undefined
+          }
           style={indent(depth)}
         >
+          {withIcon(FolderIcon)}
           {node.title}
-        </ListSubheader>,
+        </MenuItem>,
         ...children,
       ];
     });
@@ -231,7 +235,12 @@ export function EntityListHeader({
             <RefreshLibraryButton
               data-testid="refresh-collection"
               refreshing={refreshSpin}
-              readOnly={readOnly && tagIds === undefined && !smartFolderId}
+              readOnly={
+                readOnly &&
+                tagIds === undefined &&
+                !smartFolderId &&
+                !favoriteFolderId
+              }
               // A Tag list reads the library again without a refresh.
               disabled={tagIds === undefined && (refreshSpin || loadingFeeds)}
               onClick={() => void handleRefresh()}

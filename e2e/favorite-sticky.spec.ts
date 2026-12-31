@@ -13,7 +13,7 @@ import type { Locator, Page } from "@playwright/test";
 const heading = (page: Page, id: string) =>
   page.locator(`[data-group-heading="${id}"]`);
 const groupButton = (page: Page, id: string) =>
-  heading(page, id).locator(":scope > [aria-expanded]");
+  heading(page, id).locator("[aria-expanded]");
 const node = (page: Page, id: string) =>
   page.locator(`[data-favorite-group="${id}"]`);
 async function start(
@@ -130,7 +130,7 @@ test("group labels stay on one line through renaming, font scaling, and column r
   await scrollGroup(page, "research", 300);
   await stacked(page, ["research", "background", "sources"]);
   expect((await geometry(page, "research")).height).toBe(before.height);
-  const label = groupButton(page, "research").getByText(title);
+  const label = heading(page, "research").getByText(title);
   // The visible label is enough; a tooltip would only repeat it.
   await expect(label).not.toHaveAttribute("title");
   await expect(groupButton(page, "research")).toHaveAccessibleName(
@@ -410,6 +410,9 @@ test("read-only favorite groups retain expansion and sticky context", async ({
   await scrollGroup(page, "research", 300);
   await stacked(page, ["research", "background", "sources"]);
   await groupButton(page, "research").click({ button: "right" });
+  for (const item of ["add-group", "rename-group", "remove-node"])
+    await expect(control(page, "menuitem", item)).toBeDisabled();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await groupButton(page, "research").click();
   await expect(groupButton(page, "research")).toHaveAttribute(

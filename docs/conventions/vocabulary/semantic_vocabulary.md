@@ -13,9 +13,9 @@ Xaga examples include `md_to_entry`, `find_entry_by_url`,
 ## Collection
 
 A **Collection** is something the user opens to browse the items in it: a Feed, Topic,
-Site, Tag, Smart Folder, or History period, or All Items, Imported, or Trash. Feeds is the
-sidebar section that lists every Feed, not a Collection. Call All Items, Imported, and
-Trash by name; they have no name as a group.
+Site, Tag, Smart Folder, History period, or favorite folder, or All Items, Imported, or
+Trash. Feeds is the sidebar section that lists every Feed, not a Collection. Call All
+Items, Imported, and Trash by name; they have no name as a group.
 
 ## Favorite
 
@@ -23,8 +23,9 @@ Trash by name; they have no name as a group.
   period, or Smart Folder, listed in **Favorites**. Do not call it a pin or a shortcut.
 - **Favorites** is the navigation feature that lists favorites, and the library file
   that stores them. See the [favorites store](../../architecture/library/favorites.md).
-- A **favorite folder** is a folder inside Favorites. The code and the file call it a
-  `group`.
+- A **favorite folder** is a folder inside Favorites, and a Collection of what the favorites
+  in it list. It is not itself a favorite. `group` is its name only in the file and in the
+  code that edits the tree of favorites.
 
 Use **shortcut** only for a keyboard shortcut.
 
