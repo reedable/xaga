@@ -78,6 +78,7 @@ for (const rootSize of [16, 24]) {
     await finishStartup(page);
     await expect(update(page)).toBeVisible();
     await expect(update(page)).toHaveCount(1);
+    await expect(update(page)).toHaveText("Show Updated List");
     expect(await behindWindowButtons(page)).toEqual([]);
     const button = (await update(page).boundingBox())!;
     const lists = (await page.getByTestId("sidebar-lists").boundingBox())!;
@@ -141,6 +142,7 @@ for (const place of ["with the Sidebar hidden", "in a read-only library"]) {
     }
     await finishStartup(page);
     await expect(update(page)).toHaveCount(1);
+    await expect(update(page)).toHaveText("Show Updated List");
     await expect(
       page.locator("#entity-list-column").getByRole("button", {
         name: "Show updated list",

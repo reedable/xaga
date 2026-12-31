@@ -204,7 +204,7 @@ export function RestoredList({
       )}
       {apply && (
         <Button size="small" aria-label="Show updated list" onClick={apply}>
-          Update
+          Show Updated List
         </Button>
       )}
       {snapshot.rows.length === 0 && (

@@ -419,7 +419,7 @@ export function Sidebar({
             aria-label="Show updated list"
             onClick={startupListStatus.apply}
           >
-            Update
+            Show Updated List
           </Button>
         </div>
       )}
