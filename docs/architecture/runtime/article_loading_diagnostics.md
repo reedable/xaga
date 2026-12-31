@@ -151,7 +151,8 @@ not track the publisher page's own image requests. Frontend `images` success sti
 describes extraction, not a network download.
 
 After the timeout, the page has three seconds to deliver its snapshot. Two of them are
-the limit for reading its images.
+the limit for reading its images. If native code is still receiving a capture at the
+timeout, the page does not send another one unless native code does not use the first.
 
 The preference and its persistence semantics are documented in
 [Handling persisted content](../security/handling_persisted_content.md). Favicon

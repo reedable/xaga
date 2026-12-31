@@ -321,7 +321,7 @@ The proxy controls _where_ requests can go; the loader adds controls on _what_ g
 - **IndexedDB disabled by default on macOS**: the article loader applies and verifies WebKit’s native restriction before navigation. **Allow IndexedDB** opts in app-wide for new loaders. See [IndexedDB and website privacy](handling_remote_content.md#indexeddb-and-website-privacy) for storage and keychain behavior.
 - **Injection-safe bootstrap**: the values prepended to the init script are emitted via `serde_json::to_string`, so special characters in the URL cannot break out of the script context (`article_loader.rs`).
 - **Hidden means hidden**: a hidden loader window re-hides itself on any focus event the remote page manages to trigger (`article_loader.rs`).
-- **Kill after capture (hidden loaders)**: once the page's HTML is delivered, the hidden webview is closed immediately so untrusted scripts cannot keep running or spam IPC (`receive_html`, `commands/loader_capture.rs`).
+- **Kill after capture (hidden loaders)**: once the page's HTML is delivered and its downloaded images are read, the hidden webview is closed so untrusted scripts cannot keep running or spam IPC (`receive_html`, `commands/loader_capture.rs`). Reading the images takes at most two seconds, and page scripts can run during that time.
 - **Per-request timeout**: the whole load is bounded by the configurable `loader_timeout_secs` (default 10 seconds).
 - **PDF format validation**: the article download consumer requires a `%PDF-` prefix before persistence or presentation. Other formats produce `article:unsupported-download`; rejection does not imply a deceptive server.
 

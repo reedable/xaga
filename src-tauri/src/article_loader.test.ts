@@ -147,6 +147,62 @@ describe("deadline snapshot", () => {
     });
   });
 
+  describe("when the page settles just before the deadline", () => {
+    async function settledLoader() {
+      vi.useFakeTimers();
+      const loaded = loader();
+      // Native code answers after it has read the page's images.
+      let answer = (_consumed: boolean) => {};
+      loaded.invoke.mockImplementation((name: string) =>
+        name === "receive_html"
+          ? new Promise((resolve) => {
+              answer = resolve;
+            })
+          : Promise.resolve()
+      );
+      loaded.listeners.load();
+      await vi.advanceTimersByTimeAsync(300);
+      const timeOut = () =>
+        runInContext("window.__xagaCaptureOnTimeout()", loaded.context);
+      const countCaptures = () =>
+        loaded.invoke.mock.calls.filter(([name]) => name === "receive_html")
+          .length;
+      const respond = async (consumed: boolean) => {
+        answer(consumed);
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      expect(countCaptures()).toBe(1);
+      return { timeOut, countCaptures, respond };
+    }
+
+    it("does not send a capture that native code is still receiving again", async () => {
+      const { timeOut, countCaptures, respond } = await settledLoader();
+      timeOut();
+      expect(countCaptures()).toBe(1);
+      await respond(true);
+      expect(countCaptures()).toBe(1);
+    });
+    it("sends a snapshot if native code did not use that capture", async () => {
+      const { timeOut, countCaptures, respond } = await settledLoader();
+      timeOut();
+      await respond(false);
+      expect(countCaptures()).toBe(2);
+    });
+    it("sends the last snapshot that native code requests after using that capture", async () => {
+      const { timeOut, countCaptures, respond } = await settledLoader();
+      timeOut();
+      await respond(true);
+      timeOut();
+      expect(countCaptures()).toBe(2);
+    });
+    it("sends a snapshot of a page that was already captured without an article", async () => {
+      const { timeOut, countCaptures, respond } = await settledLoader();
+      await respond(true);
+      timeOut();
+      expect(countCaptures()).toBe(2);
+    });
+  });
+
   it("delivers available HTML when continuous mutations prevent settling", async () => {
     vi.useFakeTimers();
     const { context, invoke, listeners, mutate } = loader();

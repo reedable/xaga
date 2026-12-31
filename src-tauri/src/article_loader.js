@@ -137,6 +137,10 @@ window.addEventListener("beforeunload", function () {
   } catch (e) {}
 });
 
+// The capture that native code is receiving. It can take seconds, because native
+// code reads the page's images before it answers.
+var __xagaCaptureInFlight = null;
+
 // Sends the page as it is now. Native code reads its images before closing the window.
 function __xagaSendCapture() {
   var mimeType = document.contentType || "text/html";
@@ -152,11 +156,16 @@ function __xagaSendCapture() {
       faviconCandidates: isPdf ? [] : __xagaIconCandidates(),
     };
     __xagaDiagnostic("capture_sent");
-    return window.__TAURI_INTERNALS__
+    __xagaCaptureInFlight = window.__TAURI_INTERNALS__
       .invoke("receive_html", capture)
       .catch(function () {
         __xagaDiagnostic("ipc_failed");
+      })
+      .then(function (consumed) {
+        __xagaCaptureInFlight = null;
+        return consumed;
       });
+    return __xagaCaptureInFlight;
   } catch (e) {
     __xagaDiagnostic("capture_failed");
     return Promise.resolve();
@@ -168,6 +177,14 @@ function __xagaSendCapture() {
 var __xagaTimedOut = false;
 window.__xagaCaptureOnTimeout = function () {
   if (__xagaTimedOut) return;
+  if (__xagaCaptureInFlight) {
+    // Do not send the page twice. If native code uses this capture and finds no
+    // article in it, it calls this function again for a last snapshot.
+    __xagaCaptureInFlight.then(function (consumed) {
+      if (consumed !== true) window.__xagaCaptureOnTimeout();
+    });
+    return;
+  }
   __xagaTimedOut = true;
   __xagaSendCapture();
 };
