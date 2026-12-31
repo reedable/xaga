@@ -182,6 +182,14 @@ heading has nothing above it and has no menu. The heading is still not a tab sto
 From the keyboard, **Mark This and Above as Read** on the last article above the
 heading marks the same articles. **Mark Above as Read** keeps them in the list.
 
+## Date and site
+
+The line below a row's title shows the date and, for an article, its site. It never wraps.
+When the text does not fit, it ends with an ellipsis, so its length does not change the
+row's height. An article in Trash also shows **In Trash** on this line. That label stays whole, and
+the date and site give up the space. Screen readers get the whole text. The live and the
+restored list share these rules in `EntityList.module.css`.
+
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar
