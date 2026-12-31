@@ -513,19 +513,11 @@ reported in the reading pane. Activating a restored row does not fall back to
 loading the publisher URL. Restoring the list of a favorite article also opens the
 article, in the same way.
 
-When the live query settles, Xaga compares the restored viewport with the fresh
-list for the same collection, filters, and effective sort. It locates the
-snapshot’s anchor in the ordered list result and compares only as many rows as
-the snapshot has. Changes outside that window have no effect on the
-comparison. The existing list query still materializes its normal result.
-Changing collection or filters discards the comparison.
-
-When the rows match, **Updating…** disappears and the live list replaces the restored one without a notice,
-after any scroll ends. It keeps the scroll position and focus. If the rows differ,
-**Update** appears at the top of the sidebar, or above the restored rows when the sidebar is hidden or shows the read-only lock. Activating
-**Update** applies the checked result without writing to the library, keeps the
-article open, and restores the selection and current scroll anchor if present
-in the new list. If the check fails, the restored rows stay visible with **Retry**. If the
+When the live query settles, **Updating…** disappears and the live list replaces the
+restored one without a notice, whether or not its rows changed, after any scroll ends. The
+first row in view that the live list still has stays in place, and focus stays on its row
+if that is still listed. The open article stays open. Changing collection or filters
+discards the result. If the check fails, the restored rows stay visible with **Retry**. If the
 index cannot be used, its notice appears above the restored rows instead of **Retry**.
 
 Topics use **Most Recent** while similarity ranking is unavailable. The sort
