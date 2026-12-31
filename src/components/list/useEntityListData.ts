@@ -100,7 +100,7 @@ const noEntities: ManagedEntity[] = [];
 /** How long a row shows that it was marked as read before it leaves. */
 const MARKED_ROW_DELAY = 800;
 /** Matches the `Leaving` transition in EntityList.module.css. */
-export const LEAVING_DURATION = 250;
+const LEAVING_DURATION = 250;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const entityTime = (row: ManagedEntity) => getEntityDate(row)?.getTime() ?? NaN;

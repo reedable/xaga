@@ -1,12 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { getViewState, setViewState } from "../../storage/viewState";
 import { ALL_ENTITIES, IMPORTED } from "../../collections";
-import {
-  matchesStartupViewport,
-  readStartupView,
-  saveStartupView,
-  summarizeStartupRow,
-} from "./startupViewSnapshot";
+import { readStartupView, saveStartupView } from "./startupViewSnapshot";
 
 vi.mock("../../storage/viewState", () => ({
   getViewState: vi.fn(),
@@ -65,41 +60,6 @@ it("restores a view saved with ListView text and tag filters without them", asyn
   expect(restored).toMatchObject({ filter: "saved" });
   expect(restored).not.toHaveProperty("text");
   expect(restored).not.toHaveProperty("filterTagIds");
-});
-
-it("compares ordered summaries in the anchored viewport", () => {
-  const article = (id: string, title: string) => ({
-    __kind: "entry" as const,
-    id,
-    title,
-    createdAt: "2026-12-11",
-    url: "https://example.org/article",
-    isFavorite: false,
-  });
-  const firstRow = article("first", "News one");
-  const secondRow = article("second", "News two");
-  const saved = {
-    ...snapshot,
-    anchor: firstRow.id,
-    rows: [firstRow, secondRow].map(summarizeStartupRow),
-  };
-  const before = article("before", "Before the viewport");
-  const outside = article("outside", "News outside viewport");
-
-  expect(matchesStartupViewport(saved, [before, firstRow, secondRow])).toBe(
-    true
-  );
-  expect(matchesStartupViewport(saved, [firstRow, secondRow, outside])).toBe(
-    true
-  );
-  expect(matchesStartupViewport(saved, [firstRow, outside, secondRow])).toBe(
-    false
-  );
-  const readStateChanged = { ...secondRow, isUnread: true };
-  expect(matchesStartupViewport(saved, [firstRow, readStateChanged])).toBe(
-    false
-  );
-  expect(matchesStartupViewport(saved, [secondRow])).toBe(false);
 });
 
 it("restores Imported with the date of each import", async () => {

@@ -21,7 +21,11 @@ type Row = StartupView["rows"][number];
 
 export type RestoredListHandle = {
   /** The first row in view, how far to scroll past it, and the row with focus. */
-  position: () => { id?: string; offset: number; focusedId?: string };
+  position: (live: ReadonlySet<string>) => {
+    id?: string;
+    offset: number;
+    focusedId?: string;
+  };
 };
 
 /** The rows that were displayed when Xaga last closed, until the live list replaces
@@ -31,10 +35,8 @@ export function RestoredList({
   snapshot,
   emptyMessage,
   selectedId,
-  leaving,
   onScrolling,
   retry,
-  apply,
   onOpen,
 }: {
   ref: React.Ref<RestoredListHandle>;
@@ -42,11 +44,8 @@ export function RestoredList({
   /** Shown in place of the rows when there are none. */
   emptyMessage?: string;
   selectedId?: string;
-  /** The rows that close because the live list lacks them. */
-  leaving?: ReadonlySet<string>;
   onScrolling: (scrolling: boolean) => void;
   retry?: () => void;
-  apply?: () => void;
   onOpen: (row: Row) => void;
 }) {
   const list = useRef<VirtuosoHandle>(null);
@@ -58,7 +57,7 @@ export function RestoredList({
   useImperativeHandle(
     ref,
     () => ({
-      position: () => {
+      position: (live) => {
         const top = scroller.current?.getBoundingClientRect().top ?? 0;
         // The live list places its first row directly below the pinned heading.
         const heading =
@@ -68,8 +67,7 @@ export function RestoredList({
           nodes.current.get(id)?.getBoundingClientRect();
         const first = snapshot.rows.find(
           ({ id }) =>
-            !leaving?.has(id) &&
-            (box(id)?.bottom ?? -Infinity) > top + heading + 1
+            live.has(id) && (box(id)?.bottom ?? -Infinity) > top + heading + 1
         );
         return {
           id: first?.id,
@@ -80,7 +78,7 @@ export function RestoredList({
         };
       },
     }),
-    [leaving, snapshot.rows]
+    [snapshot.rows]
   );
   const selected =
     selectedId ??
@@ -120,7 +118,7 @@ export function RestoredList({
       : undefined;
   }, [today, route, topicSort, snapshot.rows]);
   const renderRow = (index: number, row: Row) => (
-    <div className={cx(css.ListEntity, leaving?.has(row.id) && css.Leaving)}>
+    <div className={css.ListEntity}>
       <ListItemButton
         ref={(node) => {
           if (node) nodes.current.set(row.id, node);
@@ -191,23 +189,12 @@ export function RestoredList({
   return (
     <>
       {retry && (
-        <div className={css.RestoredListNotice}>
+        <div className={css.RestoredListError}>
           <Typography role="status" variant="body2">
             Live list unavailable
           </Typography>
           <Button size="small" onClick={retry}>
             Retry
-          </Button>
-        </div>
-      )}
-      {apply && (
-        <div className={css.RestoredListNotice}>
-          <Button
-            size="small"
-            aria-label="Show latest articles"
-            onClick={apply}
-          >
-            Show Latest Articles
           </Button>
         </div>
       )}

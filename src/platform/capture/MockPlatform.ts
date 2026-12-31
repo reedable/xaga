@@ -1223,13 +1223,11 @@ export class MockPlatform implements Platform {
         };
       });
       this.data.articles.push(...ordered);
+      this.topic("observations").members = ordered.map(({ id }) => ({
+        id,
+        __kind: "entry",
+      }));
       const rows = ordered.slice(8).map(summarizeStartupRow);
-      this.topic("observations").members = ordered
-        .filter(
-          ({ id }) =>
-            this.scenario !== "startup-view-scrolled-left" || id !== rows[0].id
-        )
-        .map(({ id }) => ({ id, __kind: "entry" }));
       if (this.scenario === "startup-view-scrolled")
         rows[0].title = "Previous title";
       await saveStartupView(await this.getLibrary(), {

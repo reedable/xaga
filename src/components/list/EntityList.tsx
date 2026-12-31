@@ -2,9 +2,8 @@ import type { CollectionFilter } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { RestoredList, type RestoredListHandle } from "./RestoredList";
-import { matchesStartupViewport } from "./startupViewSnapshot";
 import type { StartupView } from "./useRestoreStartupView";
-import { useEntityListData, LEAVING_DURATION } from "./useEntityListData";
+import { useEntityListData } from "./useEntityListData";
 import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { ClearImportedButton } from "./ClearImportedButton";
 import { EmptyTrashButton } from "./EmptyTrashButton";
@@ -194,8 +193,6 @@ export function EntityList({
   const matchesError = useLibraryMatchesError();
   const [dismissedStartupView, dismissStartupView] = useState(false);
   const [comparison, setComparison] = useState<{
-    kind: "match" | "different";
-    leaving: ReadonlySet<string>;
     fresh: NonNullable<typeof data.snapshotResult>;
   }>();
   const [liveAnchor, setLiveAnchor] = useState<{
@@ -208,8 +205,6 @@ export function EntityList({
   const focusOnMount = useRef<string>(undefined);
   /** The focusable node of each rendered row, by entity ID. */
   const itemRefs = useRef(new Map<string, HTMLDivElement>());
-  /** The restored rows that close before the live list, which lacks them, appears. */
-  const [leavingRows, setLeavingRows] = useState<ReadonlySet<string>>();
   const startupContextApplied =
     startupView && startupView === data.appliedStartupView;
   const startupFiltersMatch =
@@ -229,25 +224,9 @@ export function EntityList({
       : undefined;
   const { applyStartupResult, snapshotResult: fresh } = data;
   if (restoredView && fresh?.entities && !data.libraryPending && !comparison) {
-    const live = data.filterByLibrary(fresh.entities);
-    const liveIds = new Set(live.map(({ id }) => id));
-    setComparison({
-      kind: matchesStartupViewport(restoredView, live) ? "match" : "different",
-      leaving: new Set(
-        restoredView.rows.map(({ id }) => id).filter((id) => !liveIds.has(id))
-      ),
-      fresh,
-    });
-  } else if (
-    restoredView &&
-    comparison?.kind === "match" &&
-    !leavingRows &&
-    !restoredScrolling
-  ) {
-    setLeavingRows(comparison.leaving);
+    setComparison({ fresh });
   } else if (comparison && !restoredView) {
     setComparison(undefined);
-    setLeavingRows(undefined);
   }
 
   const [initializingAtMount] = useState(data.initializing);
@@ -256,37 +235,31 @@ export function EntityList({
     : initializingAtMount && !data.liveRequestSettled;
   const showingStartupView = !!restoredView || startupPending;
 
-  const hasStartupUpdate =
-    !!restoredView && comparison?.kind === "different" && !leavingRows;
-  const applyUpdate = () => {
-    setLeavingRows(comparison?.leaving);
-    if (
-      document.activeElement?.getAttribute("aria-label") ===
-      "Show latest articles"
-    )
-      headerRef.current?.focus({ preventScroll: true });
-  };
-  // A list that did not change becomes the live list in place, without a notice, once
-  // no scroll is under way. One that did waits for the user, and then for the rows
-  // that left it to close.
+  const { filterByLibrary } = data;
+  // The live list replaces the restored one in place, without a notice.
+  // Replacing it during a scroll would stop the scroll.
   useEffect(() => {
-    if (!restoredView || !comparison || !leavingRows) return;
-    const showLiveList = () => {
-      const position = restoredList.current?.position();
+    if (!restoredView || !comparison || restoredScrolling) return;
+    const frame = requestAnimationFrame(() => {
+      const live = new Set(
+        filterByLibrary(comparison.fresh.entities ?? []).map(({ id }) => id)
+      );
+      const position = restoredList.current?.position(live);
       if (!applyStartupResult(comparison.fresh)) return;
       focusOnMount.current = position?.focusedId;
       setLiveAnchor(
         position?.id ? { id: position.id, offset: position.offset } : undefined
       );
       dismissStartupView(true);
-    };
-    if (leavingRows.size) {
-      const timer = setTimeout(showLiveList, LEAVING_DURATION);
-      return () => clearTimeout(timer);
-    }
-    const frame = requestAnimationFrame(showLiveList);
+    });
     return () => cancelAnimationFrame(frame);
-  }, [applyStartupResult, comparison, leavingRows, restoredView]);
+  }, [
+    applyStartupResult,
+    comparison,
+    filterByLibrary,
+    restoredScrolling,
+    restoredView,
+  ]);
   useLayoutEffect(() => {
     onCheckingChange?.(startupPending);
     return () => onCheckingChange?.(false);
@@ -721,13 +694,11 @@ export function EntityList({
               startupPending || comparison ? emptyMessage : undefined
             }
             onScrolling={setRestoredScrolling}
-            leaving={leavingRows}
             retry={
               !startupPending && !comparison && !data.indexBlocked
                 ? data.retryList
                 : undefined
             }
-            apply={hasStartupUpdate ? applyUpdate : undefined}
             selectedId={selectedEntityId}
             onOpen={(row) =>
               selectSavedArticle(
