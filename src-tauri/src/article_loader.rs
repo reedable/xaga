@@ -577,13 +577,7 @@ async fn load_one(
                 {
                     return false;
                 }
-                navigation_attempt.add_event(
-                    "native",
-                    "navigation",
-                    ArticleDiagnosticOutcome::Started,
-                    "",
-                    "navigation requested; not a verified redirect hop",
-                );
+                navigation_attempt.record_navigation_request();
                 true
             })
             .on_page_load(move |window, payload| {

@@ -94,8 +94,15 @@ excluded. Processor failures identify the last phase reached and carry the
 their step.
 
 The history holds the latest 32 attempts, with at most 128 events per attempt.
-On overflow, the first event is retained and older non-image events are evicted
-preferentially so navigation noise does not displace image decisions and results.
+On overflow, the first event is retained. Older events are evicted first, except page
+milestones and image events; milestones are evicted before image events. The page
+milestones are the native `navigation` events `Started` and `Finished` and the loader's
+`script`, `page_load`, and `dom_settle`.
+
+Consecutive navigation requests, which can come from any frame, share one event. Its
+elapsed time is that of the first request, and its detail gives the count and the time of
+the last one. The log records only the first request of each group.
+
 The buffer remains bounded; `droppedEvents` counts omissions. Records are in memory and disappear on restart. Structured
 `article_diagnostic` lines also go through the existing native release logger,
 whose files are capped at 5 MB, without download evidence. See
