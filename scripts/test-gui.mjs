@@ -72,6 +72,8 @@ run("cargo", [
   "--test",
   "article_processor_webview",
   "--test",
+  "saved_favicon_webview",
+  "--test",
   "hidden_window_activation",
   "--locked",
 ]);
