@@ -234,6 +234,11 @@ pub async fn get_show_sidebar(state: State<'_, AppState>) -> Result<bool, AppErr
 }
 
 #[tauri::command]
+pub async fn get_show_inspector(state: State<'_, AppState>) -> Result<bool, AppError> {
+    Ok(*state.show_inspector.read().unwrap())
+}
+
+#[tauri::command]
 pub async fn get_html_reader_view(state: State<'_, AppState>) -> Result<String, AppError> {
     Ok(state.html_reader_view.read().unwrap().clone())
 }
@@ -318,6 +323,17 @@ pub async fn set_show_sidebar(
         SettingsOutcome::Written(_) => {
             *state.show_sidebar.write().unwrap() = value;
             update_show_sidebar_checkmark(&app, value);
+            Ok(())
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn set_show_inspector(value: bool, state: State<'_, AppState>) -> Result<(), AppError> {
+    match update_settings(&state, |s| s.show_inspector = Some(value))? {
+        SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
+        SettingsOutcome::Written(_) => {
+            *state.show_inspector.write().unwrap() = value;
             Ok(())
         }
     }

@@ -35,6 +35,10 @@ type AppearanceContextType = {
   setHtmlReaderLineHeight: (value: number) => void;
   showSidebar: boolean;
   setShowSidebar: (value: boolean) => void;
+  /** Whether the Inspector is shown beside the article where it fits, or
+   *  undefined until the saved setting loads. */
+  showInspector: boolean | undefined;
+  setShowInspector: (value: boolean) => void;
 };
 
 const AppearanceContext = createContext<AppearanceContextType | null>(null);

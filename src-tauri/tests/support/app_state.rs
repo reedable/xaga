@@ -30,6 +30,7 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         html_reader_font_size: shared(16.0),
         html_reader_line_height: shared(1.5),
         show_sidebar: shared(true),
+        show_inspector: RwLock::new(true),
         embedding_service: Arc::new(Mutex::new(None)),
         embedding_query_model: Arc::new(Mutex::new(None)),
         model_download_requested: Default::default(),

@@ -93,8 +93,11 @@ interface ToolbarProps {
   articleLoad?: ArticleLoad;
   trackLoad: TrackLoad;
   inspectorOpener?: RefObject<HTMLButtonElement | null>;
+  /** Opens the Inspector's drawer, or shows and hides the Inspector beside the article. */
   onOpenInspector?: () => void;
   inspectorOpen?: boolean;
+  /** Whether the Inspector is shown beside the article. Undefined where it opens in a drawer. */
+  inspectorBeside?: boolean;
   articleView?: {
     value: HtmlReaderView;
     onChange: (view: HtmlReaderView) => void;
@@ -112,6 +115,7 @@ export function Toolbar({
   inspectorOpener,
   onOpenInspector,
   inspectorOpen,
+  inspectorBeside,
   articleView,
   contextMenu,
 }: ToolbarProps) {
@@ -725,15 +729,17 @@ export function Toolbar({
         </>
       )}
 
-      {onOpenInspector && !inTrash && (
+      {onOpenInspector && (
         <IconButton
-          title="Show article details"
+          title="Article details"
           data-testid="article-details"
           size="large"
           ref={inspectorOpener}
-          aria-label="Show article details"
-          aria-haspopup="dialog"
-          aria-expanded={!!inspectorOpen}
+          aria-label="Article details"
+          selected={inspectorBeside}
+          {...(inspectorBeside === undefined
+            ? { "aria-haspopup": "dialog", "aria-expanded": !!inspectorOpen }
+            : { "aria-pressed": inspectorBeside })}
           onClick={onOpenInspector}
         >
           <InfoIcon small />
@@ -765,9 +771,13 @@ export function Toolbar({
     label: string,
     icon: ReactNode,
     disabled: boolean,
-    onChoose: () => void
+    onChoose: () => void,
+    checked?: boolean
   ) => (
     <MenuItem
+      role={checked === undefined ? undefined : "menuitemcheckbox"}
+      aria-checked={checked}
+      selected={checked}
       data-testid={id}
       disabled={disabled}
       onClick={() => {
@@ -826,14 +836,14 @@ export function Toolbar({
           !entry,
           openBookmark
         )}
-      {!inTrash &&
-        onOpenInspector &&
+      {onOpenInspector &&
         buttonItem(
           "article-details",
-          "Show Article Details",
+          "Article Details",
           <InfoIcon />,
           false,
-          onOpenInspector
+          onOpenInspector,
+          inspectorBeside
         )}
       {trashItem && <Divider />}
       {trashItem}

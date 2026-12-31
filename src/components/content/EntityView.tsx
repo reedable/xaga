@@ -39,6 +39,8 @@ import { useRowContextMenu } from "../sidebar/useRowContextMenu";
 type EntityViewProps = {
   className?: string;
   searchPanelRef?: RefObject<HTMLDivElement | null>;
+  /** Whether Search is open inline, over the end of the reading pane. */
+  searchBeside?: boolean;
 };
 
 const logger = Logger.getLogger("EntityView");
@@ -58,7 +60,11 @@ function preventSystemMenu(event: MouseEvent) {
   event.preventDefault();
 }
 
-export function EntityView({ className, searchPanelRef }: EntityViewProps) {
+export function EntityView({
+  className,
+  searchPanelRef,
+  searchBeside = false,
+}: EntityViewProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
   const { state, selectCollection, replaceArticleView } = useRouter();
   const savedHistory = useHistoryNavigation();
@@ -83,7 +89,12 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     },
     [openingRevision, historyEnabled, rememberOpened]
   );
-  const { htmlReaderView: globalView, htmlReaderViewReady } = useAppearance();
+  const {
+    htmlReaderView: globalView,
+    htmlReaderViewReady,
+    showInspector,
+    setShowInspector,
+  } = useAppearance();
   const {
     entryId,
     annotationId,
@@ -268,18 +279,21 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
     setInspectorOpen(false);
     setDrawerTarget(null);
   }, [indexing]);
-  const inspectorHidden = narrow;
-  const useInspectorDrawer = inspectorHidden || !!drawerTarget?.annotationId;
+  const inspectorHidden = narrow || !showInspector;
+  const useInspectorDrawer = narrow || !!drawerTarget?.annotationId;
   useEffect(() => {
     if (!useInspectorDrawer && inspectorOpen) {
       setInspectorOpen(false);
       requestAnimationFrame(() =>
-        inspectorPanel.current
-          ?.querySelector<HTMLElement>('[aria-selected="true"]')
-          ?.focus()
+        (inspectorHidden
+          ? inspectorOpener.current
+          : inspectorPanel.current?.querySelector<HTMLElement>(
+              '[aria-selected="true"]'
+            )
+        )?.focus()
       );
     }
-  }, [useInspectorDrawer, inspectorOpen]);
+  }, [useInspectorDrawer, inspectorOpen, inspectorHidden]);
 
   const [abort, abortControllerRef] = useAbortController();
   const { articleLoad, trackLoad } = useArticleLoads(
@@ -521,6 +535,9 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
 
   // The current URL's downloaded content was rejected.
   const blocked = !!url && blockedUrl === url;
+  // Wait for the saved setting, so that a hidden Inspector never shows at launch.
+  const hasInspector =
+    indexing && !!entryId && !blocked && showInspector !== undefined;
   const isPdf = mimeType === "application/pdf" && (!!url || savedArticleOnly);
   // Wait for local lookup or ingestion before mounting a content reader.
   const isResolving = !savedArticleOnly && !!url && resolvedUrl !== url;
@@ -565,13 +582,18 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           trackLoad={trackLoad}
           inspectorOpener={inspectorOpener}
           onOpenInspector={
-            indexing && inspectorHidden && entryId && !blocked
+            hasInspector
               ? () => {
+                  if (!narrow) {
+                    setShowInspector(!showInspector);
+                    return;
+                  }
                   inspectorReturnFocus.current = inspectorOpener.current;
                   setInspectorOpen(true);
                 }
               : undefined
           }
+          inspectorBeside={narrow ? undefined : showInspector}
           inspectorOpen={inspectorOpen}
           contextMenu={contextMenu}
           articleView={
@@ -583,7 +605,12 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               : undefined
           }
         />
-        <div className={css.ReaderAndInspector}>
+        <div
+          className={cx(
+            css.ReaderAndInspector,
+            ((hasInspector && !inspectorHidden) || searchBeside) && css.Beside
+          )}
+        >
           {savedResult?.available === false ? (
             <div role="status" className={css.Placeholder}>
               This saved article is unavailable.
@@ -636,7 +663,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
               </Typography>
             </div>
           )}
-          {indexing && entryId && !blocked && (
+          {hasInspector && (
             <aside
               ref={inspectorPanel}
               onContextMenu={preventSystemMenu}
@@ -650,7 +677,6 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
             >
               <div className={css.InspectorPanelContent}>
                 <Inspector
-                  inline
                   target={{ entryId }}
                   view={inspectorView}
                   onShowTags={handleShowTags}

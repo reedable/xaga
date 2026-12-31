@@ -58,6 +58,7 @@ export function AppearanceProvider({
   );
 
   const [showSidebar, setShowSidebarState] = useState(true);
+  const [showInspector, setShowInspectorState] = useState<boolean>();
 
   const themeMode: ThemeMode =
     themeSetting === "auto" ? (systemDark ? "dark" : "light") : themeSetting;
@@ -124,6 +125,17 @@ export function AppearanceProvider({
     [platform, saveSettings]
   );
 
+  const setShowInspector = useCallback(
+    (value: boolean) => {
+      void saveSettings(() => platform.setShowInspector(value)).then(
+        (saved) => {
+          if (saved) setShowInspectorState(value);
+        }
+      );
+    },
+    [platform, saveSettings]
+  );
+
   const setXagaColors = useCallback(
     (value: boolean) => {
       void saveSettings(() => platform.setXagaColors(value)).then((saved) => {
@@ -186,6 +198,17 @@ export function AppearanceProvider({
   // Load persisted show_sidebar on startup.
   useEffect(() => {
     platform.getShowSidebar().then(setShowSidebarState).catch(pushError);
+  }, [platform, pushError, refreshVersion]);
+
+  // Load persisted show_inspector on startup.
+  useEffect(() => {
+    platform
+      .getShowInspector()
+      .then(setShowInspectorState)
+      .catch((error: unknown) => {
+        pushError(error);
+        setShowInspectorState((current) => current ?? true);
+      });
   }, [platform, pushError, refreshVersion]);
 
   // Load persisted html reader view on startup.
@@ -285,6 +308,8 @@ export function AppearanceProvider({
       setHtmlReaderLineHeight,
       showSidebar,
       setShowSidebar,
+      showInspector,
+      setShowInspector,
     }),
     [
       htmlReaderView,
@@ -304,6 +329,8 @@ export function AppearanceProvider({
       setHtmlReaderLineHeight,
       showSidebar,
       setShowSidebar,
+      showInspector,
+      setShowInspector,
     ]
   );
 

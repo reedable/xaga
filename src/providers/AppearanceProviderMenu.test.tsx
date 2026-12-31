@@ -21,6 +21,7 @@ it("lets the console follow saved appearance changes without subscribing to menu
     getTheme: async () => "light",
     getSystemAccent: async () => null,
     getShowSidebar: async () => true,
+    getShowInspector: async () => true,
     getXagaColors: async () => true,
     getHtmlReaderView: async () => "summary",
     getHtmlReaderPrefs: async () => ({

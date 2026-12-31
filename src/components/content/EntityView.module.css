@@ -26,15 +26,34 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* The article gives up this space, or takes it back, in one step. Animating its
+   width would lay it out again on every frame. */
+.Beside {
+  padding-inline-end: var(--inspector-width);
 }
 
 .InspectorPanel {
   background-color: var(--surface-inspector);
   border-inline-start: var(--border);
+  box-sizing: border-box;
+  inset-block: 0;
+  inset-inline-end: 0;
   overflow: hidden;
+  position: absolute;
   width: var(--inspector-width);
-  flex-shrink: 0;
-  min-height: 0;
+}
+
+/* The timing of useLayoutMotion. */
+@media (prefers-reduced-motion: no-preference) {
+  .InspectorPanel {
+    transition:
+      transform 300ms cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 300ms;
+  }
 }
 
 .InspectorDrawer {
@@ -49,7 +68,8 @@
 }
 
 .InspectorPanelHidden {
-  width: 0;
+  transform: translateX(100%);
+  visibility: hidden;
 }
 
 .InspectorPanelContent {

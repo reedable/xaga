@@ -481,6 +481,8 @@ export interface Platform {
   ): Promise<UnlistenFn>;
   getShowSidebar(): Promise<boolean>;
   setShowSidebar(value: boolean): Promise<void>;
+  getShowInspector(): Promise<boolean>;
+  setShowInspector(value: boolean): Promise<void>;
   /** Whether Xaga's accessibility changes apply over the macOS colors. */
   getXagaColors(): Promise<boolean>;
   setXagaColors(value: boolean): Promise<void>;

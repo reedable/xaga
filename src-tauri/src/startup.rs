@@ -263,6 +263,7 @@ pub(super) fn prepare() -> Startup {
         html_reader_font_size,
         html_reader_line_height,
         show_sidebar,
+        show_inspector: RwLock::new(true),
         embedding_service: embedding_service.clone(),
         embedding_query_model,
         model_download_requested: Default::default(),
@@ -520,6 +521,7 @@ pub(super) fn initialize(
     *setup_reader_font_size.write().unwrap() = font_size;
     *setup_reader_line_height.write().unwrap() = line_height;
     *setup_show_sidebar.write().unwrap() = show_sidebar;
+    *state.show_inspector.write().unwrap() = settings.show_inspector.unwrap_or(true);
     *setup_allowed_domains.write().unwrap() = settings.allowed_domains.unwrap_or_default();
     *setup_inline_pdf_reader.write().unwrap() = settings.inline_pdf_reader.unwrap_or(false);
 

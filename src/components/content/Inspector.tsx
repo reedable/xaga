@@ -27,7 +27,6 @@ export function Inspector({
   onSelectTopic,
   onShowTags,
   showHeading = true,
-  inline = false,
 }: {
   target: InspectorTarget;
   view: InspectorView;
@@ -35,7 +34,6 @@ export function Inspector({
   onSelectTopic: (id: string) => void;
   onShowTags?: () => void;
   showHeading?: boolean;
-  inline?: boolean;
 }) {
   const { entryId, annotationId } = target;
   const entityId = annotationId ?? entryId;
@@ -88,7 +86,8 @@ export function Inspector({
 
   const inTrash = lookup?.targetKey === targetKey && lookup.inTrash;
 
-  const refreshOnEmbeddingChange = inline && !!inTrash;
+  const isArticle = annotationId === undefined;
+  const refreshOnEmbeddingChange = isArticle && !!inTrash;
   const similarityKey = JSON.stringify([targetKey, refreshOnEmbeddingChange]);
 
   const id = useId();
@@ -129,7 +128,7 @@ export function Inspector({
       </div>
 
       <div {...panel("tags")}>
-        {inTrash && !inline ? (
+        {inTrash && !isArticle ? (
           <Typography variant="body2">
             Restore this article to edit its tags.
           </Typography>
@@ -139,13 +138,15 @@ export function Inspector({
             entryId={entryId}
             annotationId={annotationId}
             onShowTags={onShowTags}
-            readOnly={inline && (lookup?.targetKey !== targetKey || !!inTrash)}
+            readOnly={
+              isArticle && (lookup?.targetKey !== targetKey || !!inTrash)
+            }
           />
         )}
       </div>
 
       <div {...panel("topics")}>
-        {(inline || !inTrash) && (
+        {(isArticle || !inTrash) && (
           <SimilarTopics
             key={similarityKey}
             entityId={entityId}
@@ -156,7 +157,7 @@ export function Inspector({
       </div>
 
       <div {...panel("related")}>
-        {(inline || !inTrash) && (
+        {(isArticle || !inTrash) && (
           <RelatedEntityList
             key={similarityKey}
             entityId={entityId}

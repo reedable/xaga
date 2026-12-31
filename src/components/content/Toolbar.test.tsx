@@ -424,7 +424,7 @@ it("marks the article unread from Share and closes the menu", async () => {
   expect(button("share").getAttribute("aria-expanded")).toBe("false");
 });
 
-it("omits Refresh, Share, bookmark and details for an article in Trash and places the Trash status after the view menu", async () => {
+it("omits Refresh, Share and bookmark but keeps details for an article in Trash and places the Trash status after the view menu", async () => {
   mocks.platform.readArticle.mockResolvedValue({
     ...article,
     isTrashed: true,
@@ -439,8 +439,9 @@ it("omits Refresh, Share, bookmark and details for an article in Trash and place
       />
     )
   );
-  for (const id of ["refresh", "share", "bookmark-toggle", "article-details"])
+  for (const id of ["refresh", "share", "bookmark-toggle"])
     expect(button(id)).toBeNull();
+  expect(button("article-details")).not.toBeNull();
   const view = container.querySelector('[data-testid="article-view"]')!;
   const status = Array.from(container.querySelectorAll('[role="status"]')).find(
     (element) => element.textContent?.trim()

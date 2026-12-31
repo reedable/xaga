@@ -26,5 +26,7 @@ export function useAppearance() {
     setHtmlReaderLineHeight: context.setHtmlReaderLineHeight,
     showSidebar: context.showSidebar,
     setShowSidebar: context.setShowSidebar,
+    showInspector: context.showInspector,
+    setShowInspector: context.setShowInspector,
   };
 }
