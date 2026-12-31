@@ -1223,10 +1223,13 @@ export class MockPlatform implements Platform {
         };
       });
       this.data.articles.push(...ordered);
-      this.topic("observations").members = ordered.map(({ id }) => ({
-        id,
-        __kind: "entry",
-      }));
+      this.topic("observations").members = ordered
+        .filter(
+          ({ id }) =>
+            this.scenario !== "startup-view-scrolled-left" ||
+            id !== "viewport-row-15"
+        )
+        .map(({ id }) => ({ id, __kind: "entry" }));
       const rows = ordered.slice(8).map(summarizeStartupRow);
       if (this.scenario === "startup-view-scrolled")
         rows[0].title = "Previous title";

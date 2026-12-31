@@ -221,6 +221,15 @@ download, and an index rebuild show at the bottom of the Sidebar, that the lists
 space back, and that the status fits with enlarged text and at the minimum window height.
 It also checks that a missing model and a failed download stay notifications.
 
+`e2e/window-buttons-corner.spec.ts` looks for any control, icon, or text in the space
+reserved for the window buttons, without naming one, at startup and in the ordinary window,
+with the Sidebar shown, hidden, and showing the read-only lock. The browser does not draw
+the window buttons themselves.
+
+`e2e/startup-view.spec.ts` checks that the live list replaces the restored one by itself,
+that the rows in view stay in place, also when the first of them has left the list, and
+that the open article stays open.
+
 `e2e/sidebar-controls.spec.ts` covers the filter panel in both
 themes, that the panel does not take focus at launch and that Escape keeps it, Tab
 navigation, clearing, selecting a collection, hiding the sidebar, header match counts, name highlighting, and short windows with root

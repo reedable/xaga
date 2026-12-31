@@ -1,5 +1,4 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
-import type { StartupListStatus } from "../list/EntityList";
 import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import { SidebarProgress } from "./SidebarProgress";
@@ -8,7 +7,6 @@ import { NameHighlightContext } from "./NameHighlightContext";
 import { AllItemsIcon, ImportedIcon, TrashIcon } from "../collectionIcons";
 import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { List, MenuItem } from "@mui/material";
-import { Button } from "../controls/Button";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ALL_ENTITIES, IMPORTED, TRASH } from "../../collections";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
@@ -61,7 +59,8 @@ type SidebarProps = {
   onEditFeed: (feed: Feed) => void;
   onEditTopic: (topic: Topic) => void;
   onEditSite: (site: Site) => void;
-  startupListStatus?: StartupListStatus;
+  /** The restored list is being checked for changes. */
+  checkingList?: boolean;
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 };
 
@@ -73,7 +72,7 @@ export function Sidebar({
   onEditTopic,
   onEditSite,
   libraryBadgeRef,
-  startupListStatus,
+  checkingList = false,
 }: SidebarProps) {
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -268,16 +267,6 @@ export function Sidebar({
             className={css.LibraryBadgeSlot}
             ref={libraryBadgeRef}
           />
-        ) : startupListStatus?.kind === "update" ? (
-          <Button
-            key="update"
-            size="small"
-            className={cx(css.StartupUpdate, css.ToolbarButton)}
-            aria-label="Show updated list"
-            onClick={startupListStatus.apply}
-          >
-            Update
-          </Button>
         ) : null}
         <ToolbarButtonGroup className={css.ButtonGroup}>
           <SidebarAddControl
@@ -416,11 +405,7 @@ export function Sidebar({
         </NameHighlightContext.Provider>
       </div>
 
-      <SidebarProgress
-        checkingList={
-          !isLibraryReadOnly && startupListStatus?.kind === "checking"
-        }
-      />
+      <SidebarProgress checkingList={!isLibraryReadOnly && checkingList} />
     </div>
   );
 }

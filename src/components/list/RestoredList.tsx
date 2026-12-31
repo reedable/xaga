@@ -1,11 +1,6 @@
 import { ListItemButton, ListItemText, Typography } from "@mui/material";
 import { Button } from "../controls/Button";
-import {
-  GroupedVirtuoso,
-  Virtuoso,
-  type ListRange,
-  type VirtuosoHandle,
-} from "react-virtuoso";
+import { GroupedVirtuoso, Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useImperativeHandle, useMemo, useRef } from "react";
 import colorCss from "../../colors.module.css";
 import { CircleIcon } from "../icons/CircleIcon";
@@ -26,7 +21,11 @@ type Row = StartupView["rows"][number];
 
 export type RestoredListHandle = {
   /** The first row in view, how far to scroll past it, and the row with focus. */
-  position: () => { id?: string; offset: number; focusedId?: string };
+  position: (live: ReadonlySet<string>) => {
+    id?: string;
+    offset: number;
+    focusedId?: string;
+  };
 };
 
 /** The rows that were displayed when Xaga last closed, until the live list replaces
@@ -36,10 +35,8 @@ export function RestoredList({
   snapshot,
   emptyMessage,
   selectedId,
-  onRangeChanged,
   onScrolling,
   retry,
-  apply,
   onOpen,
 }: {
   ref: React.Ref<RestoredListHandle>;
@@ -47,10 +44,8 @@ export function RestoredList({
   /** Shown in place of the rows when there are none. */
   emptyMessage?: string;
   selectedId?: string;
-  onRangeChanged: (range: ListRange) => void;
   onScrolling: (scrolling: boolean) => void;
   retry?: () => void;
-  apply?: () => void;
   onOpen: (row: Row) => void;
 }) {
   const list = useRef<VirtuosoHandle>(null);
@@ -62,7 +57,7 @@ export function RestoredList({
   useImperativeHandle(
     ref,
     () => ({
-      position: () => {
+      position: (live) => {
         const top = scroller.current?.getBoundingClientRect().top ?? 0;
         // The live list places its first row directly below the pinned heading.
         const heading =
@@ -71,7 +66,8 @@ export function RestoredList({
         const box = (id: string) =>
           nodes.current.get(id)?.getBoundingClientRect();
         const first = snapshot.rows.find(
-          ({ id }) => (box(id)?.bottom ?? -Infinity) > top + heading + 1
+          ({ id }) =>
+            live.has(id) && (box(id)?.bottom ?? -Infinity) > top + heading + 1
         );
         return {
           id: first?.id,
@@ -202,11 +198,6 @@ export function RestoredList({
           </Button>
         </div>
       )}
-      {apply && (
-        <Button size="small" aria-label="Show updated list" onClick={apply}>
-          Update
-        </Button>
-      )}
       {snapshot.rows.length === 0 && (
         <div className={cx(css.List, css.Placeholder)}>
           {emptyMessage && (
@@ -229,7 +220,6 @@ export function RestoredList({
             )}
             scrollerRef={setScroller}
             isScrolling={onScrolling}
-            rangeChanged={onRangeChanged}
             itemContent={(index) => renderRow(index, snapshot.rows[index])}
           />
         ) : (
@@ -242,7 +232,6 @@ export function RestoredList({
             components={{ Header: FirstRowSpace }}
             scrollerRef={setScroller}
             isScrolling={onScrolling}
-            rangeChanged={onRangeChanged}
             computeItemKey={(_, row) => row.id}
             itemContent={(index, row) => renderRow(index, row)}
           />

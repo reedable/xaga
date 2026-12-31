@@ -93,33 +93,6 @@ export function summarizeStartupRow(
   };
 }
 
-export function matchesStartupViewport(
-  saved: Snapshot,
-  ordered: readonly ManagedEntity[]
-): boolean {
-  if (!saved.rows.length) return !ordered.length;
-  let index = ordered.findIndex(({ id }) => id === saved.anchor);
-  if (index < 0) return false;
-
-  // Locate the anchor in the ordered result, then project only the saved window.
-  return saved.rows.every((row) => {
-    const entity = ordered[index++];
-    if (!entity) return false;
-    const fresh = summarizeStartupRow(entity);
-    return (
-      row.id === fresh.id &&
-      row.articleId === fresh.articleId &&
-      row.kind === fresh.kind &&
-      row.title === fresh.title &&
-      row.date === fresh.date &&
-      row.host === fresh.host &&
-      row.color === fresh.color &&
-      !!row.unread === !!fresh.unread &&
-      !!row.trashed === !!fresh.trashed
-    );
-  });
-}
-
 function keyForLibrary(path: string) {
   const name = path.split("/").filter(Boolean).at(-1);
   // The containing path disambiguates libraries with the same directory name.

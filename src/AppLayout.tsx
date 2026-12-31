@@ -23,10 +23,7 @@ import { ClearWebsiteDataAlert } from "./components/dialogs/ClearWebsiteDataAler
 import EditSiteDialog from "./components/dialogs/EditSiteDialog";
 import EditFeedDialog from "./components/dialogs/EditFeedDialog";
 import EditTopicDialog from "./components/dialogs/EditTopicDialog";
-import {
-  EntityList,
-  type StartupListStatus,
-} from "./components/list/EntityList";
+import { EntityList } from "./components/list/EntityList";
 import { saveNewFeedList } from "./components/list/newFeedList";
 import { useRestoreStartupView } from "./components/list/useRestoreStartupView";
 import FolderDialog, {
@@ -78,8 +75,7 @@ export function AppLayout({
   const { filter, setFilter, setLibraryFilter } = useCollectionFilter();
   const [newFeed, setNewFeed] = useState<NewFeedList>();
   const startupView = useRestoreStartupView(setFilter, setLibraryFilter);
-  const [startupListStatus, setStartupListStatus] =
-    useState<StartupListStatus>();
+  const [checkingList, setCheckingList] = useState(false);
   const appRef = useRef<HTMLDivElement>(null);
   const readingSpaceRef = useRef<HTMLDivElement>(null);
   const sidebarWidth = useRef(0);
@@ -366,7 +362,7 @@ export function AppLayout({
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
-                startupListStatus={startupListStatus}
+                checkingList={checkingList}
                 historyYears={
                   readingHistory?.enabled
                     ? (readingHistory.years ?? [])
@@ -398,7 +394,7 @@ export function AppLayout({
             <EntityList
               startupView={startupView}
               newFeed={newFeed}
-              onStartupStatusChange={setStartupListStatus}
+              onCheckingChange={setCheckingList}
               filter={filter}
               className={css.EntityList}
               isSelectableHeader={autoHideSidebar || !showSidebar}

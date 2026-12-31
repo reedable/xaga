@@ -76,6 +76,10 @@ space and take it back when the work ends. In a window too short for the rows ab
 status stays at the bottom edge and covers them. It has the role `status`, and changing
 counts and bytes are not announced. Nothing shows it while the Sidebar is hidden.
 
+`--traffic-light-width` reserves the start of the window's top row for the window buttons.
+No control, icon, or text shows there, whichever column is first and whatever state it
+is in.
+
 Feed, Topic, Site, Tag, History, and Favorites rows in the Sidebar have no actions
 button. A secondary click, Control-click, or the Menu key or Shift+F10 on the
 focused row opens a context menu (`useRowContextMenu`) at the pointer or the row,
