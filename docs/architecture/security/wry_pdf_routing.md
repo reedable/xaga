@@ -1,8 +1,16 @@
 # Wry download response routing
 
 Xaga's workspace pins its Wry override to revision
-`343436e2f856f941fb311cde9299fbc95a372901` of the `reedable/wry` fork. The
+`529eac8e66b2e0449c9541cc395a64c0b8aede8c` of the `reedable/wry` fork. The
 package version is `0.57.0+patch.2`.
+
+The revision also carries upstream commit
+[66cdfa1d](https://github.com/tauri-apps/wry/commit/66cdfa1d76265cd9a5b1773087d7eec98918adc5),
+which Wry released in 0.57.1. Without it, Wry activates the app for every web view it
+creates, so each hidden window that cleans a Feed or loads an article could bring Xaga to
+the front. With it, Wry activates the app only for a web view that is visible and focused.
+Tauri does not tell Wry that a window is hidden, so Xaga also builds its hidden loader and
+processor windows with `.focused(false)`.
 
 ## Build features
 

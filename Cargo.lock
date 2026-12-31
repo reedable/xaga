@@ -10418,7 +10418,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 [[package]]
 name = "wry"
 version = "0.57.0+patch.2"
-source = "git+https://github.com/reedable/wry.git?rev=343436e2f856f941fb311cde9299fbc95a372901#343436e2f856f941fb311cde9299fbc95a372901"
+source = "git+https://github.com/reedable/wry.git?rev=529eac8e66b2e0449c9541cc395a64c0b8aede8c#529eac8e66b2e0449c9541cc395a64c0b8aede8c"
 dependencies = [
  "base64 0.22.1",
  "block2",
