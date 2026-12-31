@@ -260,6 +260,12 @@ marks the articles above a date heading and checks that the first has no menu. U
 leave, that the next article stays in view with the focus, and that the outline marks
 only the row whose menu is open.
 
+`e2e/inspector-system-menu.spec.ts` right-clicks blank space, a tab, and a Topic in the
+Inspector's panel, and blank space in its drawer, and checks that the app prevents the
+system menu. It also checks that the tag field, selected text, and the field of a tag's
+dialog keep that menu, and that a tag opens Xaga's. Chromium does not show what the
+macOS menu contains.
+
 `e2e/sidebar-stability.spec.ts` checks that a count change updates the number and moves,
 hides, or adds no row until the filter changes, and that an open list of every kind of
 Collection keeps a read article after a Feed refresh and an index notification.
