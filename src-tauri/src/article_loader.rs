@@ -611,13 +611,20 @@ async fn load_one(
                 );
                 true
             })
-            .on_page_load(move |_, payload| {
+            .on_page_load(move |window, payload| {
                 if let Some(cap) = &page_cap {
                     cap.stop_counting();
                 }
                 if keep_open && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                     // A finished page can change what Back and Forward reach.
                     crate::history_navigation::refresh(&page_app);
+                }
+                if !is_model && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+                    let url = serde_json::to_string(payload.url().as_str()).unwrap_or_default();
+                    let _ = evaluate_capture_script(
+                        &window,
+                        &format!("window.__xagaPageFinished({url})"),
+                    );
                 }
                 page_attempt.add_event(
                     "native",
@@ -978,10 +985,7 @@ mod diagnostic_tests {
     }
 }
 
-fn evaluate_capture_script(
-    window: &tauri::WebviewWindow,
-    script: &'static str,
-) -> tauri::Result<()> {
+fn evaluate_capture_script(window: &tauri::WebviewWindow, script: &str) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     return crate::article_loader_bridge::evaluate(window, script);
     #[cfg(not(target_os = "macos"))]

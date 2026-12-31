@@ -222,6 +222,50 @@ describe("deadline snapshot", () => {
   });
 });
 
+describe("native report that the page finished", () => {
+  const url = "https://example.org/article";
+  function finishedLoader(readyState: string) {
+    vi.useFakeTimers();
+    const loaded = loader();
+    loaded.context.document.readyState = readyState;
+    loaded.context.window.location = { href: url };
+    const countCaptures = () =>
+      loaded.invoke.mock.calls.filter(([name]) => name === "receive_html")
+        .length;
+    return { ...loaded, countCaptures };
+  }
+
+  it("captures once without a load event, before readyState is complete", async () => {
+    const { context, countCaptures, listeners } = finishedLoader("interactive");
+    context.window.__xagaPageFinished(url);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(countCaptures()).toBe(1);
+
+    listeners.load();
+    context.window.__xagaPageFinished(url);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(countCaptures()).toBe(1);
+  });
+  it.each([
+    [
+      "the window moved to another page",
+      "https://example.org/next",
+      "complete",
+    ],
+    ["the document is still being parsed", url, "loading"],
+  ])("does not capture when %s", async (_, href, readyState) => {
+    const { context, countCaptures, listeners } = finishedLoader(readyState);
+    context.window.location.href = href;
+    context.window.__xagaPageFinished(url);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(countCaptures()).toBe(0);
+
+    listeners.load();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(countCaptures()).toBe(1);
+  });
+});
+
 describe("visible loader close", () => {
   it("captures the current page again after initial capture completes", async () => {
     vi.useFakeTimers();

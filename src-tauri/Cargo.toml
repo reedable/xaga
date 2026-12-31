@@ -102,6 +102,10 @@ name = "loader_lifecycle_webview"
 harness = false
 
 [[test]]
+name = "loader_missing_load_event_webview"
+harness = false
+
+[[test]]
 name = "persisted_resources_webview"
 harness = false
 

@@ -120,6 +120,19 @@ Use `FeedError::log_summary()` or an error's `code()` instead of its `Display` t
 `run_log::redact` also removes addresses and IDs from every line written to the file,
 as a safeguard for messages from dependencies.
 
+## Start of the capture
+
+The capture script starts waiting for the page to settle at the first of two signals:
+the page's `load` event, or WebKit's report that the page finished, which is the native
+`navigation` event with the detail `Finished`. Each document starts the wait once. The
+page's scripts can keep `load` from arriving, for example by opening a child frame's
+document and never closing it.
+
+`page_load` records that the capture script received either signal. It does not establish
+that the `load` event fired. The script ignores a report for another address, or one that
+arrives while its document is still being parsed, because the window can have moved to
+another page. A page that sends neither signal is captured at the article load timeout.
+
 ## Article image capture
 
 Article diagnostics report additional body-image capture separately from frontend
