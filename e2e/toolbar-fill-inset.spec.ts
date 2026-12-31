@@ -169,3 +169,33 @@ for (const theme of ["light", "dark"] as const) {
     });
   }
 }
+
+// In a narrow window the article is a drawer, and its actions are beside the window
+// buttons, outside any capsule.
+for (const theme of ["light", "dark"] as const) {
+  test(`fills in the drawer's title bar stay clear of the buttons' edges in ${theme}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 640, height: 900 });
+    const toggle = await bookmarkArticle(page, "red", theme);
+    await expect(page.getByTestId("article-pane")).toHaveAttribute(
+      "data-presentation",
+      "drawer"
+    );
+    await page.mouse.move(0, 400);
+    const share = control(page, "button", "share");
+    expect(
+      await fillInset(page, await shoot(page, toggle), await shoot(page, share))
+    ).toEqual(inset);
+    for (const name of ["share", "article-details", "close-article"]) {
+      const button = control(page, "button", name);
+      await page.mouse.move(0, 400);
+      const plain = await shoot(page, button);
+      await button.hover();
+      const filled = await shoot(page, button);
+      expect.soft(await fillInset(page, filled, plain), name).toEqual(inset);
+      const box = (await button.boundingBox())!;
+      expect.soft([box.width, box.height], name).toEqual([36, 36]);
+    }
+  });
+}

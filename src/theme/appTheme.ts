@@ -285,7 +285,15 @@ export function createAppTheme(mode: ThemeMode): Theme {
           root: buttonVariantStyles,
           sizeSmall: iconButtonSize.small,
           sizeMedium: iconButtonSize.medium,
-          sizeLarge: iconButtonSize.large,
+          sizeLarge: {
+            ...iconButtonSize.large,
+            // As in Finder, the fill of a toolbar button is set in from the edge,
+            // while the button keeps its full hit area.
+            '&[data-variant="plain"]': {
+              backgroundClip: "padding-box",
+              border: "0.25rem solid transparent",
+            },
+          },
         },
       },
       MuiChip: {

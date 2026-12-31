@@ -274,10 +274,10 @@ means, following the roles in Apple's Human Interface Guidelines:
 Set `selected` while a button's panel or option is on; it fills with gray, as in
 Calendar.
 
-In a toolbar capsule, a button's fill is set in `0.25rem` from the button's edge, as in
-Finder, whether it is under the pointer, `selected`, or shows a bookmark color.
-`src/components/ToolbarControls.module.css` sets the inset. The button keeps its full
-size and hit area.
+The fill of a `large` `plain` icon button is set in `0.25rem` from the button's edge, as
+in Finder, whether it is under the pointer, `selected`, or shows a bookmark color. These
+are the buttons in toolbar capsules and in the title bar of the article's drawer.
+`src/theme/appTheme.ts` sets the inset. The button keeps its full size and hit area.
 
 `src/theme/buttonVariants.ts` defines the look of each variant.
 
