@@ -236,6 +236,10 @@ change. The restored list groups its rows by the date in the snapshot, or the vi
 in a History Collection, with the same functions, so a restored view shows the
 headings of the live view.
 
+A list without headings has `0.5rem` above its first row (`FirstRowSpace.tsx`), the same as
+at the row's sides, so the fill of a selected row does not touch the header. The space
+scrolls away with the rows.
+
 ## Annotation selection after edits
 
 Recoloring a selected annotation replaces its ID in the current route. Deleting

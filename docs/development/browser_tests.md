@@ -293,6 +293,10 @@ changes neither the height of its row nor the place of any word in its title. It
 checks that the selected title is heavier in both themes. That check needs the macOS
 system font, so it is skipped on other systems, including CI.
 
+`e2e/list-first-row-space.spec.ts` checks the space above the first row of a list without
+date headings, live and restored, that it scrolls away with the rows, and that a list with
+date headings has none.
+
 `e2e/collection-mark-all-read.spec.ts` marks Collections as read from their Sidebar
 menus without opening them. It covers the Saved and library filters, a partial save
 failure, a read-only library, and indexing off.

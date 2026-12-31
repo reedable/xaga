@@ -9,6 +9,7 @@ import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { ClearImportedButton } from "./ClearImportedButton";
 import { EmptyTrashButton } from "./EmptyTrashButton";
 import { EntityListHeader } from "./EntityListHeader";
+import { FirstRowSpace } from "./FirstRowSpace";
 import { EditTagDialogs } from "../EditTagDialogs";
 import EditHistoryDialog from "../dialogs/EditHistoryDialog";
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
@@ -849,6 +850,7 @@ export function EntityList({
             ref={virtuosoRef}
             className={css.List}
             data={displayEntities}
+            components={{ Header: FirstRowSpace }}
             {...liveAnchorProps}
             rangeChanged={handleLiveRange}
             itemContent={(_index, entity) => renderRow(entity)}

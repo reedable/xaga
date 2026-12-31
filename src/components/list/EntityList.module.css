@@ -167,6 +167,11 @@
       }
     }
 
+    /* The same space as at the sides of a row. */
+    .FirstRowSpace {
+      height: 0.5rem;
+    }
+
     /* Each row is an inset tile; a short rule separates it from the next. */
     .ListEntity {
       padding: 0 0.5rem;
