@@ -37,9 +37,10 @@ import { errorCode, errorMessage, isAppError } from "../../platform/errors";
 import { usePlatform } from "../../platform/Platform";
 import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { useErrorSink } from "../../hooks/useErrorSink";
-import { isEntry } from "../../types";
+import { isEntry, type Folder } from "../../types";
 import { getViewState, setViewState } from "../../storage/viewState";
 import {
+  favoriteFolder,
   filterFavoriteTree,
   type ResolvedFavoriteNode,
 } from "../../utils/projectFavoriteTree";
@@ -69,6 +70,9 @@ type Props = {
   editAction?: (
     node: ResolvedFavoriteNode
   ) => { label: string; run: () => void } | undefined;
+  /** The folder whose items are listed. */
+  openFolderId?: string;
+  onOpenFolder: (folder: Folder) => void;
 };
 
 export default function FavoriteTree({
@@ -77,6 +81,8 @@ export default function FavoriteTree({
   renderTarget,
   renderSection,
   editAction,
+  openFolderId,
+  onOpenFolder,
 }: Props) {
   const { countKind } = useCollectionFilter();
   const visibleNodes = useMemo(
@@ -113,7 +119,8 @@ export default function FavoriteTree({
   const actionMenu = rowMenu.opened?.value;
   const menuNode = rowMenu.latestValue;
   const menuTarget = menuNode?.target;
-  const menuCollection = isEntry(menuTarget) ? undefined : menuTarget;
+  const menuCollection =
+    favoriteFolder(menuNode) ?? (isEntry(menuTarget) ? undefined : menuTarget);
   const markAllRead = useMarkCollectionRead(menuCollection, rowMenu.close);
 
   useEffect(() => {
@@ -321,7 +328,10 @@ export default function FavoriteTree({
     return nodes.map((node) => {
       const group =
         node.reference.type === "group" ? node.reference : undefined;
-      const isOpen = !!filter.trim() || (group && expanded[group.id] !== false);
+      const folder = favoriteFolder(node);
+      const isExpanded =
+        !!filter.trim() || (group && expanded[group.id] !== false);
+      const isOpen = !!group && group.id === openFolderId;
 
       // The heading moves without its children, which animate on their own.
       const Row = group ? motion.div : "div";
@@ -366,26 +376,36 @@ export default function FavoriteTree({
             {...rowMenu.bind(
               node,
               // Saved criteria stay inspectable in a read-only library.
-              (readOnly && node.reference.type !== "smart-folder") || busy
+              (readOnly && !group && node.reference.type !== "smart-folder") ||
+                busy
             )}
           >
-            {group ? (
-              <ListItemButton
-                className={css.GroupButton}
-                onClick={() => {
-                  if (!filter.trim()) expand(group.id, !isOpen);
-                }}
-                aria-disabled={!!filter.trim()}
-                aria-expanded={!!isOpen}
-              >
-                <RightChevron className={css.GroupChevron} />
-                <span className={css.GroupTitle}>
-                  <HighlightedName name={node.title} />
-                </span>
-                <span className={css.NodeCount}>
-                  <CollectionCount collection={node} />
-                </span>
-              </ListItemButton>
+            {folder ? (
+              <div className={cx(css.GroupRow, isOpen && css.Open)}>
+                <ListItemButton
+                  className={css.GroupToggle}
+                  onClick={() => {
+                    if (!filter.trim()) expand(folder.id, !isExpanded);
+                  }}
+                  aria-disabled={!!filter.trim()}
+                  aria-expanded={!!isExpanded}
+                  aria-label={`Contents of ${folder.title}`}
+                >
+                  <RightChevron className={css.GroupChevron} />
+                </ListItemButton>
+                <ListItemButton
+                  className={css.GroupName}
+                  onClick={() => onOpenFolder(folder)}
+                  aria-current={isOpen || undefined}
+                >
+                  <span className={css.GroupTitle}>
+                    <HighlightedName name={folder.title} />
+                  </span>
+                  <span className={css.NodeCount}>
+                    <CollectionCount collection={folder} />
+                  </span>
+                </ListItemButton>
+              </div>
             ) : (
               <div className={css.TargetRow}>
                 {renderTarget(
@@ -400,7 +420,7 @@ export default function FavoriteTree({
 
           {group && (
             <Collapse
-              in={!!isOpen}
+              in={!!isExpanded}
               unmountOnExit={false}
               timeout={animate ? "auto" : 0}
             >

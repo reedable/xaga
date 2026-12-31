@@ -6,7 +6,7 @@ export type FavoriteTarget =
       id: string;
     }
   | { type: "site"; hostname: string };
-type FavoriteGroup = {
+export type FavoriteGroup = {
   type: "group";
   id: string;
   title: string;
@@ -29,6 +29,12 @@ export type FavoriteChange =
 export function favoriteTargets(nodes: FavoriteNode[]): FavoriteTarget[] {
   return nodes.flatMap((node) =>
     node.type === "group" ? favoriteTargets(node.children) : [node]
+  );
+}
+/** Every folder at every depth. */
+export function favoriteFolders(nodes: FavoriteNode[]): FavoriteGroup[] {
+  return nodes.flatMap((node) =>
+    node.type === "group" ? [node, ...favoriteFolders(node.children)] : []
   );
 }
 export type FavoriteMenuItem = {

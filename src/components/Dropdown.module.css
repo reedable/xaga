@@ -100,9 +100,8 @@
 
 /* The menu is portaled, so it carries its own class. As in a macOS pop-up menu,
    a checkmark in the leading gutter marks each current choice, and everything
-   else starts after the gutter. A list subheader is a section; one marked
-   data-folder is a group within a section. The caller sets --menu-indent on what
-   is inside a folder. */
+   else starts after the gutter. A list subheader is a section. The caller sets
+   --menu-indent on what is inside a folder. */
 .Menu {
   /* MUI sets the menu's minimum width to the field's. A zero width makes that
      the width, so a long label wraps instead of stretching the menu. */
@@ -164,12 +163,6 @@
 
   :global(.MuiListSubheader-root:first-child) {
     border-top: 0;
-    margin-top: 0;
-  }
-
-  :global(.MuiListSubheader-root[data-folder]) {
-    border-top: 0;
-    font-size: 0.8125rem;
     margin-top: 0;
   }
 }

@@ -29,7 +29,12 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
   const reportError = useIndexReadErrors();
   const { filter, libraryFilter, libraryFiltering } = useCollectionFilter();
   const history = useHistoryNavigation();
-  const { favorites } = useFavorites();
+  const { favorites, tree } = useFavorites();
+  // What each folder in Favorites holds, which decides its number.
+  const favoriteGroups = useMemo(
+    () => JSON.stringify(tree.filter(({ type }) => type === "group")),
+    [tree]
+  );
   const { folders } = useSmartFolders();
   const periodIds = useMemo(
     () =>
@@ -108,7 +113,8 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
       controller.abort();
       stops.forEach((stop) => stop());
     };
-    // A new History visit or Smart Folder change also matches again.
+    // A new History visit, or a change of a Smart Folder or of what a folder in
+    // Favorites holds, also matches again.
   }, [
     libraryFiltering,
     filter,
@@ -117,6 +123,7 @@ export function LibraryMatchesProvider({ children }: { children: ReactNode }) {
     periodIds,
     revision,
     folders,
+    favoriteGroups,
     platform,
     reportError,
     attempt,

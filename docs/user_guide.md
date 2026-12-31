@@ -225,8 +225,8 @@ tries to reload the affected open view so you can review the saved content
 before trying again.
 
 Lists ordered newest first group their rows under date headings. This covers
-Feeds, Sites, All Items, Tags, Smart Folders, and Topics sorted by **Most
-Recent**. A heading shows the local calendar day, with the year when it is not
+Feeds, Sites, All Items, Tags, Smart Folders, folders in **Favorites**, and Topics sorted by
+**Most Recent**. A heading shows the local calendar day, with the year when it is not
 the current year, and stays at the top of the list until the next day's heading
 replaces it. Items without a usable date appear last under **Undated**. Sorting
 a Topic by **Most Relevant** removes the headings, and sorting it by **Most
@@ -540,8 +540,8 @@ Choose **All**, **Unread**, or **Saved** at the top of the sidebar, above
 Under **All**, **All Items** shows how many articles your library holds, read and
 unread, without annotations or items in Trash. It shows 0 for an empty library, and
 it updates when you move an article to Trash or restore it. Every other collection
-shows how many articles it holds, and a folder of favorites shows the total for the
-favorites inside it. Counts of a thousand or more use your system's thousands
+shows how many articles it holds. A folder of favorites counts each article in it once,
+even when several of its favorites list the article. Counts of a thousand or more use your system's thousands
 separator, such as 6,191. A collection with no articles shows no count. **History**
 Collections include articles in Trash in their counts.
 
@@ -557,8 +557,7 @@ The choice covers Favorites, Topics, Feeds, Sites, Tags, and History. Collection
 with the same count are listed by name, and History keeps its order. Under
 **Favorites** and inside each folder, favorites are listed before folders, so
 opening a folder does not push them out of view. A favorite
-folder shows the total for the favorites inside it, and is hidden when none of them
-match. **All Items**, **Imported**, **Trash**, and article favorites always stay available.
+folder is hidden when none of the favorites inside it match. **All Items**, **Imported**, **Trash**, and article favorites always stay available.
 Selecting another collection keeps your choice.
 
 The counts update as you read, but collections keep their places until you change the
@@ -641,6 +640,12 @@ favorite but not change it. The edit form shows the current
 favorite location. Choose another location and save to move the favorite, or
 click **Remove from Favorites** and save to remove it. **Cancel** leaves
 Favorites as they were when you opened the form.
+
+Click the name of a folder in **Favorites** to list everything in it: the items of each
+collection, including those in the folders inside it, and your favorite articles. Each item is
+listed once, newest first. Click the arrow before the name to expand or collapse the folder
+without opening it. Choose **Mark All as Read** from the folder's context menu to mark its
+articles without opening it. A folder does not include articles in **Trash**.
 
 Choose **Share → Remove from Favorites** to remove an article from Favorites. Removing a favorite
 keeps its destination and your current reading context.

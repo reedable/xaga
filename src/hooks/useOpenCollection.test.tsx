@@ -145,6 +145,29 @@ it("finds a Smart Folder in Favorites, its only place", async () => {
   ).toBe(true);
 });
 
+it("finds a folder at any depth of Favorites, its only place", async () => {
+  const favorites: Lists["favorites"] = [
+    {
+      type: "group",
+      id: "outer",
+      title: "Outer",
+      children: [{ type: "group", id: "inner", title: "Inner", children: [] }],
+    },
+  ];
+  expect(await find({ collectionId: "inner" }, { favorites })).toEqual({
+    collection: { __kind: "folder", id: "inner", title: "Inner" },
+    favoriteId: "inner",
+    isMissing: false,
+  });
+  // It is missing only once Favorites has loaded without it.
+  expect(
+    (await find({ collectionId: "inner" }, { favorites: false })).isMissing
+  ).toBe(false);
+  expect(
+    (await find({ collectionId: "inner" }, { favorites: [] })).isMissing
+  ).toBe(true);
+});
+
 it("finds a favorite Site and year that no longer have articles, and a favorite Tag being merged", async () => {
   const empty: Lists = {
     favorites: [

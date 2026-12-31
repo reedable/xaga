@@ -531,31 +531,28 @@ pub async fn evaluate(
     evaluate_within(library_dir, folder, include_entities, writer, db, None).await
 }
 
-/// [`evaluate`], extending the `context` query when there is one.
-pub(crate) async fn evaluate_within(
+/// The query that a folder's criteria select, with the names of their Topics and Tags.
+pub(crate) struct ResolvedCriteria {
+    pub(crate) matching: EntityCriteria,
+    topic_names: HashMap<String, String>,
+    tag_names: HashMap<String, String>,
+}
+
+/// Refuses a folder with a Topic or Tag that cannot be used.
+pub(crate) async fn resolve_criteria(
     library_dir: &Path,
     folder: SmartFolder,
-    include_entities: bool,
     writer: Option<&LibraryWriter>,
-    db: &EmbeddingsDb,
-    context: Option<&EntityCriteria>,
-) -> Result<Evaluation, SmartFolderError> {
+) -> Result<ResolvedCriteria, SmartFolderError> {
     let criteria = folder.criteria;
     let mut missing_topics = Vec::new();
     let mut missing_tags = Vec::new();
-    let mut result = Evaluation {
-        entry_count: 0,
-        unread_count: 0,
-        saved_count: 0,
-        entities: Vec::new(),
-        topic_names: HashMap::new(),
-        tag_names: HashMap::new(),
-    };
+    let mut topic_names = HashMap::new();
 
     for id in &criteria.topic_ids {
         match crate::persistence::topics::read_topic_with_writer(library_dir, id, writer).await {
             Ok(topic) => {
-                result.topic_names.insert(id.clone(), topic.title);
+                topic_names.insert(id.clone(), topic.title);
             }
             Err(TopicsError::NotFound) => missing_topics.push(id.clone()),
             Err(error) => return Err(error.into()),
@@ -583,8 +580,6 @@ pub(crate) async fn evaluate_within(
         });
     }
 
-    result.tag_names = tags.names;
-
     let matching = EntityCriteria {
         tag_groups: tags.groups,
         tag_match: match criteria.tag_match {
@@ -595,13 +590,40 @@ pub(crate) async fn evaluate_within(
             .read_status
             .map(|status| matches!(status, ReadStatus::Unread)),
         colors: criteria.colors,
-        topic_ids: result.topic_names.keys().cloned().collect(),
+        topic_ids: topic_names.keys().cloned().collect(),
         topic_match: match criteria.topic_match {
             Match::All => TagMatch::All,
             Match::Any => TagMatch::Any,
         },
         text: String::new(),
-        within: context.cloned().map(Box::new),
+        within: None,
+    };
+    Ok(ResolvedCriteria {
+        matching,
+        topic_names,
+        tag_names: tags.names,
+    })
+}
+
+/// [`evaluate`], extending the `context` query when there is one.
+pub(crate) async fn evaluate_within(
+    library_dir: &Path,
+    folder: SmartFolder,
+    include_entities: bool,
+    writer: Option<&LibraryWriter>,
+    db: &EmbeddingsDb,
+    context: Option<&EntityCriteria>,
+) -> Result<Evaluation, SmartFolderError> {
+    let mut resolved = resolve_criteria(library_dir, folder, writer).await?;
+    resolved.matching.within = context.cloned().map(Box::new);
+    let matching = resolved.matching;
+    let mut result = Evaluation {
+        entry_count: 0,
+        unread_count: 0,
+        saved_count: 0,
+        entities: Vec::new(),
+        topic_names: resolved.topic_names,
+        tag_names: resolved.tag_names,
     };
     // Each row records the Topics it belongs to, so Topics are criteria like Tags.
     (result.entry_count, result.unread_count, result.saved_count) =

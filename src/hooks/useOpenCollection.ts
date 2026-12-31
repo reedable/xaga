@@ -5,7 +5,7 @@ import {
   TRASH,
   favoriteArticleId,
 } from "../collections";
-import type { FavoriteTarget } from "../favorites";
+import { favoriteFolders, type FavoriteTarget } from "../favorites";
 import { useFavorites } from "../providers/FavoritesContext";
 import FeedsContext from "../providers/FeedsContext";
 import { useHistoryNavigation } from "../providers/HistoryNavigationContext";
@@ -50,7 +50,7 @@ export function useOpenCollection(): OpenCollection {
   const articleId = favoriteArticleId(state);
   // Without the index, the Sidebar has only Feeds, History, and the fixed rows.
   const indexing = useEmbeddingStartupState() !== "disabled";
-  const { favorites, hasLoaded: favoritesLoaded } = useFavorites();
+  const { favorites, tree, hasLoaded: favoritesLoaded } = useFavorites();
   const feeds = useContext(FeedsContext);
   const topics = useContext(TopicsContext);
   const sites = useContext(SitesContext);
@@ -77,17 +77,26 @@ export function useOpenCollection(): OpenCollection {
     }
     if (tagIds) return { isMissing: !indexing };
 
-    // A Smart Folder's own place is Favorites.
-    const folder = indexing
+    // The own place of a Smart Folder or a folder is Favorites.
+    const smartFolder = indexing
       ? folders.find(({ id }) => id === collectionId)
       : undefined;
-    if (folder)
+    if (smartFolder)
       return {
         collection: {
           __kind: "smart-folder",
-          id: folder.id,
-          title: folder.name,
+          id: smartFolder.id,
+          title: smartFolder.name,
         },
+        isMissing: false,
+        favoriteId: smartFolder.id,
+      };
+    const folder = indexing
+      ? favoriteFolders(tree).find(({ id }) => id === collectionId)
+      : undefined;
+    if (folder)
+      return {
+        collection: { __kind: "folder", id: folder.id, title: folder.title },
         isMissing: false,
         favoriteId: folder.id,
       };
@@ -133,7 +142,8 @@ export function useOpenCollection(): OpenCollection {
             feeds?.hasLoaded !== false &&
             (!historyEnabled || !!years) &&
             (!indexing ||
-              (topics?.hasLoaded !== false &&
+              (favoritesReady &&
+                topics?.hasLoaded !== false &&
                 sites?.hasLoaded !== false &&
                 !sites?.failed &&
                 tags?.hasLoaded !== false &&
@@ -146,6 +156,7 @@ export function useOpenCollection(): OpenCollection {
     tagIds,
     indexing,
     favorites,
+    tree,
     favoritesLoaded,
     feeds,
     topics,

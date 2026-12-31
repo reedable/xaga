@@ -1,10 +1,50 @@
 use crate::{AppState, error::AppError};
 use tauri::State;
-use xaga_core::favorites::{FavoritePlacement, FavoriteTarget, Favorites};
+use xaga_core::{
+    favorites::{FavoritePlacement, FavoriteTarget, Favorites},
+    query::folders::{self, FolderCounts},
+    types::ListEntity,
+};
 
 #[tauri::command]
 pub async fn list_favorites(state: State<'_, AppState>) -> Result<Favorites, AppError> {
     Ok(Favorites::read_visible(&state.library_path()).await?)
+}
+
+/// The counts of every folder in Favorites.
+#[tauri::command]
+pub async fn count_folders(
+    as_of: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<FolderCounts>, AppError> {
+    let index = state.open_index().await?;
+    let library = state.library_path();
+    let writer = state.writer();
+    let read = index.read(|db| async {
+        folders::count_folders(&library, db, &as_of, writer.as_ref())
+            .await
+            .map_err(|_| AppError::Message("Cannot count the folders in Favorites.".into()))
+    });
+    read.await
+}
+
+#[tauri::command]
+pub async fn list_folder_entities(
+    id: String,
+    entity_filter: Option<String>,
+    as_of: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<ListEntity>, AppError> {
+    let filter = super::parse_entity_filter(entity_filter)?;
+    let index = state.open_index().await?;
+    let library = state.library_path();
+    let writer = state.writer();
+    let read = index.read(|db| async {
+        folders::list_folder_entities(&library, db, &id, filter, &as_of, writer.as_ref())
+            .await
+            .map_err(|_| AppError::Message("Cannot list the folder.".into()))
+    });
+    read.await
 }
 
 #[tauri::command]

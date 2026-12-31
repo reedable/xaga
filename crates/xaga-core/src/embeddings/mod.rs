@@ -80,7 +80,7 @@ impl From<arrow_schema::ArrowError> for EmbeddingsError {
 
 pub use db::{AllEntitiesCounts, EmbeddingsDb, TagCounts};
 pub(crate) use db::{
-    EmbeddingEntry, EntityCriteria, IndexedRow, PendingRow, TagMatch, topic_threshold,
+    EmbeddingEntry, EntityCriteria, IndexedRow, ItemRow, PendingRow, TagMatch, topic_threshold,
 };
 pub use model::{Embedder, load_default_embedder, model_present};
 #[cfg(test)]

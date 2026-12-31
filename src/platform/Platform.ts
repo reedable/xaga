@@ -614,6 +614,18 @@ export interface Platform {
   // Membership is owned by the library favorite store and projected onto targets.
   listFavorites(signal: AbortSignal): Promise<FavoriteNode[]>;
   organizeFavorites(edit: FavoriteEdit): Promise<void>;
+  /** The counts of every folder in Favorites. Each counts an item once. */
+  countFolders(
+    signal: AbortSignal,
+    asOf: string
+  ): Promise<({ id: string } & Counts)[]>;
+  /** What the Collections and articles in a folder list, each item once, newest first. */
+  listFolderEntities(
+    signal: AbortSignal,
+    id: string,
+    filter: Filter,
+    asOf: string
+  ): Promise<ListEntity[]>;
   setFavorite(
     target: FavoriteTarget,
     favorited: boolean,

@@ -56,8 +56,8 @@ export default function FavoriteList({
   onEditTopic,
   onEditSite,
 }: FavoriteListProps) {
-  const { selectFavorite, state } = useRouter();
-  const { favoriteId } = useOpenCollection();
+  const { selectCollection, selectFavorite, state } = useRouter();
+  const { collection, favoriteId } = useOpenCollection();
   const isOpen = (target: ResolvedFavorite) =>
     target.id === favoriteId && isEntry(target) === !!favoriteArticleId(state);
   const { countKind } = useCollectionFilter();
@@ -93,6 +93,8 @@ export default function FavoriteList({
       nodes={nodes}
       filter={filter}
       editAction={editAction}
+      openFolderId={collection?.__kind === "folder" ? collection.id : undefined}
+      onOpenFolder={selectCollection}
       renderSection={(rows, header) => (
         <ExpandableList
           virtualized={false}

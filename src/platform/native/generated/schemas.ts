@@ -218,6 +218,13 @@ export const tagCountsSchema = z.object({
     savedCount: z.int().min(0)
 });
 
+export const folderCountsSchema = z.object({
+    id: z.string(),
+    entryCount: z.int().min(0),
+    unreadCount: z.int().min(0),
+    savedCount: z.int().min(0)
+});
+
 export const collectionMatchesSchema = z.object({
     id: z.string(),
     count: z.number()
@@ -231,6 +238,7 @@ export const libraryMatchesSchema = z.object({
     topics: z.array(collectionMatchesSchema),
     tags: z.array(collectionMatchesSchema),
     smartFolders: z.array(collectionMatchesSchema),
+    folders: z.array(collectionMatchesSchema),
     history: z.array(z.number())
 });
 

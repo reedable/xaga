@@ -197,6 +197,7 @@ export const TagSnapshotSchema = generated.tagSnapshotSchema.extend({
   ),
 });
 export const TagCountsSchema = z.array(generated.tagCountsSchema);
+export const FolderCountsSchema = z.array(generated.folderCountsSchema);
 
 const CollectionMatchesSchema = z
   .array(generated.collectionMatchesSchema)
@@ -208,6 +209,7 @@ export const LibraryMatchesSchema = generated.libraryMatchesSchema.extend({
   topics: CollectionMatchesSchema,
   tags: CollectionMatchesSchema,
   smartFolders: CollectionMatchesSchema,
+  folders: CollectionMatchesSchema,
 });
 
 export const AddedFeedSchema = generated.addedFeedSchema.extend({

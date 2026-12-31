@@ -50,15 +50,86 @@
         min-width: 0;
       }
 
-      .GroupButton {
+      /* One tile with two buttons, so that the open folder and the row of an open
+         menu are marked as a whole. */
+      .GroupRow {
+        border-radius: var(--radius-row);
+        display: flex;
+        flex: 1;
+        margin: 0 0.5rem;
+        min-width: 0;
+
+        /* Pointing at the name marks the row that it opens, as for every other row. */
+        &:not(.Open):has(.GroupName:hover) {
+          background-color: var(--fill-hover);
+        }
+
+        &.Open {
+          background-color: var(--system-sidebar-selection);
+
+          /* As the icon of every selected Collection. */
+          .GroupToggle:not([aria-disabled="true"]) {
+            color: var(--accent);
+          }
+
+          /* As for every selected row, so that it never relies on color alone. */
+          &,
+          [data-collection-count] {
+            font-weight: 600;
+          }
+        }
+
+        &:has([data-menu-open]) {
+          outline: 0.125rem solid var(--accent);
+          outline-offset: -0.125rem;
+        }
+      }
+
+      .GroupToggle,
+      .GroupName {
+        margin: 0;
         /* As tall as a favorite's row. */
         min-height: 2.125rem;
-        min-width: 0;
-        /* The button is already inset by the row margin; a leaf's count sits 1rem
-           from the list item edge, so a group's count must end at the same x. */
-        padding-right: 0.5rem;
 
-        > svg,
+        &:hover {
+          background-color: transparent;
+        }
+
+        &[data-menu-open] {
+          outline: none;
+        }
+      }
+
+      .GroupToggle {
+        flex: none;
+        padding-inline: 0.5rem 0.25rem;
+
+        &[aria-disabled="true"] {
+          color: var(--text-disabled);
+        }
+
+        /* A small tile, so that it does not look like the row that opens. It is the
+           same distance from the row's three edges, and its corners follow theirs. */
+        &:hover:not([aria-disabled="true"])::before {
+          content: "";
+          position: absolute;
+          inset: 0.25rem 0 0.25rem 0.25rem;
+          border-radius: calc(var(--radius-row) - 0.25rem);
+          background-color: var(--fill-hover);
+        }
+
+        &[aria-expanded="true"] .GroupChevron {
+          transform: rotate(90deg);
+        }
+      }
+
+      .GroupName {
+        flex: 1;
+        min-width: 0;
+        /* The row is already inset by its margin; a leaf's count sits 1rem from the
+           list item edge, so a group's count must end at the same x. */
+        padding-inline: 0.25rem 0.5rem;
+
         .NodeCount {
           flex-shrink: 0;
         }
@@ -68,14 +139,9 @@
         font-size: 1rem;
       }
 
-      .GroupButton[aria-expanded="true"] .GroupChevron {
-        transform: rotate(90deg);
-      }
-
       .GroupTitle {
         flex: 1;
         font-size: 0.8125rem;
-        margin-left: 0.5rem;
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;

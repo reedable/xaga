@@ -28,8 +28,8 @@ type Reference<T extends ManagedEntity & { __kind: string }> = {
 
 // Common browsing contract for supplied or derived membership. A collection does not
 // require an independent persisted record, creation timestamp, or loaded member list.
-// Feed, Topic, and Site carry their summary counts (Countable); a Tag's counts come
-// from the tag counts, which depend on the library index. All Items, Imported, and Trash
+// Feed, Topic, Site, and Folder carry their summary counts (Countable); a Tag's counts
+// come from the tag counts, which depend on the library index. All Items, Imported, and Trash
 // are Collections of no more specific kind.
 export type Collection = Entity & {
   readonly __kind?:
@@ -38,8 +38,13 @@ export type Collection = Entity & {
     | "site"
     | "tag"
     | "smart-folder"
+    | "folder"
     | "history";
 };
+
+// A folder in Favorites. Its members are the items that the Collections and articles in
+// it list, each once.
+export type Folder = Collection & Countable & { readonly __kind: "folder" };
 
 // Managed collections have their own identity and lifecycle independent of their members.
 // They carry BOTH typed member references AND authoritative summary counts (Countable).
@@ -234,6 +239,7 @@ export function isCollection(o: unknown): o is Collection {
       return isSite(o);
     case "tag":
     case "smart-folder":
+    case "folder":
     case "history":
     case undefined:
       return true;

@@ -28,6 +28,7 @@ use xaga_core::library::{
     LibraryReadOnlyCause, LibraryStatus, LibraryVersion, UpgradePhase, UpgradeProgress,
     UpgradeReport,
 };
+use xaga_core::query::folders::FolderCounts;
 use xaga_core::query::imported::ImportedEntry;
 use xaga_core::query::library_filter::{CollectionMatches, LibraryMatches};
 use xaga_core::query::topics::SimilarTopic;
@@ -109,6 +110,7 @@ fn types() -> String {
         SimilarTopic,
         AllEntitiesCounts,
         TagCounts,
+        FolderCounts,
         CollectionMatches,
         LibraryMatches,
         FavoriteTarget,
@@ -365,6 +367,12 @@ fn samples() -> String {
         "similarTopic": [SimilarTopic::sample()],
         "allEntitiesCounts": [AllEntitiesCounts { entry_count: 3, unread_count: 2, saved_count: 1 }],
         "tagCounts": [TagCounts { id: id('1'), entry_count: 3, unread_count: 2, saved_count: 1 }],
+        "folderCounts": [FolderCounts {
+            id: "group".into(),
+            entry_count: 3,
+            unread_count: 2,
+            saved_count: 1,
+        }],
         "libraryMatches": [LibraryMatches {
             ids: vec!["entry".into()],
             all: 1,
@@ -373,6 +381,7 @@ fn samples() -> String {
             topics: matches(),
             tags: matches(),
             smart_folders: matches(),
+            folders: matches(),
             history: vec![0, 1],
         }],
         "favorites": [Favorites {

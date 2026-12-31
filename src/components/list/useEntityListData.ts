@@ -28,6 +28,8 @@ import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { useTagCounts } from "../../providers/TagCountsContext";
 import { findCounts } from "../../utils/collectionCounts";
 import { useResolvedFavorites } from "../../hooks/useResolvedFavorites";
+import { useFavorites } from "../../providers/FavoritesContext";
+import { favoriteFolders, favoriteTargets } from "../../favorites";
 import {
   useCallback,
   useContext,
@@ -218,6 +220,24 @@ export function useEntityListData({
       : undefined;
   const smartFolderId = smartFolder?.id;
   const criteriaKey = JSON.stringify(smartFolder?.criteria);
+  const favoriteFolderId =
+    openCollection?.__kind === "folder" ? openCollection.id : undefined;
+  const { tree } = useFavorites();
+  /** What the open folder holds, with the criteria of its Smart Folders. */
+  const folderContents = useMemo(
+    () =>
+      favoriteTargets(
+        favoriteFolders(tree).filter(({ id }) => id === favoriteFolderId)
+      ).map((target) => ({
+        target,
+        criteria:
+          target.type === "smart-folder"
+            ? smartFolders.folders.find(({ id }) => id === target.id)?.criteria
+            : undefined,
+      })),
+    [tree, favoriteFolderId, smartFolders.folders]
+  );
+  const folderContentsKey = JSON.stringify(folderContents);
   const statusUnavailable = !!(
     smartFolderId && smartFolders.status.get(smartFolderId)?.unavailable
   );
@@ -399,7 +419,12 @@ export function useEntityListData({
     !historyPeriod && !listedArticleId && collectionId !== TRASH.id;
   // Vectors decide which items belong to a Topic.
   const problem = useIndexProblem(
-    isTopic(selectedScope) || smartFolder?.criteria.topicIds.length
+    isTopic(selectedScope) ||
+      smartFolder?.criteria.topicIds.length ||
+      folderContents.some(
+        ({ target, criteria }) =>
+          target.type === "topic" || criteria?.topicIds.length
+      )
       ? "vectors"
       : "rows"
   );
@@ -677,6 +702,16 @@ export function useEntityListData({
               setSnapshotResult(undefined);
             }
           }
+        } else if (indexing && favoriteFolderId) {
+          commit(
+            await platform.listFolderEntities(
+              signal,
+              favoriteFolderId,
+              filter,
+              new Date().toISOString()
+            ),
+            entityTime
+          );
         } else if (indexing && tagIds !== undefined) {
           const entries = await platform.listTagEntities(
             signal,
@@ -758,6 +793,7 @@ export function useEntityListData({
       startupView,
       scopeReady,
       smartFolderId,
+      favoriteFolderId,
       tagIds,
       platform,
       abortControllerRef,
@@ -810,7 +846,7 @@ export function useEntityListData({
       historyPeriod ||
       selectedScope.id === TRASH.id ||
       tagIds !== undefined ||
-      (smartFolderId && readOnly)
+      ((smartFolderId || favoriteFolderId) && readOnly)
     ) {
       void requestEntities(selectedScope);
       return;
@@ -821,6 +857,7 @@ export function useEntityListData({
     historyPeriod,
     tagIds,
     smartFolderId,
+    favoriteFolderId,
     requestEntities,
     selectedScope,
     refreshAllFeeds,
@@ -908,6 +945,8 @@ export function useEntityListData({
     listedArticleId,
     collectionId,
     criteriaKey,
+    // A favorite added to the open folder adds its items.
+    folderContentsKey,
     statusUnavailable,
     requestEntities,
     abort,
@@ -1116,6 +1155,7 @@ export function useEntityListData({
     appliedStartupView,
     smartFolderId,
     smartFolder,
+    favoriteFolderId,
     folderUnavailable,
     scopeReady,
     scopeMissing,

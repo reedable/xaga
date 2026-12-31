@@ -55,8 +55,8 @@ the saved startup view record the same fields.
 `useOpenCollection` finds what the route opens, in this order:
 
 1. In Favorites, if `isFavorite` is true.
-2. In its own place in the sidebar. A Smart Folder's own place is Favorites. An article
-   has none.
+2. In its own place in the sidebar. The own place of a Smart Folder and of a folder is
+   Favorites. An article has none.
 3. If it is in neither, Xaga opens All Items. An article stays open for reading.
 
 The third step waits until every list that could hold the Collection has loaded, and the
@@ -185,8 +185,8 @@ heading marks the same articles. **Mark Above as Read** keeps them in the list.
 ## Date groups
 
 A ListView ordered newest first by effective date groups its rows by calendar
-day: Feeds, Sites, All Items, Tags, Smart Folders, and Topics sorted by **Most
-Recent**, including when it is the fallback while relevance ranking is
+day: Feeds, Sites, All Items, Tags, Smart Folders, folders in Favorites, and Topics sorted
+by **Most Recent**, including when it is the fallback while relevance ranking is
 unavailable. A History Collection groups its rows by the day of the visit that
 lists each one, and [Imported](../library/organization_model.md#imported) by the day of the
 import. Trash, article-scoped lists (passage order), and a Topic sorted by
@@ -343,17 +343,24 @@ from the article file. Reading-state filters and
 Mark All Read are omitted in this scope. Selection and keyboard movement use the Annotation ID when an Annotation is selected.
 
 Favorite articles appear alongside favorite Feeds and Topics, including in the
-selectable header when the sidebar is hidden. Article favorites display no count,
-contribute zero to sorting by count, and sort by title.
+selectable header when the sidebar is hidden. Article favorites display no count and sort
+by title. A folder [lists and counts](../library/favorites.md#folder-collections) those in it.
 
 ## Nested Favorites navigation
 
 The sidebar and hidden-sidebar selectable header project the central favorite tree.
-Group headings retain hierarchy in the header; selecting a descendant uses its
-typed target identity and existing navigation behavior. The header provides
+The header offers each folder in its place above its contents. Selecting a folder or a
+descendant uses its identity and existing navigation behavior. The header provides
 navigation, while group creation and organization use the sidebar. Unavailable
 references keep **Retry** and **Remove from Favorites**. See
 [nested favorite groups](../library/favorites.md#nested-groups-015) for filtering, counts, and sorting.
+
+Opening a [folder](../library/favorites.md#folder-collections) lists its items under the
+current collection filter. It has no sort button and no Edit button; its actions are in its
+Sidebar menu. Adding a favorite to the open folder adds its items. Removing one keeps the
+listed rows until the list is opened again, the filter changes, or the user refreshes.
+Renaming or moving the folder keeps it open. Deleting it lists All Items and keeps the
+reading pane's item.
 
 ## Smart Folders
 

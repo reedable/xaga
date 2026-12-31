@@ -552,6 +552,43 @@ Saved state, and index change. Before 0.32, with one file per visit and a query 
 every 1,024 visited articles, the same four periods took 12 to 13 seconds for 300,000
 visits.
 
+### Folder counts
+
+`count_folders` counts every [folder in Favorites](../library/favorites.md#folder-collections)
+in one scan of the index. It tests each article and annotation against each folder in Rust, so
+that an item counts once in a folder. The interface receives three numbers for each folder and
+no items. `list_folder_entities` lists one folder with the same test.
+
+The fixture of [`collection_counts_at_design_scale`](#feed-topic-and-embedding-status-counts)
+has two million index rows, here without vectors, which these reads do not use. Each folder
+holds ten Feeds and a Topic, about 19,000 items. In the cases with a Site, each folder also
+holds a Site that no article is from, so every article is compared with it.
+
+```sh
+export XAGA_COUNT_DIR="$(mktemp -d)" XAGA_COUNT_VECTORS=0
+for step in build folder-counts folder-items; do
+  XAGA_COUNT_STEP=$step cargo test --release --locked -p xaga-core --lib collection_counts_at_design_scale -- --ignored --nocapture
+done
+```
+
+These are medians of five runs of a release build on an Apple M1 Max with macOS 27.2.1 on
+2026-12-30. The load average was between 6 and 20 from other work. `XAGA_COUNT_COLLECTIONS` sets
+the number of folders, and `XAGA_COUNT_SITES=1` adds the Sites.
+
+| Request                           |  Time | Peak memory |
+| --------------------------------- | ----: | ----------: |
+| Count 1 folder                    | 0.4 s |      96 MiB |
+| Count 20 folders                  | 1.0 s |      98 MiB |
+| Count 100 folders                 | 3.4 s |     101 MiB |
+| Count 20 folders, with a Site     | 2.0 s |      98 MiB |
+| Count 100 folders, with a Site    | 6.2 s |      97 MiB |
+| List the 19,000 items of 1 folder | 0.5 s |     255 MiB |
+
+The time grows with the number of folders, because each is tested for each row. The Site of an
+article is worked out once for all folders: when each folder did it, 20 folders with a Site took
+15.2 s. The counts run again, debounced, after the changes that refresh the Tag counts. The
+figures exclude Smart Folders, History Collections, IPC, rendering, and a cold file cache.
+
 ## Feed, Topic and embedding status counts
 
 `collection_counts_at_design_scale` measures the counts behind the Feed list, the Topic
