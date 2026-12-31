@@ -186,6 +186,18 @@ It is included in `npm run test:gui` and requires a macOS desktop session.
 and unbundled, and checks that clearing and the next launch remove them. It is included
 in the native suite and never opens Xaga's own website data.
 
+`hidden_window_activation` checks that cleaning a Feed, loading an article in a hidden
+window, and processing an article do not bring Xaga to the front, and that a visible
+article window does. macOS lets an app take the front from the app that launched it, and
+refuses most other requests. The test puts that app in front, so run it from a terminal in
+a desktop app, such as Terminal or VS Code. It is included in the native suite and needs a
+built frontend:
+
+```sh
+npm run ui:build
+cargo test -p xaga --features tauri/custom-protocol --test hidden_window_activation --locked
+```
+
 `app_menus_theme` exercises the production menu builder and theme event routing,
 checks native theme checkmarks, and applies shared theme helpers to existing and
 new fixture windows without reading or writing account settings. It is included
