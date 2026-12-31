@@ -47,5 +47,10 @@ An article that its context menu marks as read under Unread fades and closes bef
 leaves the list, after it has shown its new state. With reduced motion, it leaves without
 the animation. [List rows](../../../src/components/list/EntityList.module.css)
 
+The Inspector's panel slides beside the article with the timing of `useLayoutMotion`. The
+article takes its final width in one step when the motion starts, because animating the
+width would lay out the article on every frame.
+[Panel styles](../../../src/components/content/EntityView.module.css)
+
 The Inspector drawer, tab indicator, and topic rearrangement follow the
 user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).

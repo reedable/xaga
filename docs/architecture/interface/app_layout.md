@@ -143,6 +143,9 @@ over the Inspector inside an absolutely positioned, overflow-hidden container.
 Its 300 ms expansion uses the existing easing when motion is permitted; reduced
 motion opens immediately. The Inspector remains mounted at its full content
 width. The Article pane keeps the same position and width throughout the slide.
+While the Inspector is hidden, the article instead gives up the same `20rem` in one
+step when Search opens, and takes it back when Search closes. `AppLayout` tells
+`EntityView` when Search is open inline (`searchBeside`).
 Inspector responsiveness remains owned by `EntityView`, using the shared
 `43.75rem` threshold; Search does not hide or resize the Inspector.
 
@@ -173,7 +176,8 @@ moved buttons are new elements, so an open menu or popover closes.
 A secondary click on blank space in the open article opens a menu of the toolbar's
 actions at the pointer. `Toolbar.tsx` renders it from the same state and handlers as its
 controls, so an item is absent when the toolbar does not offer its control and disabled
-when that control is. `EntityView` holds the menu (`useRowContextMenu`), and closing it
+when that control is. **Article Details** is a checkbox item while the Inspector fits beside
+the article, checked while it is shown. `EntityView` holds the menu (`useRowContextMenu`), and closing it
 returns focus to the article.
 
 Selected text, links, images, video, and audio keep the system's menu, which has actions

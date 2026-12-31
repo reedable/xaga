@@ -149,7 +149,7 @@ window-button space, that Reload stays with the address, that an open menu close
 its button moves, and that Restore takes their place in Trash.
 
 `e2e/reader-context-menu.spec.ts` right-clicks blank space in an open article. It checks the
-menu's position and items, going back, the view, read status, the bookmark popover, Trash,
+menu's position and items, going back, the view, read status, the bookmark popover, the Inspector, Trash,
 a read-only library, and focus return. It also checks that selected text, links, and images
 keep the system's menu. The browser cannot show the macOS menus.
 
@@ -275,6 +275,12 @@ Inspector's panel, and blank space in its drawer, and checks that the app preven
 system menu. It also checks that the tag field, selected text, and the field of a tag's
 dialog keep that menu, and that a tag opens Xaga's. Chromium does not show what the
 macOS menu contains.
+
+`e2e/inspector-toggle.spec.ts` shows and hides the Inspector from the toolbar beside the
+article, in a narrow pane, and in Trash. It checks that the choice lasts across articles,
+window sizes, and a reload, that focus stays in place, and that annotation details still use
+the drawer. It records each width of the article while the panel or Search moves, to check
+that the article is laid out once. The capture platform keeps the setting in `localStorage`.
 
 `e2e/sidebar-stability.spec.ts` checks that a count change updates the number and moves,
 hides, or adds no row until the filter changes, and that an open list of every kind of
@@ -475,8 +481,7 @@ handed to the other toggle, the View menu event path, and the collection Edit
 button beside it. Browser tests do not verify the native menu checkmark.
 
 `e2e/trash.spec.ts` checks that the inline Inspector shows Related and read-only
-tag assignments in Trash and that the narrow layout offers no Article Inspector
-drawer for the trashed article. It also empties Trash from the Trash row's menu.
+tag assignments in Trash and that the narrow layout keeps the article details button. It also empties Trash from the Trash row's menu.
 
 ## Error Console
 
