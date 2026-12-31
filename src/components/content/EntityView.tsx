@@ -9,6 +9,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type MouseEvent,
   type RefObject,
 } from "react";
 import useAbortController from "../../hooks/useAbortController";
@@ -40,6 +41,21 @@ type EntityViewProps = {
 };
 
 const logger = Logger.getLogger("EntityView");
+
+/**
+ * Keeps the system's Back and Reload menu from opening in the Inspector. Text
+ * fields and selected text keep the system's menu.
+ */
+function preventSystemMenu(event: MouseEvent) {
+  const target = event.target as Element;
+  const selection = getSelection();
+  if (
+    target.closest("input, textarea") ||
+    (selection?.type === "Range" && selection.containsNode(target, true))
+  )
+    return;
+  event.preventDefault();
+}
 
 export function EntityView({ className, searchPanelRef }: EntityViewProps) {
   const indexing = useEmbeddingStartupState() !== "disabled";
@@ -619,6 +635,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
           {indexing && entryId && !blocked && (
             <aside
               ref={inspectorPanel}
+              onContextMenu={preventSystemMenu}
               inert={inspectorHidden}
               aria-hidden={inspectorHidden}
               className={cx(
@@ -656,6 +673,7 @@ export function EntityView({ className, searchPanelRef }: EntityViewProps) {
                 "aria-modal": true,
                 "aria-label": `${drawerTarget?.annotationId ? "Annotation" : "Article"} details`,
                 className: css.InspectorDrawer,
+                onContextMenu: preventSystemMenu,
               },
               backdrop: { transitionDuration: animate ? undefined : 0 },
             }}

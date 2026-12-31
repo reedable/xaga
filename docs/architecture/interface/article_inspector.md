@@ -98,6 +98,15 @@ to the article-toolbar opener, or to the retained tooltip opener after opening f
 a tooltip, with the reading pane iframe as fallback. Resizing an Article drawer to the
 wide layout closes it and focuses the selected panel tab.
 
+A secondary click or Control-click in the panel or the drawer opens no menu where the
+system would offer Back and Reload, which act on the web view that holds the app. This
+covers blank space, the drawer's heading row, and controls without a menu of their own,
+such as the tabs and the rows of Related and Topics (`preventSystemMenu` in
+`EntityView.tsx`). Text fields and selected text keep the system menu, including a word
+that WebKit selects because of the click. The tabs' labels cannot be selected, so a click
+on one opens no menu either. A tag that can be edited opens its own
+[context menu](../library/tags.md).
+
 The inline Inspector stays mounted at its full content width when Search opens.
 Search slides over and clips it inside an overflow-hidden container, keeping the
 Article pane stable throughout the animation.
