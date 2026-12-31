@@ -210,9 +210,14 @@ article above it in the list, including those you have scrolled past. In a list
 grouped by date, right-click a date and choose **Mark Above as Read** to mark
 everything above that date. The first date has nothing above it, so it has no menu.
 
+Click **Article details** (ⓘ) in the toolbar to show or hide the Inspector beside the
+article. Xaga remembers your choice for other articles and the next time you open it. When
+the reading pane is too narrow for both, the button opens the Inspector over the window
+instead.
+
 In the reading pane, right-click or Control-click blank space in an article to open a menu
 of the toolbar's actions, such as **Reload This Page**, **Summary**, **Reader**, **Open in
-Default Browser**, and **Move to Trash**. Selected text, links, and images keep the macOS
+Default Browser**, **Article Details**, and **Move to Trash**. Selected text, links, and images keep the macOS
 menu, with actions such as **Copy** and **Look Up**.
 
 With **Unread** chosen, **Mark as Read** and **Mark This and Above as Read** in an
@@ -286,8 +291,8 @@ again.
 Open an article and choose **Share → Move to Trash**. You can keep reading it
 where it is. While the article is in Trash, you can view its content and
 annotations and restore it before making edits. The toolbar then hides the
-reload, share, bookmark, and article details buttons. Restore the article to use
-them again. When the inline Inspector is visible, **Related** shows related
+reload, share, and bookmark buttons. Restore the article to use
+them again. In the Inspector, **Related** shows related
 items, **Topics** shows similar Topics, and **Tags** shows the assigned tags with editing disabled.
 
 Choose **Trash** in the sidebar to browse articles you've moved there. Open

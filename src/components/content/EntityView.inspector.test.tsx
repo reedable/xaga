@@ -44,6 +44,7 @@ vi.mock("../../hooks/useAppearance", () => ({
   useAppearance: () => ({
     htmlReaderView: "reader",
     htmlReaderViewReady: true,
+    showInspector: true,
   }),
 }));
 vi.mock("../../hooks/useRouter", () => ({

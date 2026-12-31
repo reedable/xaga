@@ -465,7 +465,10 @@ export function AppLayout({
                     <CloseIcon small />
                   </IconButton>
                 </div>
-                <EntityView className={css.EntityView} />
+                <EntityView
+                  className={css.EntityView}
+                  searchBeside={search !== undefined && !searchDrawer}
+                />
               </div>
             </Modal>
             {indexing && (

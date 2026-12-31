@@ -2243,6 +2243,12 @@ export class MockPlatform implements Platform {
     this.sidebar = show;
     this.emit("onShowSidebar", show);
   };
+  // Kept in localStorage, so that a test can check the next launch.
+  getShowInspector: Platform["getShowInspector"] = async () =>
+    globalThis.localStorage?.getItem("capture-show-inspector") !== "false";
+  setShowInspector: Platform["setShowInspector"] = async (value) => {
+    globalThis.localStorage?.setItem("capture-show-inspector", String(value));
+  };
   getXagaColors: Platform["getXagaColors"] = async () => this.xagaColors;
   setXagaColors: Platform["setXagaColors"] = async (value) => {
     this.xagaColors = value;

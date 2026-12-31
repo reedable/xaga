@@ -121,6 +121,7 @@ pub(crate) struct AppState {
     pub(crate) html_reader_font_size: Arc<RwLock<f64>>,
     pub(crate) html_reader_line_height: Arc<RwLock<f64>>,
     pub(crate) show_sidebar: Arc<RwLock<bool>>,
+    pub(crate) show_inspector: RwLock<bool>,
     pub(crate) embedding_service: Arc<Mutex<Option<EmbeddingService>>>,
     /// Model used by interactive text queries. Kept separately from the
     /// writer service so read-only instances can still search.

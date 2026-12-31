@@ -52,7 +52,7 @@ descending similarity order, showing only its title. This read-only
 Topic's saved threshold instead. The query distinguishes an unavailable vector from
 an empty match list. The panel displays loading, unavailable, and empty
 states and sends query failures to the app-wide error sink. Like Related,
-Topics subscribes to embedding changes when inspecting a trashed article inline.
+Topics subscribes to embedding changes when inspecting a trashed article.
 Selecting a Topic changes the browsing collection and closes a drawer if used.
 The search counts and ranks vector-bearing Topic rows only. End-to-end latency
 at the design scale has yet to be measured.
@@ -61,8 +61,9 @@ at the design scale has yet to be measured.
 independently of reading pane reload revisions. Each view selection lasts for the
 app session across navigation, drawer reopening, and resizing. Changing the
 Annotation drawer's tab does not change the Article panel's selected tab. This
-state is not a library setting and is not persisted. Opening or closing the Inspector does not
-navigate or remount the reading pane, preserving its current reading position.
+state is not a library setting and is not persisted. Showing the panel is an
+[app setting](#show-and-hide-the-panel). Opening, closing, showing, or hiding the
+Inspector does not navigate or remount the reading pane.
 
 The tab panels keep their children mounted while the Inspector remains open.
 Switching tabs hides content without resetting its local state or restarting the
@@ -74,13 +75,33 @@ child state so data from one Article or Annotation is not shown for another.
 The Inspector is hidden when document indexing is off.
 
 For Article inspection, a `20rem` panel sits beside the reading pane at
-reading-pane container widths of at least 700 CSS pixels. Below that boundary, an
-article-toolbar button opens the same Inspector in a right-hand drawer of the same width. The
+reading-pane container widths of at least 700 CSS pixels. Below that boundary, the
+Inspector opens in a right-hand drawer of the same width. The
 breakpoint measures the reading pane container rather than the browser viewport.
-The toolbar button is absent for an Article in Trash, and an open drawer closes
-when its Article moves to Trash. The inline panel stays visible in Trash. Related uses the saved article's vector
-and can include its own annotations. Tags shows assigned chips with assignment
-changes and tag creation disabled.
+
+The article toolbar has the **Article details** button at every width. Beside the
+article, it shows and hides the panel, is pressed while the panel is shown, and keeps
+the focus. Below the boundary, it opens the drawer. It is absent without an Entry, with
+document indexing off, and when the download can't be displayed.
+
+For an Article in Trash, the panel and the drawer show the same content. Related uses the
+saved article's vector and can include its own annotations. Tags shows assigned chips with
+assignment changes and tag creation disabled. An open drawer closes when its Article moves
+to Trash.
+
+### Show and hide the panel
+
+`show_inspector` in `settings.json` records whether the panel is shown, and defaults to
+true. `AppearanceProvider` loads and saves it as it does Show Sidebar. `showInspector` is
+undefined until it loads, and `EntityView` renders neither the panel nor its button before
+then, so a hidden panel does not appear at launch. Only the button beside the article, and
+its [context menu item](app_layout.md#article-context-menu-in-the-reading-pane), change the
+setting. Opening or closing a drawer does not.
+
+The article takes its final width in one step when the panel starts to move, and only the
+panel animates, by its `transform`. Animating the article's width would lay it out on every
+frame. The panel's content keeps its full width throughout. A hidden panel stays mounted,
+and is inert and hidden from assistive technology.
 
 Annotation inspection always opens the shared Inspector in the right-hand
 drawer, including when opened from the Annotation tooltip on wide layouts.
@@ -91,12 +112,13 @@ with explicit Article and Annotation targets. Resizing
 does not move an inspected Annotation into the panel. Closing Annotation
 inspection leaves the existing Article panel in place.
 
-Tabs support keyboard switching. The narrow toolbar opener identifies a dialog
+Tabs support keyboard switching. Below the boundary, the toolbar button identifies a dialog
 and exposes its expanded state. The drawer has an accessible name, a Close
 action, Escape/backdrop dismissal, and focus containment. Closing returns focus
 to the article-toolbar opener, or to the retained tooltip opener after opening from
 a tooltip, with the reading pane iframe as fallback. Resizing an Article drawer to the
-wide layout closes it and focuses the selected panel tab.
+wide layout closes it and focuses the selected panel tab, or the toolbar button when the
+panel is hidden.
 
 A secondary click or Control-click in the panel or the drawer opens no menu where the
 system would offer Back and Reload, which act on the web view that holds the app. This
@@ -109,7 +131,8 @@ on one opens no menu either. A tag that can be edited opens its own
 
 The inline Inspector stays mounted at its full content width when Search opens.
 Search slides over and clips it inside an overflow-hidden container, keeping the
-Article pane stable throughout the animation.
+Article pane stable throughout the animation. While the panel is hidden, the article
+[makes room for Search](app_layout.md) in one step.
 
 The shared drawer slides in from the right only when
 `prefers-reduced-motion: no-preference` matches. Otherwise it opens without

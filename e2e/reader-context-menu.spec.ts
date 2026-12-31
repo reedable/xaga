@@ -17,6 +17,10 @@ const item = (page: Page, id: string) => control(page, "menuitem", id);
 const view = (page: Page, id: "summary" | "reader") =>
   control(page, "menuitemradio", `article-view-${id}`);
 
+/** The item for the Inspector where it fits beside the article. */
+const inspectorItem = (page: Page) =>
+  control(page, "menuitemcheckbox", "article-details");
+
 /** A point in the article's side margin, where there is nothing but the page. */
 const margin = { x: 4, y: 300 };
 
@@ -83,8 +87,7 @@ test("blank space offers the Toolbar's actions at the pointer", async ({
     await expect(item(page, id)).toBeVisible();
   await expect(view(page, "reader")).toBeVisible();
   await expect(view(page, "summary")).toBeVisible();
-  // The Inspector is already beside the article, so the Toolbar has no button for it.
-  await expect(item(page, "article-details")).toHaveCount(0);
+  await expect(inspectorItem(page)).toHaveAttribute("aria-checked", "true");
 
   const frame = (await page.getByTestId("entry-reader").boundingBox())!;
   const menu = (await page
@@ -133,6 +136,28 @@ test("the menu's actions do what the Toolbar's do", async ({ page }) => {
   await expect(control(page, "dialog", "bookmark-palette")).toBeVisible();
 });
 
+test("Article Details does what the Toolbar's button does", async ({
+  page,
+}) => {
+  await open(page);
+  const panel = page.getByRole("complementary", { name: "Article details" });
+  await rightClickBlank(page);
+  await inspectorItem(page).click();
+  await expect(panel).toHaveCount(0);
+  await rightClickBlank(page);
+  await expect(inspectorItem(page)).toHaveAttribute("aria-checked", "false");
+  await inspectorItem(page).click();
+  await expect(panel).toBeVisible();
+
+  // In a narrower pane, it opens the drawer and has no checked state.
+  await page.setViewportSize({ width: 900, height: 900 });
+  await rightClickBlank(page);
+  await item(page, "article-details").click();
+  await expect(
+    page.getByRole("dialog", { name: "Article details" })
+  ).toBeVisible();
+});
+
 test("an article in Trash offers Restore in place of its other actions", async ({
   page,
 }) => {
@@ -152,6 +177,7 @@ test("an article in Trash offers Restore in place of its other actions", async (
     "move-article-to-trash",
   ])
     await expect(item(page, id)).toHaveCount(0);
+  await expect(inspectorItem(page)).toHaveAttribute("aria-checked", "true");
   await item(page, "restore-article").click();
   await expect(control(page, "button", "share")).toBeVisible();
 });

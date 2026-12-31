@@ -107,6 +107,8 @@
     "commands::settings::get_show_sidebar",
     "commands::settings::set_collection_filter_menu",
     "commands::settings::set_show_sidebar",
+    "commands::settings::get_show_inspector",
+    "commands::settings::set_show_inspector",
     "commands::settings::get_allowed_domains",
     "commands::settings::set_allowed_domains",
     "commands::settings::get_html_reader_view",

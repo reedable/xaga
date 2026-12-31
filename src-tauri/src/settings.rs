@@ -58,6 +58,7 @@ pub(crate) struct UserSettings {
     #[serde(alias = "reader_line_height")]
     pub(crate) html_reader_line_height: Option<f64>,
     pub(crate) show_sidebar: Option<bool>,
+    pub(crate) show_inspector: Option<bool>,
     pub(crate) allowed_domains: Option<Vec<String>>,
     pub(crate) inline_pdf_reader: Option<bool>,
     pub(crate) load_remote_image: Option<bool>,
@@ -431,6 +432,7 @@ pub(crate) fn refresh_state_from_settings(state: &AppState, s: &UserSettings) {
     *state.html_reader_font_size.write().unwrap() = s.html_reader_font_size.unwrap_or(16.0);
     *state.html_reader_line_height.write().unwrap() = s.html_reader_line_height.unwrap_or(1.75);
     *state.show_sidebar.write().unwrap() = s.show_sidebar.unwrap_or(true);
+    *state.show_inspector.write().unwrap() = s.show_inspector.unwrap_or(true);
     *state.allowed_domains.write().unwrap() = s.allowed_domains.unwrap_or_default();
     *state.inline_pdf_reader.write().unwrap() = s.inline_pdf_reader.unwrap_or(false);
     *state.html_reader_view.write().unwrap() = s
@@ -552,6 +554,23 @@ mod settings_funnel_tests {
         let reopened = load_settings(&path);
         assert_eq!(reopened.theme.as_deref(), Some("dark"));
         assert_eq!(reopened.show_sidebar, Some(true));
+    }
+
+    #[test]
+    fn show_inspector_is_persisted_without_replacing_other_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"show_sidebar":false}"#).unwrap();
+        assert_eq!(load_settings(&path).show_inspector, None);
+        let registry = Mutex::new(AccountLock::default());
+        let baseline = std::fs::metadata(&path).unwrap().modified().ok();
+        update_settings_file(&registry, &path, baseline, |s| {
+            s.show_inspector = Some(false)
+        })
+        .unwrap();
+        let reopened = load_settings(&path);
+        assert_eq!(reopened.show_inspector, Some(false));
+        assert_eq!(reopened.show_sidebar, Some(false));
     }
 
     #[test]

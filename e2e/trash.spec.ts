@@ -31,8 +31,9 @@ test("Trash preserves the current article while moving and restoring it", async 
   const back = control(page, "button", "back");
   await expect(back).toBeVisible();
   const toolbar = back.locator("xpath=..");
-  for (const id of ["refresh", "share", "bookmark-toggle", "article-details"])
+  for (const id of ["refresh", "share", "bookmark-toggle"])
     await expect(control(toolbar, "button", id)).toHaveCount(0);
+  await expect(control(page, "button", "article-details")).toBeVisible();
 
   const view = control(page, "combobox", "article-view");
   const toolbarStatus = restore.locator("xpath=preceding-sibling::*[1]");
@@ -138,7 +139,7 @@ test("Inline Inspector shows Related and read-only tag assignments in Trash", as
   await expect(unassigned).toBeDisabled();
   await page.setViewportSize(narrowViewport);
   await expect(inspector).toBeHidden();
-  await expect(details).toHaveCount(0);
+  await expect(details).toBeVisible();
   await expect(page.locator("[data-inspector-drawer]")).toBeHidden();
 });
 

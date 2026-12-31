@@ -1497,6 +1497,18 @@ export class TauriPlatform implements Platform {
     return invoker<void>(name, { value });
   }
 
+  async getShowInspector(): Promise<boolean> {
+    const name = "get_show_inspector";
+    const invoker = decorate(invoke).with(logged, { logger, name });
+    return invoker<boolean>(name);
+  }
+
+  async setShowInspector(value: boolean): Promise<void> {
+    const name = "set_show_inspector";
+    const invoker = decorate(invoke).with(logged, { logger, name });
+    return invoker<void>(name, { value });
+  }
+
   async getXagaColors(): Promise<boolean> {
     const name = "get_xaga_colors";
     const invoker = decorate(invoke).with(logged, { logger, name });
