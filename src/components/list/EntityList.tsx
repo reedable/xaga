@@ -2,6 +2,7 @@ import type { CollectionFilter } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { RestoredList, type RestoredListHandle } from "./RestoredList";
+import { matchesStartupViewport } from "./startupViewSnapshot";
 import type { StartupView } from "./useRestoreStartupView";
 import { useEntityListData, LEAVING_DURATION } from "./useEntityListData";
 import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
@@ -193,6 +194,7 @@ export function EntityList({
   const matchesError = useLibraryMatchesError();
   const [dismissedStartupView, dismissStartupView] = useState(false);
   const [comparison, setComparison] = useState<{
+    kind: "match" | "different";
     leaving: ReadonlySet<string>;
     fresh: NonNullable<typeof data.snapshotResult>;
   }>();
@@ -230,12 +232,18 @@ export function EntityList({
     const live = data.filterByLibrary(fresh.entities);
     const liveIds = new Set(live.map(({ id }) => id));
     setComparison({
+      kind: matchesStartupViewport(restoredView, live) ? "match" : "different",
       leaving: new Set(
         restoredView.rows.map(({ id }) => id).filter((id) => !liveIds.has(id))
       ),
       fresh,
     });
-  } else if (restoredView && comparison && !leavingRows && !restoredScrolling) {
+  } else if (
+    restoredView &&
+    comparison?.kind === "match" &&
+    !leavingRows &&
+    !restoredScrolling
+  ) {
     setLeavingRows(comparison.leaving);
   } else if (comparison && !restoredView) {
     setComparison(undefined);
@@ -248,8 +256,19 @@ export function EntityList({
     : initializingAtMount && !data.liveRequestSettled;
   const showingStartupView = !!restoredView || startupPending;
 
-  // The live list takes the place of the restored one by itself, after the rows that
-  // left it have closed. Replacing it during a scroll would stop the scroll.
+  const hasStartupUpdate =
+    !!restoredView && comparison?.kind === "different" && !leavingRows;
+  const applyUpdate = () => {
+    setLeavingRows(comparison?.leaving);
+    if (
+      document.activeElement?.getAttribute("aria-label") ===
+      "Show latest articles"
+    )
+      headerRef.current?.focus({ preventScroll: true });
+  };
+  // A list that did not change becomes the live list in place, without a notice, once
+  // no scroll is under way. One that did waits for the user, and then for the rows
+  // that left it to close.
   useEffect(() => {
     if (!restoredView || !comparison || !leavingRows) return;
     const showLiveList = () => {
@@ -708,6 +727,7 @@ export function EntityList({
                 ? data.retryList
                 : undefined
             }
+            apply={hasStartupUpdate ? applyUpdate : undefined}
             selectedId={selectedEntityId}
             onOpen={(row) =>
               selectSavedArticle(

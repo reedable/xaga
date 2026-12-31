@@ -34,6 +34,7 @@ export function RestoredList({
   leaving,
   onScrolling,
   retry,
+  apply,
   onOpen,
 }: {
   ref: React.Ref<RestoredListHandle>;
@@ -45,6 +46,7 @@ export function RestoredList({
   leaving?: ReadonlySet<string>;
   onScrolling: (scrolling: boolean) => void;
   retry?: () => void;
+  apply?: () => void;
   onOpen: (row: Row) => void;
 }) {
   const list = useRef<VirtuosoHandle>(null);
@@ -195,6 +197,17 @@ export function RestoredList({
           </Typography>
           <Button size="small" onClick={retry}>
             Retry
+          </Button>
+        </div>
+      )}
+      {apply && (
+        <div className={css.RestoredListNotice}>
+          <Button
+            size="small"
+            aria-label="Show latest articles"
+            onClick={apply}
+          >
+            Show Latest Articles
           </Button>
         </div>
       )}
