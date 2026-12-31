@@ -22,6 +22,18 @@ pub fn data_root() -> Option<PathBuf> {
     dirs::data_dir().map(|d| d.join("xaga"))
 }
 
+pub const SETTINGS_FILE: &str = "settings.json";
+pub const EASYPRIVACY_LIST_FILE: &str = "easyprivacy.txt";
+pub const EASYPRIVACY_METADATA_FILE: &str = "easyprivacy.json";
+
+/// The files that startup can write to [`data_root`] before it opens the default
+/// library, which is the same directory.
+pub(crate) const ACCOUNT_FILES: [&str; 3] = [
+    SETTINGS_FILE,
+    EASYPRIVACY_LIST_FILE,
+    EASYPRIVACY_METADATA_FILE,
+];
+
 /// Atomically writes `bytes` to `path`: writes to a unique sibling temp file,
 /// fsyncs it, then renames it over `path`. `rename(2)` is atomic, so a reader
 /// never observes a partial file, and a crash mid-write leaves the previous

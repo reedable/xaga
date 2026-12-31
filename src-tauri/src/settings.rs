@@ -6,7 +6,7 @@ use super::*;
 pub(crate) fn settings_path() -> Result<PathBuf, String> {
     Ok(xaga_core::fs::data_root()
         .ok_or("cannot determine platform data directory")?
-        .join("settings.json"))
+        .join(xaga_core::fs::SETTINGS_FILE))
 }
 
 pub(crate) const DEFAULT_REMOTE_IMAGES_ALLOWED: bool = false;

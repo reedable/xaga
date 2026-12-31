@@ -248,7 +248,9 @@ its migration-specific file writes belong to the shared core converter.
 Core owns `library.yaml` and its atomic read/write API. The app compares this
 library's stored major/minor with the running app's major/minor before constructing
 the main webview or starting the writer/service. Empty directories are initialized
-at the app version under the library lock. Existing unversioned content and
+at the app version under the library lock. An empty directory may already hold the lock
+file and the [account files](../library/library_version.md) that startup writes to the
+default library's directory. Existing unversioned content and
 libraries at version 0.17 or earlier are blocked from opening. The existing read-only command check and controls apply
 regardless of whether the cause is a version state or lock contention. An absent
 cache is not created by read-only opening. Explicit app and CLI migrations hold

@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::fs::FileLock;
+use crate::fs::{ACCOUNT_FILES, FileLock};
 
 mod backup;
 mod layout;
@@ -66,8 +66,9 @@ pub fn open(
     library_dir: &Path,
     app_version: LibraryVersion,
 ) -> Result<Option<FileLock>, LibraryFormatError> {
-    // Only the library lock may exist in a new directory (including after a
-    // previous initialization attempt). Never infer a format for existing data.
+    // Only the library lock (including after a previous initialization attempt)
+    // and the account files may exist in a new directory. Never infer a format
+    // for existing data.
     let is_empty = || -> Result<bool, LibraryFormatError> {
         let entries = match std::fs::read_dir(library_dir) {
             Ok(entries) => entries,
@@ -86,7 +87,8 @@ pub fn open(
                 }
                 continue;
             }
-            if entry.file_name() != LOCK_FILE_NAME {
+            let name = entry.file_name();
+            if name != LOCK_FILE_NAME && !ACCOUNT_FILES.iter().any(|file| name == *file) {
                 return Ok(false);
             }
         }
