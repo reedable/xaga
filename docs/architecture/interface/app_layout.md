@@ -207,6 +207,13 @@ animation when reduced motion is on. Close goes through Tauri so that shutdown
 runs, minimize is disabled, and zoom leaves full screen. Leaving restores the
 bar and removes the added buttons.
 
+While the added buttons are in the window, `standardWindowButton` returns the added
+minimize and zoom buttons, but still returns the window's own close button. `wry` and
+`tao` use it to apply `trafficLightPosition` when the content view draws and when the
+title changes, so they move the added buttons too. `full_screen.rs` observes the frame
+of each added button and puts them back whenever one moves.
+`src-tauri/tests/full_screen_buttons.rs` checks their positions.
+
 Creating the buttons and reaching the bar through the close button use public
 AppKit API. The bar's structure and the `_mouseInGroup:` method that draws the
 button symbols are not documented by Apple, so a macOS update can change this

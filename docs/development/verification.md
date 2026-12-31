@@ -198,6 +198,16 @@ npm run ui:build
 cargo test -p xaga --features tauri/custom-protocol --test hidden_window_activation --locked
 ```
 
+`full_screen_buttons` checks that the window buttons keep their positions in a window, in
+full screen after the content view redraws and AppKit resets the window's own buttons, and
+after leaving full screen. It uses a blank webview, without opening account settings or
+user data. It takes over the screen for about 15 seconds, and is included in the native
+suite:
+
+```sh
+cargo test -p xaga --test full_screen_buttons --locked
+```
+
 `app_menus_theme` exercises the production menu builder and theme event routing,
 checks native theme checkmarks, and applies shared theme helpers to existing and
 new fixture windows without reading or writing account settings. It is included
