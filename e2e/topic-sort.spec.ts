@@ -181,7 +181,7 @@ for (const sidebar of [true, false]) {
     sidebar ? "shown" : "hidden"
   }`, async ({ page }, testInfo) => {
     await page.goto("/?scenario=startup-view-saved");
-    await expect(page.getByTestId("saved-entity-list-scroller")).toBeVisible();
+    await expect(page.getByTestId("restored-list-scroller")).toBeVisible();
     await showSidebar(page, sidebar);
     await sortButton(page).click();
     await expect(choice(page, "timestamp")).toBeChecked();

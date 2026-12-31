@@ -6,8 +6,10 @@ import {
   type ListRange,
   type VirtuosoHandle,
 } from "react-virtuoso";
-import { useId, useMemo, useRef } from "react";
+import { useImperativeHandle, useMemo, useRef } from "react";
 import colorCss from "../../colors.module.css";
+import { CircleIcon } from "../icons/CircleIcon";
+import statusCss from "../EntityStatus.module.css";
 import cx from "../../utils/cx";
 import formatDate from "../../utils/formatDate";
 import { DateHeading } from "./DateHeading";
@@ -21,24 +23,66 @@ import type { StartupView } from "./useRestoreStartupView";
 
 type Row = StartupView["rows"][number];
 
-export function SavedStartupList({
+export type RestoredListHandle = {
+  /** The first row in view, how far to scroll past it, and the row with focus. */
+  position: () => { id?: string; offset: number; focusedId?: string };
+};
+
+/** The rows that were displayed when Xaga last closed, until the live list replaces
+ *  them. They look like the live list, so nothing here says that they were restored. */
+export function RestoredList({
+  ref,
   snapshot,
+  emptyMessage,
   selectedId,
   onRangeChanged,
+  onScrolling,
   retry,
   apply,
   onOpen,
 }: {
+  ref: React.Ref<RestoredListHandle>;
   snapshot: StartupView;
+  /** Shown in place of the rows when there are none. */
+  emptyMessage?: string;
   selectedId?: string;
   onRangeChanged: (range: ListRange) => void;
+  onScrolling: (scrolling: boolean) => void;
   retry?: () => void;
   apply?: () => void;
   onOpen: (row: Row) => void;
 }) {
-  const label = useId();
   const list = useRef<VirtuosoHandle>(null);
   const nodes = useRef(new Map<string, HTMLElement>());
+  const scroller = useRef<HTMLElement | null>(null);
+  const setScroller = (element: HTMLElement | Window | null) => {
+    scroller.current = element instanceof HTMLElement ? element : null;
+  };
+  useImperativeHandle(
+    ref,
+    () => ({
+      position: () => {
+        const top = scroller.current?.getBoundingClientRect().top ?? 0;
+        // The live list places its first row directly below the pinned heading.
+        const heading =
+          scroller.current?.querySelector("h3")?.getBoundingClientRect()
+            .height ?? 0;
+        const box = (id: string) =>
+          nodes.current.get(id)?.getBoundingClientRect();
+        const first = snapshot.rows.find(
+          ({ id }) => (box(id)?.bottom ?? -Infinity) > top + heading + 1
+        );
+        return {
+          id: first?.id,
+          offset: first ? top + heading - box(first.id)!.top : 0,
+          focusedId: snapshot.rows.find(
+            ({ id }) => nodes.current.get(id) === document.activeElement
+          )?.id,
+        };
+      },
+    }),
+    [snapshot.rows]
+  );
   const selected =
     selectedId ??
     snapshot.selection?.annotationId ??
@@ -113,19 +157,29 @@ export function SavedStartupList({
               {row.title}
             </Quotes>
           }
-          secondary={[
-            row.date &&
-              formatDate({
-                id: row.id,
-                title: row.title,
-                createdAt: row.date,
-              }),
-            row.host,
-            row.unread && "Unread",
-            row.trashed && "In Trash",
-          ]
-            .filter(Boolean)
-            .join(" • ")}
+          secondary={
+            <>
+              <span className={statusCss.EntityStatus}>
+                {row.unread && (
+                  <CircleIcon filled className={statusCss.UnreadIcon} />
+                )}
+                <span className={statusCss.Byline}>
+                  {[
+                    row.date &&
+                      formatDate({
+                        id: row.id,
+                        title: row.title,
+                        createdAt: row.date,
+                      }),
+                    row.host,
+                  ]
+                    .filter(Boolean)
+                    .join(" • ")}
+                </span>
+              </span>
+              {row.trashed && <span className={css.TrashStatus}>In Trash</span>}
+            </>
+          }
           slotProps={{
             primary: { className: css.Primary },
             secondary: { className: css.Secondary },
@@ -137,16 +191,8 @@ export function SavedStartupList({
 
   return (
     <>
-      <Typography
-        id={label}
-        role="status"
-        variant="body2"
-        className={css.SavedViewStatus}
-      >
-        Saved view
-      </Typography>
       {retry && (
-        <div className={css.SavedViewStatus}>
+        <div className={css.RestoredListError}>
           <Typography role="status" variant="body2">
             Live list unavailable
           </Typography>
@@ -160,29 +206,40 @@ export function SavedStartupList({
           Update
         </Button>
       )}
+      {snapshot.rows.length === 0 && (
+        <div className={cx(css.List, css.Placeholder)}>
+          {emptyMessage && (
+            <Typography component="div" variant="body2" color="text.disabled">
+              {emptyMessage}
+            </Typography>
+          )}
+        </div>
+      )}
       {snapshot.rows.length > 0 &&
         (groups ? (
           <GroupedVirtuoso
             key="grouped"
-            aria-labelledby={label}
-            data-testid="saved-entity-list-scroller"
+            data-testid="restored-list-scroller"
             ref={list}
             className={css.List}
             groupCounts={groups.map(({ count }) => count)}
             groupContent={(index) => (
               <DateHeading label={groups[index].label} />
             )}
+            scrollerRef={setScroller}
+            isScrolling={onScrolling}
             rangeChanged={onRangeChanged}
             itemContent={(index) => renderRow(index, snapshot.rows[index])}
           />
         ) : (
           <Virtuoso
             key="flat"
-            aria-labelledby={label}
-            data-testid="saved-entity-list-scroller"
+            data-testid="restored-list-scroller"
             ref={list}
             className={css.List}
             data={snapshot.rows}
+            scrollerRef={setScroller}
+            isScrolling={onScrolling}
             rangeChanged={onRangeChanged}
             computeItemKey={(_, row) => row.id}
             itemContent={(index, row) => renderRow(index, row)}

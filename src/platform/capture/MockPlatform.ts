@@ -1210,7 +1210,7 @@ export class MockPlatform implements Platform {
   };
   private async seedStartupView() {
     if (this.scenario === "startup-view-miss") return;
-    if (this.scenario === "startup-view-scrolled") {
+    if (this.scenario?.startsWith("startup-view-scrolled")) {
       const source = this.article("garden");
       const ordered = Array.from({ length: 48 }, (_, index) => {
         const id = `viewport-row-${index}`;
@@ -1228,13 +1228,25 @@ export class MockPlatform implements Platform {
         __kind: "entry",
       }));
       const rows = ordered.slice(8).map(summarizeStartupRow);
-      rows[0].title = "Previous title";
+      if (this.scenario === "startup-view-scrolled")
+        rows[0].title = "Previous title";
       await saveStartupView(await this.getLibrary(), {
         route: { collectionId: "observations" },
         filter: "all",
         topicSort: "timestamp",
         anchor: rows[0].id,
         rows,
+      });
+      return;
+    }
+    if (this.scenario === "startup-view-empty") {
+      for (const { id } of this.topic("observations").members)
+        this.article(id).isUnread = false;
+      await saveStartupView(await this.getLibrary(), {
+        route: { collectionId: "observations" },
+        filter: "unread",
+        topicSort: "timestamp",
+        rows: [],
       });
       return;
     }

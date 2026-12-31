@@ -207,12 +207,12 @@ test("a displayed History Collection uses a view switched after it was listed", 
   await expect(view(page)).toHaveValue("summary");
 });
 
-test("a History Collection in the saved startup list opens the visit's view", async ({
+test("a History Collection in the restored list opens the visit's view", async ({
   page,
 }) => {
   await recordHistory(page);
   await page.goto("/?scenario=startup-view-history");
-  await expect(page.getByText("Saved view", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("restored-list-scroller")).toBeVisible();
   await expect(page.getByRole("heading", { level: 3 })).toHaveText("Today");
   await page.getByRole("button", { name: garden }).click();
   await expect(heading(page)).toHaveText(garden);
@@ -315,7 +315,7 @@ test("a read-only library shows a downloaded body", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
-test("an article opened from the saved startup list downloads its body", async ({
+test("an article opened from the restored list downloads its body", async ({
   page,
 }) => {
   await page.goto("/?scenario=startup-view-missing-body");

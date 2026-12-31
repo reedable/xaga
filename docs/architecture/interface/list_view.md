@@ -50,7 +50,7 @@ kind. A route without one lists All Items. An optional `isFavorite` qualifies it
 true, the open Collection is the one in Favorites, not the one in its own list, such as
 Feeds. When an article itself is opened from Favorites, the route has no `collectionId`,
 and `isFavorite` qualifies `entryId` in the same way. Saved Back/Forward destinations and
-the saved startup view record the same fields.
+the startup snapshot record the same fields.
 
 `useOpenCollection` finds what the route opens, in this order:
 
@@ -88,7 +88,7 @@ stays unrecorded until the user switches views. Opening an article from a list s
 in its default view, except from a [History Collection](#reading-history-collections).
 
 Whenever the effective view is Reader and the article has no body, the reading
-pane downloads it, including after Back/Forward and from the saved startup list.
+pane downloads it, including after Back/Forward and from the restored list.
 The pane reports loading until the download ends or the user stops it. An article in Trash or in a
 read-only library shows the downloaded body without saving it.
 
@@ -174,7 +174,7 @@ While the menu is open, an accent outline marks its article, as in the
 [Sidebar](app_layout.md).
 
 A read-only library disables every item. Annotations, articles in Trash, and the
-saved startup list have no context menu.
+restored list have no context menu.
 
 A date heading opens a menu with **Mark Above as Read**, which marks the unread
 articles above the heading and none below it (`DateGroupContextMenu.tsx`). The first
@@ -192,7 +192,7 @@ lists each one, and [Imported](../library/organization_model.md#imported) by the
 import. Trash, article-scoped lists (passage order), and a Topic sorted by
 **Most Relevant** show no headings.
 `isDateOrdered` in `src/components/list/dateGroups.ts` decides this for both the
-live and the saved startup list.
+live and the restored list.
 
 `groupByLocalDay` splits the displayed rows, in their existing order, into runs
 that share a local calendar day, using the date that orders each row
@@ -218,7 +218,7 @@ titles. A screen reader finds it in reading order. It is not a focus stop: Up/Do
 between rows across day boundaries, and rows reserve `scroll-margin-top` for the
 pinned heading so a focused row stays visible. Selection, keyboard navigation,
 and scroll restoration continue to use row identity, which the heading does not
-change. The saved startup list groups its rows by their saved date, or their saved visit
+change. The restored list groups its rows by the date in the snapshot, or the visit
 in a History Collection, with the same functions, so a restored view shows the
 headings of the live view.
 
@@ -413,7 +413,7 @@ and skips missing or trashed targets. The saved cursor carries across launches.
 Each visit records the article view shown. Switching views in the open article
 records another visit, at the time of the switch, so the article is listed at that
 time in that view. An article opened from a History
-Collection, including from its saved startup list, starts in the view of the visit
+Collection, including from its restored list, starts in the view of the visit
 that places it there, so two Collections can open it in different views. A visit
 without a view uses the default. Switching views in an article opened from History
 changes its Back/Forward destination and records no visit. A displayed Collection
@@ -482,32 +482,33 @@ leave ordinary browsing available.
 After the library startup gate permits browsing, the main shell opens while
 an enabled index is initializing. The main WebView reads the open library's
 snapshot once and applies its filter to the sidebar and the
-ListView. It presents a
-matching snapshot as **Saved view** and defers
-the live list query until initialization settles. Without a snapshot the
-list shows **Initializing list…**. **Updating…** shows at the bottom of the sidebar until
+ListView. It shows the rows of a matching snapshot, or the message of an empty
+list if there are none, and defers the live list query until initialization
+settles. The restored list usually equals the live one, so nothing in it
+says that it was restored. Without a snapshot the list shows
+**Initializing list…**. **Updating…** shows at the bottom of the sidebar until
 the check ends, except in a read-only library. An index rebuild and the setup of the
 search model take its place while they last.
 
-Saved rows open the current stored article by ID. An unavailable file is
-reported in the reading pane. Saved row activation does not fall back to
+Restored rows open the current stored article by ID. An unavailable file is
+reported in the reading pane. Activating a restored row does not fall back to
 loading the publisher URL. Restoring the list of a favorite article also opens the
 article, in the same way.
 
-When the live query settles, Xaga compares the saved viewport with the fresh
+When the live query settles, Xaga compares the restored viewport with the fresh
 list for the same collection, filters, and effective sort. It locates the
-saved anchor in the ordered list result and compares only the saved number
-of displayed rows. Changes outside that window have no effect on the
+snapshot’s anchor in the ordered list result and compares only as many rows as
+the snapshot has. Changes outside that window have no effect on the
 comparison. The existing list query still materializes its normal result.
 Changing collection or filters discards the comparison.
 
-When the rows match, **Updating…** disappears and the displayed rows stay in
-place. If they differ, **Update** appears at the top of the sidebar, or beside
-the saved view when the sidebar is hidden or shows the read-only lock. Activating
+When the rows match, **Updating…** disappears and the live list replaces the restored one without a notice,
+after any scroll ends. It keeps the scroll position and focus. If the rows differ,
+**Update** appears at the top of the sidebar, or above the restored rows when the sidebar is hidden or shows the read-only lock. Activating
 **Update** applies the checked result without writing to the library, keeps the
 article open, and restores the selection and current scroll anchor if present
-in the new list. If the check fails, the saved rows stay visible with **Retry**. If the
-index cannot be used, its notice appears above the saved rows instead of **Retry**.
+in the new list. If the check fails, the restored rows stay visible with **Retry**. If the
+index cannot be used, its notice appears above the restored rows instead of **Retry**.
 
 Topics use **Most Recent** while similarity ranking is unavailable. The sort
 button still opens its menu, where **Most Relevant** is disabled with the reason
