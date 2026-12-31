@@ -129,6 +129,11 @@ and dark themes with selection, unread, hover, and keyboard-focus cues. It attac
 row screenshots for visual review. The capture startup helper accepts a theme
 through the existing capture URL parameter.
 
+`e2e/list-byline-overflow.spec.ts` checks that a long date and site in a ListView row stay on
+one line with an ellipsis, in the live and the restored list, that **In Trash** stays whole
+beside them, and that the accessible name keeps the whole text. It replaces the text in the
+page, because the fixtures' sites are short.
+
 `e2e/article-load-progress.spec.ts` uses the `article-load` scenario, which holds each
 page load until the test dispatches `capture:finish-article-load`. It checks that the
 bar stays inside the address bar and moves nothing in wide and narrow panes and both

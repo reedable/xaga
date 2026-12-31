@@ -270,6 +270,12 @@
           font-size: 0.825em;
           gap: 0.25em;
           margin-top: 0.5em;
+          white-space: nowrap;
+
+          /* Lets a long date and site shrink to make room for In Trash. */
+          > * {
+            min-width: 0;
+          }
 
           .TrashStatus {
             flex-shrink: 0;
