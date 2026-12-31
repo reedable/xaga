@@ -339,7 +339,7 @@ pub async fn set_show_inspector(value: bool, state: State<'_, AppState>) -> Resu
     }
 }
 
-/// Resolved opt-in preference for additional article image requests.
+/// Resolved opt-in preference for saving article images.
 #[tauri::command]
 pub async fn get_load_remote_image(state: State<'_, AppState>) -> Result<bool, AppError> {
     Ok(*state.load_remote_image.read().unwrap())

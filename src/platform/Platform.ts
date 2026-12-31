@@ -319,9 +319,9 @@ export interface Platform {
     url: string,
     diagnosticId?: string
   ): Promise<Article | null>;
-  // `imageData` maps each fetched image's remote URL to its `data:` bytes (from
+  // `imageData` maps each downloaded image's remote URL to its `data:` bytes (from
   // processEntry); the backend writes files and uses local body URLs only for
-  // successful writes. Omit/empty when saving without freshly-fetched images.
+  // successful writes. Omit/empty when saving without newly downloaded images.
   saveArticle(
     signal: AbortSignal,
     article: Article,
