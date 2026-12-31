@@ -202,9 +202,8 @@ test("applies the update at the current scroll anchor", async ({ page }) => {
   });
   const saved = page.getByTestId("restored-list-scroller");
   const live = page.getByTestId("entity-list-scroller");
-  // The anchor is the top-most row the list renders, which may sit partly
-  // behind the pinned date heading. The live list restores it directly below
-  // the heading, so it is the first row clear of the heading.
+  // The anchor is the first row clear of the pinned date heading. The live list
+  // shows it in the same place.
   const firstVisibleTitle = (scroller: typeof saved, clearOfHeading = false) =>
     scroller.evaluate((node, clear) => {
       const viewport = node.getBoundingClientRect();
@@ -226,11 +225,11 @@ test("applies the update at the current scroll anchor", async ({ page }) => {
     node.scrollTop = 540;
   });
   await expect.poll(() => firstVisibleTitle(saved)).toMatch(/^Viewport row /);
-  const anchor = await firstVisibleTitle(saved);
+  const anchor = await firstVisibleTitle(saved, true);
   await finishStartup(page);
   const update = page.getByRole("button", { name: "Show latest articles" });
   await expect(update).toBeVisible();
-  await expect.poll(() => firstVisibleTitle(saved)).toBe(anchor);
+  await expect.poll(() => firstVisibleTitle(saved, true)).toBe(anchor);
   await update.click();
   await expect.poll(() => firstVisibleTitle(live, true)).toBe(anchor);
 });

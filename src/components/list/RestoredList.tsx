@@ -1,11 +1,6 @@
 import { ListItemButton, ListItemText, Typography } from "@mui/material";
 import { Button } from "../controls/Button";
-import {
-  GroupedVirtuoso,
-  Virtuoso,
-  type ListRange,
-  type VirtuosoHandle,
-} from "react-virtuoso";
+import { GroupedVirtuoso, Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useImperativeHandle, useMemo, useRef } from "react";
 import colorCss from "../../colors.module.css";
 import { CircleIcon } from "../icons/CircleIcon";
@@ -36,10 +31,9 @@ export function RestoredList({
   snapshot,
   emptyMessage,
   selectedId,
-  onRangeChanged,
+  leaving,
   onScrolling,
   retry,
-  apply,
   onOpen,
 }: {
   ref: React.Ref<RestoredListHandle>;
@@ -47,10 +41,10 @@ export function RestoredList({
   /** Shown in place of the rows when there are none. */
   emptyMessage?: string;
   selectedId?: string;
-  onRangeChanged: (range: ListRange) => void;
+  /** The rows that close because the live list lacks them. */
+  leaving?: ReadonlySet<string>;
   onScrolling: (scrolling: boolean) => void;
   retry?: () => void;
-  apply?: () => void;
   onOpen: (row: Row) => void;
 }) {
   const list = useRef<VirtuosoHandle>(null);
@@ -71,7 +65,9 @@ export function RestoredList({
         const box = (id: string) =>
           nodes.current.get(id)?.getBoundingClientRect();
         const first = snapshot.rows.find(
-          ({ id }) => (box(id)?.bottom ?? -Infinity) > top + heading + 1
+          ({ id }) =>
+            !leaving?.has(id) &&
+            (box(id)?.bottom ?? -Infinity) > top + heading + 1
         );
         return {
           id: first?.id,
@@ -82,7 +78,7 @@ export function RestoredList({
         };
       },
     }),
-    [snapshot.rows]
+    [leaving, snapshot.rows]
   );
   const selected =
     selectedId ??
@@ -122,7 +118,7 @@ export function RestoredList({
       : undefined;
   }, [today, route, topicSort, snapshot.rows]);
   const renderRow = (index: number, row: Row) => (
-    <div className={css.ListEntity}>
+    <div className={cx(css.ListEntity, leaving?.has(row.id) && css.Leaving)}>
       <ListItemButton
         ref={(node) => {
           if (node) nodes.current.set(row.id, node);
@@ -202,17 +198,6 @@ export function RestoredList({
           </Button>
         </div>
       )}
-      {apply && (
-        <div className={css.RestoredListNotice}>
-          <Button
-            size="small"
-            aria-label="Show latest articles"
-            onClick={apply}
-          >
-            Show Latest Articles
-          </Button>
-        </div>
-      )}
       {snapshot.rows.length === 0 && (
         <div className={cx(css.List, css.Placeholder)}>
           {emptyMessage && (
@@ -235,7 +220,6 @@ export function RestoredList({
             )}
             scrollerRef={setScroller}
             isScrolling={onScrolling}
-            rangeChanged={onRangeChanged}
             itemContent={(index) => renderRow(index, snapshot.rows[index])}
           />
         ) : (
@@ -248,7 +232,6 @@ export function RestoredList({
             components={{ Header: FirstRowSpace }}
             scrollerRef={setScroller}
             isScrolling={onScrolling}
-            rangeChanged={onRangeChanged}
             computeItemKey={(_, row) => row.id}
             itemContent={(index, row) => renderRow(index, row)}
           />

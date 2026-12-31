@@ -2,9 +2,8 @@ import type { CollectionFilter } from "../../collectionFilter";
 import { useCollectionFilter } from "../../hooks/useCollectionFilter";
 import { onArticleMoved, onTrashEmptied } from "../../events/trash";
 import { RestoredList, type RestoredListHandle } from "./RestoredList";
-import { matchesStartupViewport } from "./startupViewSnapshot";
 import type { StartupView } from "./useRestoreStartupView";
-import { useEntityListData } from "./useEntityListData";
+import { useEntityListData, LEAVING_DURATION } from "./useEntityListData";
 import { useStartupViewSnapshot } from "./useStartupViewSnapshot";
 import { ClearImportedButton } from "./ClearImportedButton";
 import { EmptyTrashButton } from "./EmptyTrashButton";
@@ -194,7 +193,7 @@ export function EntityList({
   const matchesError = useLibraryMatchesError();
   const [dismissedStartupView, dismissStartupView] = useState(false);
   const [comparison, setComparison] = useState<{
-    kind: "match" | "different";
+    leaving: ReadonlySet<string>;
     fresh: NonNullable<typeof data.snapshotResult>;
   }>();
   const [liveAnchor, setLiveAnchor] = useState<{
@@ -207,7 +206,8 @@ export function EntityList({
   const focusOnMount = useRef<string>(undefined);
   /** The focusable node of each rendered row, by entity ID. */
   const itemRefs = useRef(new Map<string, HTMLDivElement>());
-  const restoredAnchor = useRef<string | undefined>(undefined);
+  /** The restored rows that close before the live list, which lacks them, appears. */
+  const [leavingRows, setLeavingRows] = useState<ReadonlySet<string>>();
   const startupContextApplied =
     startupView && startupView === data.appliedStartupView;
   const startupFiltersMatch =
@@ -227,17 +227,19 @@ export function EntityList({
       : undefined;
   const { applyStartupResult, snapshotResult: fresh } = data;
   if (restoredView && fresh?.entities && !data.libraryPending && !comparison) {
+    const live = data.filterByLibrary(fresh.entities);
+    const liveIds = new Set(live.map(({ id }) => id));
     setComparison({
-      kind: matchesStartupViewport(
-        restoredView,
-        data.filterByLibrary(fresh.entities)
-      )
-        ? "match"
-        : "different",
+      leaving: new Set(
+        restoredView.rows.map(({ id }) => id).filter((id) => !liveIds.has(id))
+      ),
       fresh,
     });
+  } else if (restoredView && comparison && !leavingRows && !restoredScrolling) {
+    setLeavingRows(comparison.leaving);
   } else if (comparison && !restoredView) {
     setComparison(undefined);
+    setLeavingRows(undefined);
   }
 
   const [initializingAtMount] = useState(data.initializing);
@@ -246,28 +248,11 @@ export function EntityList({
     : initializingAtMount && !data.liveRequestSettled;
   const showingStartupView = !!restoredView || startupPending;
 
-  const applyUpdate = useCallback(() => {
-    if (
-      !restoredView ||
-      comparison?.kind !== "different" ||
-      !applyStartupResult(comparison.fresh)
-    )
-      return;
-    const anchor = restoredAnchor.current ?? restoredView.anchor;
-    setLiveAnchor(anchor ? { id: anchor } : undefined);
-    dismissStartupView(true);
-    if (
-      document.activeElement?.getAttribute("aria-label") ===
-      "Show latest articles"
-    )
-      headerRef.current?.focus({ preventScroll: true });
-  }, [applyStartupResult, comparison, restoredView]);
-  // A list that did not change becomes the live list in place, without a notice.
-  // Replacing it during a scroll would stop the scroll.
+  // The live list takes the place of the restored one by itself, after the rows that
+  // left it have closed. Replacing it during a scroll would stop the scroll.
   useEffect(() => {
-    if (!restoredView || comparison?.kind !== "match" || restoredScrolling)
-      return;
-    const frame = requestAnimationFrame(() => {
+    if (!restoredView || !comparison || !leavingRows) return;
+    const showLiveList = () => {
       const position = restoredList.current?.position();
       if (!applyStartupResult(comparison.fresh)) return;
       focusOnMount.current = position?.focusedId;
@@ -275,10 +260,14 @@ export function EntityList({
         position?.id ? { id: position.id, offset: position.offset } : undefined
       );
       dismissStartupView(true);
-    });
+    };
+    if (leavingRows.size) {
+      const timer = setTimeout(showLiveList, LEAVING_DURATION);
+      return () => clearTimeout(timer);
+    }
+    const frame = requestAnimationFrame(showLiveList);
     return () => cancelAnimationFrame(frame);
-  }, [applyStartupResult, comparison, restoredScrolling, restoredView]);
-  const hasStartupUpdate = !!restoredView && comparison?.kind === "different";
+  }, [applyStartupResult, comparison, leavingRows, restoredView]);
   useLayoutEffect(() => {
     onCheckingChange?.(startupPending);
     return () => onCheckingChange?.(false);
@@ -295,12 +284,6 @@ export function EntityList({
       setLiveAnchor(undefined);
     },
     [recordViewport]
-  );
-  const handleRestoredRange = useCallback(
-    (range: ListRange) => {
-      restoredAnchor.current = restoredView?.rows[range.startIndex]?.id;
-    },
-    [restoredView]
   );
   // Virtuoso hides the rows until it has scrolled to the first one, and a hidden row
   // cannot take focus. Focus that has moved elsewhere stays there.
@@ -719,13 +702,12 @@ export function EntityList({
               startupPending || comparison ? emptyMessage : undefined
             }
             onScrolling={setRestoredScrolling}
-            onRangeChanged={handleRestoredRange}
+            leaving={leavingRows}
             retry={
               !startupPending && !comparison && !data.indexBlocked
                 ? data.retryList
                 : undefined
             }
-            apply={hasStartupUpdate ? applyUpdate : undefined}
             selectedId={selectedEntityId}
             onOpen={(row) =>
               selectSavedArticle(

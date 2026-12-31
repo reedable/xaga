@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  articleButton,
   control,
   expect,
   setSidebarVisible,
@@ -99,6 +100,49 @@ for (const rootSize of [16, 24]) {
     });
   }
 }
+
+test("an article that left the list fades out and the ones below take its place", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?scenario=startup-view-scrolled-left");
+  await finishStartup(page);
+  await expect(update(page)).toBeVisible();
+  const left = articleButton(page, "Viewport row 8");
+  const next = articleButton(page, "Viewport row 9");
+  const list = page.locator("#entity-list-column");
+  const top = (await left.boundingBox())!.y;
+  const buttonRow = await update(page).evaluate(
+    (node) => node.parentElement!.getBoundingClientRect().height
+  );
+  // Records the height of the first row in every frame, until the live list appears.
+  await list.evaluate((node) => {
+    const heights: number[] = [];
+    Object.assign(window, { rowHeights: heights });
+    const row = node.querySelector(".MuiListItemButton-root")!;
+    const record = () => {
+      if (!row.isConnected) return;
+      heights.push(row.getBoundingClientRect().height);
+      requestAnimationFrame(record);
+    };
+    record();
+  });
+  await update(page).click();
+  await expect(restoredList(page)).toHaveCount(0);
+  await expect(left).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      Math.abs((await next.boundingBox())!.y - (top - buttonRow))
+    )
+    .toBeLessThanOrEqual(2);
+  const heights = await page.evaluate(
+    () => (window as unknown as { rowHeights: number[] }).rowHeights
+  );
+  // It passes through heights between its full one and none.
+  expect(
+    heights.filter((height) => height > 2 && height < heights[0] - 2).length
+  ).toBeGreaterThan(3);
+});
 
 test("Show Latest Articles works from the keyboard", async ({ page }) => {
   await page.goto("/?scenario=startup-view-saved");
