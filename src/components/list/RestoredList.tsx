@@ -193,7 +193,7 @@ export function RestoredList({
   return (
     <>
       {retry && (
-        <div className={css.RestoredListError}>
+        <div className={css.RestoredListNotice}>
           <Typography role="status" variant="body2">
             Live list unavailable
           </Typography>
@@ -203,9 +203,15 @@ export function RestoredList({
         </div>
       )}
       {apply && (
-        <Button size="small" aria-label="Show updated list" onClick={apply}>
-          Show Updated List
-        </Button>
+        <div className={css.RestoredListNotice}>
+          <Button
+            size="small"
+            aria-label="Show latest articles"
+            onClick={apply}
+          >
+            Show Latest Articles
+          </Button>
+        </div>
       )}
       {snapshot.rows.length === 0 && (
         <div className={cx(css.List, css.Placeholder)}>

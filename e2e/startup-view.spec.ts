@@ -32,7 +32,7 @@ test("restores the last viewport and opens the current article before readiness"
   await expect(relevant).toHaveAccessibleDescription("");
   await expect(recent).toBeChecked();
   await page.keyboard.press("Escape");
-  const update = page.getByRole("button", { name: "Show updated list" });
+  const update = page.getByRole("button", { name: "Show latest articles" });
   await expect(update).toBeVisible();
   await expect(page.getByTestId("restored-list-scroller")).toBeVisible();
   await page.getByRole("button", { name: "Saved garden row" }).click();
@@ -72,7 +72,7 @@ test("keeps Read-only and can read restored rows", async ({ page }) => {
   await finishStartup(page);
   const update = page
     .locator("#entity-list-column")
-    .getByRole("button", { name: "Show updated list" });
+    .getByRole("button", { name: "Show latest articles" });
   await expect(update).toBeVisible();
   await expect(
     control(page, "button", "library-options-trigger")
@@ -110,7 +110,7 @@ test("replaces a matching list with the live list without a notice and keeps foc
   await expect(restored).toHaveCount(0);
   await expect(page.getByText("Updating…", { exact: true })).not.toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Show updated list" })
+    page.getByRole("button", { name: "Show latest articles" })
   ).toHaveCount(0);
   await expect(row).toHaveClass(/Mui-selected/);
   await expect(row).toBeFocused();
@@ -148,7 +148,7 @@ test("a restored list without rows shows the message of an empty list", async ({
   await expect(page.getByTestId("list-footer")).toBeVisible();
   await expect(list.getByText("No unread items")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Show updated list" })
+    page.getByRole("button", { name: "Show latest articles" })
   ).toHaveCount(0);
 });
 
@@ -164,7 +164,7 @@ test("keeps the restored rows and offers Retry after a failed check", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Show updated list" })
+    page.getByRole("button", { name: "Show latest articles" })
   ).toBeVisible();
   await expect(page.getByText("Live list unavailable")).not.toBeVisible();
 });
@@ -189,7 +189,7 @@ for (const change of ["collection", "filter"] as const) {
     await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
     await expect(page.getByTestId("restored-list-scroller")).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Show updated list" })
+      page.getByRole("button", { name: "Show latest articles" })
     ).not.toBeVisible();
   });
 }
@@ -228,7 +228,7 @@ test("applies the update at the current scroll anchor", async ({ page }) => {
   await expect.poll(() => firstVisibleTitle(saved)).toMatch(/^Viewport row /);
   const anchor = await firstVisibleTitle(saved);
   await finishStartup(page);
-  const update = page.getByRole("button", { name: "Show updated list" });
+  const update = page.getByRole("button", { name: "Show latest articles" });
   await expect(update).toBeVisible();
   await expect.poll(() => firstVisibleTitle(saved)).toBe(anchor);
   await update.click();

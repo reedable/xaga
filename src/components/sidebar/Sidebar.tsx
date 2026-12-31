@@ -1,5 +1,4 @@
 import { useEmbeddingStartupState } from "../../hooks/useEmbeddingStartupState";
-import type { StartupListStatus } from "../list/EntityList";
 import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import { SidebarProgress } from "./SidebarProgress";
@@ -8,7 +7,6 @@ import { NameHighlightContext } from "./NameHighlightContext";
 import { AllItemsIcon, ImportedIcon, TrashIcon } from "../collectionIcons";
 import { RefreshLibraryButton } from "../RefreshLibraryButton";
 import { List, MenuItem } from "@mui/material";
-import { Button } from "../controls/Button";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ALL_ENTITIES, IMPORTED, TRASH } from "../../collections";
 import { useAllEntitiesCounts } from "../../hooks/useAllEntitiesCounts";
@@ -45,7 +43,6 @@ import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
 import FeedList from "./FeedList";
 import FavoriteList from "./FavoriteList";
 import css from "./Sidebar.module.css";
-import progressCss from "./SidebarProgress.module.css";
 import TopicList from "./TopicList";
 import TagList from "./TagList";
 import { useTags } from "../../providers/TagsContext";
@@ -62,7 +59,8 @@ type SidebarProps = {
   onEditFeed: (feed: Feed) => void;
   onEditTopic: (topic: Topic) => void;
   onEditSite: (site: Site) => void;
-  startupListStatus?: StartupListStatus;
+  /** The restored list is being checked for changes. */
+  checkingList?: boolean;
   libraryBadgeRef?: (element: HTMLSpanElement | null) => void;
 };
 
@@ -74,7 +72,7 @@ export function Sidebar({
   onEditTopic,
   onEditSite,
   libraryBadgeRef,
-  startupListStatus,
+  checkingList = false,
 }: SidebarProps) {
   const listsRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
@@ -407,22 +405,7 @@ export function Sidebar({
         </NameHighlightContext.Provider>
       </div>
 
-      <SidebarProgress
-        checkingList={
-          !isLibraryReadOnly && startupListStatus?.kind === "checking"
-        }
-      />
-      {!isLibraryReadOnly && startupListStatus?.kind === "update" && (
-        <div className={progressCss.Progress}>
-          <Button
-            size="small"
-            aria-label="Show updated list"
-            onClick={startupListStatus.apply}
-          >
-            Show Updated List
-          </Button>
-        </div>
-      )}
+      <SidebarProgress checkingList={!isLibraryReadOnly && checkingList} />
     </div>
   );
 }

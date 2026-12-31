@@ -84,21 +84,16 @@ function getEmptyMessage(filter: CollectionFilter): string {
   return filter === "all" ? "No items" : `No ${filter} items`;
 }
 
-export type StartupListStatus =
-  | { kind: "checking" }
-  | { kind: "update"; apply: () => void };
-
 /** Keeps the browser's own menu from opening where Xaga offers none. */
 const noContextMenu = {
   onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
 };
 
-const checkingStartupList: StartupListStatus = { kind: "checking" };
-
 type EntityListProps = {
   startupView?: StartupView;
   newFeed?: NewFeedList;
-  onStartupStatusChange?: (update?: StartupListStatus) => void;
+  /** Called when the check of the restored list starts and ends. */
+  onCheckingChange?: (checking: boolean) => void;
   filter: CollectionFilter;
   /** Saved with the startup view; the Sidebar renders the panel. */
   className?: string;
@@ -112,7 +107,7 @@ type EntityListProps = {
 export function EntityList({
   startupView,
   newFeed,
-  onStartupStatusChange,
+  onCheckingChange,
   filter,
   className,
   isSelectableHeader,
@@ -262,7 +257,8 @@ export function EntityList({
     setLiveAnchor(anchor ? { id: anchor } : undefined);
     dismissStartupView(true);
     if (
-      document.activeElement?.getAttribute("aria-label") === "Show updated list"
+      document.activeElement?.getAttribute("aria-label") ===
+      "Show latest articles"
     )
       headerRef.current?.focus({ preventScroll: true });
   }, [applyStartupResult, comparison, restoredView]);
@@ -283,14 +279,10 @@ export function EntityList({
     return () => cancelAnimationFrame(frame);
   }, [applyStartupResult, comparison, restoredScrolling, restoredView]);
   const hasStartupUpdate = !!restoredView && comparison?.kind === "different";
-  const startupStatus = useMemo<StartupListStatus | undefined>(() => {
-    if (startupPending) return checkingStartupList;
-    if (hasStartupUpdate) return { kind: "update", apply: applyUpdate };
-  }, [applyUpdate, hasStartupUpdate, startupPending]);
   useLayoutEffect(() => {
-    onStartupStatusChange?.(startupStatus);
-    return () => onStartupStatusChange?.(undefined);
-  }, [onStartupStatusChange, startupStatus]);
+    onCheckingChange?.(startupPending);
+    return () => onCheckingChange?.(false);
+  }, [onCheckingChange, startupPending]);
 
   const recordViewport = useStartupViewSnapshot(
     data,
@@ -733,11 +725,7 @@ export function EntityList({
                 ? data.retryList
                 : undefined
             }
-            apply={
-              hasStartupUpdate && (readOnly || isSelectableHeader)
-                ? applyUpdate
-                : undefined
-            }
+            apply={hasStartupUpdate ? applyUpdate : undefined}
             selectedId={selectedEntityId}
             onOpen={(row) =>
               selectSavedArticle(

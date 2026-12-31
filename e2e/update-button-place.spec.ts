@@ -9,7 +9,7 @@ import {
 } from "./fixtures";
 
 const update = (page: Page) =>
-  page.getByRole("button", { name: "Show updated list" });
+  page.getByRole("button", { name: "Show latest articles" });
 const restoredList = (page: Page) => page.getByTestId("restored-list-scroller");
 
 /** Ends the check of the restored list, which the page must have shown first. */
@@ -70,56 +70,37 @@ const behindWindowButtons = (page: Page) =>
   });
 
 for (const rootSize of [16, 24]) {
-  test(`Update is at the bottom of the Sidebar, clear of the window buttons, at ${rootSize}px`, async ({
-    page,
-  }) => {
-    await page.goto("/?scenario=startup-view-scrolled");
-    await setRootSize(page, rootSize);
-    await finishStartup(page);
-    await expect(update(page)).toBeVisible();
-    await expect(update(page)).toHaveCount(1);
-    await expect(update(page)).toHaveText("Show Updated List");
-    expect(await behindWindowButtons(page)).toEqual([]);
-    const button = (await update(page).boundingBox())!;
-    const lists = (await page.getByTestId("sidebar-lists").boundingBox())!;
-    const sidebar = (await page.locator("#sidebar-column").boundingBox())!;
-    expect(button.y).toBeGreaterThanOrEqual(lists.y + lists.height - 1);
-    expect(button.y + button.height).toBeLessThanOrEqual(
-      sidebar.y + sidebar.height
-    );
-    expect(button.x).toBeGreaterThanOrEqual(sidebar.x);
-    expect(button.x + button.width).toBeLessThanOrEqual(
-      sidebar.x + sidebar.width
-    );
-  });
+  for (const place of ["shown", "hidden", "read-only"]) {
+    test(`Show Latest Articles is right above the articles with the Sidebar ${place} at ${rootSize}px`, async ({
+      page,
+    }) => {
+      await page.goto(
+        `/?scenario=startup-view-${place === "read-only" ? place : "scrolled"}`
+      );
+      if (place === "read-only")
+        await control(page, "button", "continue-read-only").click();
+      await waitForCaptureReady(page);
+      if (place === "hidden") await setSidebarVisible(page, false);
+      await setRootSize(page, rootSize);
+      await finishStartup(page);
+      await expect(update(page)).toBeVisible();
+      await expect(update(page)).toHaveCount(1);
+      await expect(update(page)).toHaveText("Show Latest Articles");
+      expect(await behindWindowButtons(page)).toEqual([]);
+      const button = (await update(page).boundingBox())!;
+      const header = (await page
+        .getByTestId("entity-list-header")
+        .boundingBox())!;
+      const list = (await restoredList(page).boundingBox())!;
+      expect(button.y).toBeGreaterThanOrEqual(header.y + header.height);
+      expect(button.y + button.height).toBeLessThanOrEqual(list.y);
+      expect(button.x).toBeGreaterThanOrEqual(list.x);
+      expect(button.x + button.width).toBeLessThanOrEqual(list.x + list.width);
+    });
+  }
 }
 
-test("Update stays in view at the minimum window height", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 256 });
-  await page.goto("/?scenario=startup-view-scrolled");
-  await finishStartup(page);
-  await expect(update(page)).toBeInViewport({ ratio: 1 });
-  // A click fails if anything in the Sidebar shows over it.
-  await update(page).click();
-  await expect(restoredList(page)).toHaveCount(0);
-  expect(await behindWindowButtons(page)).toEqual([]);
-});
-
-test("the lists take the space back after Update", async ({ page }) => {
-  await page.goto("/?scenario=startup-view-scrolled");
-  await finishStartup(page);
-  const lists = page.getByTestId("sidebar-lists");
-  await expect(update(page)).toBeVisible();
-  const before = (await lists.boundingBox())!.height;
-  await update(page).click();
-  await expect(update(page)).toHaveCount(0);
-  await expect(restoredList(page)).toHaveCount(0);
-  await expect
-    .poll(async () => (await lists.boundingBox())!.height)
-    .toBeGreaterThan(before);
-});
-
-test("Update works from the keyboard", async ({ page }) => {
+test("Show Latest Articles works from the keyboard", async ({ page }) => {
   await page.goto("/?scenario=startup-view-saved");
   await finishStartup(page);
   await expect(update(page)).toBeVisible();
@@ -129,28 +110,6 @@ test("Update works from the keyboard", async ({ page }) => {
   await expect(page.getByTestId("entity-list-scroller")).toBeVisible();
   await expect(page.getByTestId("entity-list-header")).toBeFocused();
 });
-
-for (const place of ["with the Sidebar hidden", "in a read-only library"]) {
-  test(`Update stays above the list ${place}`, async ({ page }) => {
-    if (place === "in a read-only library") {
-      await page.goto("/?scenario=startup-view-read-only");
-      await control(page, "button", "continue-read-only").click();
-    } else {
-      await page.goto("/?scenario=startup-view-saved");
-      await waitForCaptureReady(page);
-      await setSidebarVisible(page, false);
-    }
-    await finishStartup(page);
-    await expect(update(page)).toHaveCount(1);
-    await expect(update(page)).toHaveText("Show Updated List");
-    await expect(
-      page.locator("#entity-list-column").getByRole("button", {
-        name: "Show updated list",
-      })
-    ).toBeVisible();
-    expect(await behindWindowButtons(page)).toEqual([]);
-  });
-}
 
 for (const visible of [true, false]) {
   test(`the ordinary window keeps the corner clear with the Sidebar ${visible ? "shown" : "hidden"}`, async ({
