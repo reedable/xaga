@@ -70,12 +70,9 @@ export const buttonVariantStyles: CSSObject = {
   "&.Mui-disabled": { color: "var(--text-disabled)" },
   '&.Mui-disabled:is([data-variant="normal"], [data-variant="primary"], [data-variant="destructive"])':
     { backgroundColor: "var(--system-control-disabled)" },
-  // As in Calendar, a button that is on fills with gray. Inside a toolbar capsule
-  // the fill is set in from the edge, while the button keeps its full hit area.
+  // As in Calendar, a button that is on fills with gray.
   "&[data-selected]": {
     ...filled("var(--system-control-off)", "var(--text-primary)"),
-    backgroundClip: "padding-box",
-    border: "0.25rem solid transparent",
     svg: { color: "var(--text-primary)" },
   },
 };

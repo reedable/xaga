@@ -245,7 +245,8 @@ module.
   as in macOS 27. Set `capsule` to round the ends of a small or regular
   `Button` that is inside a capsule or beside chips, such as Restore in the
   address bar. Do not set a button's radius at the call site.
-- A button has a flat fill and no ripple, hover change, or bold text. It darkens
+- A button has a flat fill, which does not change under the pointer, and no ripple or
+  bold text. A `plain` icon button shows a light gray fill under the pointer. A button darkens
   while pressed, turns neutral while disabled, and shows an accent ring when the keyboard
   focuses it. Buttons and dropdowns have an outline only with increased contrast.
 
@@ -263,6 +264,12 @@ means, following the roles in Apple's Human Interface Guidelines:
 
 Set `selected` while a button's panel or option is on; it fills with gray, as in
 Calendar.
+
+In a toolbar capsule, a button's fill is set in `0.25rem` from the button's edge, as in
+Finder, whether it is under the pointer, `selected`, or shows a bookmark color.
+`src/components/ToolbarControls.module.css` sets the inset. The button keeps its full
+size and hit area.
+
 `src/theme/buttonVariants.ts` defines the look of each variant.
 
 - The sidebar section header is a `ToggleButton` styled as a list row; it keeps
