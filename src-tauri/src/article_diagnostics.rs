@@ -8,6 +8,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const MAX_ATTEMPTS: usize = 32;
 const MAX_EVENTS: usize = 128;
+const NAVIGATION_REQUESTED: &str = "navigation requested; not a verified redirect hop";
 static ATTEMPT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -35,6 +36,21 @@ struct ArticleDiagnosticEvent {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     download: Option<DownloadDiagnostic>,
+}
+
+impl ArticleDiagnosticEvent {
+    fn is_image_event(&self) -> bool {
+        self.step == "image_capture" || self.code.starts_with("image:")
+    }
+
+    /// Shows how far the page got: started, finished, or settled.
+    fn is_page_milestone(&self) -> bool {
+        match self.source.as_str() {
+            "loader" => matches!(self.step.as_str(), "script" | "page_load" | "dom_settle"),
+            "native" => self.step == "navigation" && !self.detail.starts_with(NAVIGATION_REQUESTED),
+            _ => false,
+        }
+    }
 }
 
 /// Native observations only. URL paths/queries and filenames can be sensitive.
@@ -149,6 +165,8 @@ struct ArticleLoadState {
     cancel_signal: Arc<tokio::sync::Notify>,
     started: Instant,
     diagnostic: ArticleDiagnostic,
+    /// Navigation requests combined in the last event; 0 when it is another event.
+    navigation_request_count: usize,
 }
 #[derive(Clone)]
 pub(crate) struct ArticleLoadAttempt(Arc<Mutex<ArticleLoadState>>);
@@ -196,6 +214,7 @@ impl ArticleDiagnostics {
                 events: VecDeque::new(),
                 dropped_events: 0,
             },
+            navigation_request_count: 0,
         })));
         let mut attempts = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if attempts.len() == MAX_ATTEMPTS {
@@ -260,6 +279,33 @@ impl ArticleLoadAttempt {
         self.record_event(source, step, outcome, code, detail, None);
     }
 
+    /// Combine consecutive requests in one event. Every frame's navigation arrives
+    /// here, so a page with many frames would otherwise fill the record.
+    pub(crate) fn record_navigation_request(&self) {
+        {
+            let mut state = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            if state.navigation_request_count > 0 {
+                state.navigation_request_count += 1;
+                let detail = format!(
+                    "{NAVIGATION_REQUESTED}; count={}; last at {} ms",
+                    state.navigation_request_count,
+                    state.started.elapsed().as_millis()
+                );
+                if let Some(event) = state.diagnostic.events.back_mut() {
+                    event.detail = detail;
+                }
+                return;
+            }
+        }
+        self.add_event(
+            "native",
+            "navigation",
+            ArticleDiagnosticOutcome::Started,
+            "",
+            NAVIGATION_REQUESTED,
+        );
+    }
+
     pub(crate) fn record_download(
         &self,
         requested: bool,
@@ -309,18 +355,20 @@ impl ArticleLoadAttempt {
         // Preserve the beginning and newest events; bound both memory and log
         // output from noisy pages. Terminal events are still retained.
         if attempt.diagnostic.events.len() >= MAX_EVENTS {
-            // Preserve image decisions and results when navigation noise fills
-            // the buffer. Loader reports already have a separate 64-event cap.
-            let index = attempt
-                .diagnostic
-                .events
-                .iter()
-                .enumerate()
-                .skip(1)
-                .find(|(_, event)| {
-                    event.step != "image_capture" && !event.code.starts_with("image:")
-                })
-                .map(|(index, _)| index)
+            // Preserve page milestones and image events when other events fill the
+            // buffer. A visible window can keep adding milestones, so those go before
+            // image events. Loader reports already have a separate 64-event cap.
+            let find_oldest = |is_evictable: fn(&ArticleDiagnosticEvent) -> bool| {
+                attempt
+                    .diagnostic
+                    .events
+                    .iter()
+                    .skip(1)
+                    .position(is_evictable)
+                    .map(|index| index + 1)
+            };
+            let index = find_oldest(|event| !event.is_image_event() && !event.is_page_milestone())
+                .or_else(|| find_oldest(|event| !event.is_image_event()))
                 .unwrap_or(1);
             attempt.diagnostic.events.remove(index);
             attempt.diagnostic.dropped_events += 1;
@@ -347,6 +395,7 @@ impl ArticleLoadAttempt {
             };
             log::info!(target: "xaga_lib::article_diagnostics", "article_diagnostic {}", serde_json::json!({"attemptId": attempt.diagnostic.id, "mode": attempt.diagnostic.mode, "event": logged}));
         }
+        attempt.navigation_request_count = usize::from(event.detail == NAVIGATION_REQUESTED);
         attempt.diagnostic.events.push_back(event);
     }
     pub(crate) fn add_started_event(&self, step: &str) {
@@ -509,6 +558,80 @@ mod tests {
         for code in ["image:enabled", "image:attempted", "image:captured"] {
             assert!(record.events.iter().any(|event| event.code == code));
         }
+    }
+    #[test]
+    fn consecutive_navigation_requests_share_an_event() {
+        let diagnostics = ArticleDiagnostics::default();
+        let attempt = diagnostics.create_attempt("load");
+        for _ in 0..500 {
+            attempt.record_navigation_request();
+        }
+        attempt.add_event(
+            "loader",
+            "page_load",
+            ArticleDiagnosticOutcome::Succeeded,
+            "",
+            "",
+        );
+        attempt.record_navigation_request();
+        attempt.record_navigation_request();
+        let record = attempt.get_diagnostic();
+        let steps: Vec<_> = record.events.iter().map(|e| e.step.as_str()).collect();
+        assert_eq!(steps, ["navigation", "page_load", "navigation"]);
+        assert!(record.events[0].detail.contains("count=500;"));
+        assert!(record.events[2].detail.contains("count=2;"));
+        assert_eq!(record.dropped_events, 0);
+    }
+    #[test]
+    fn overflow_preserves_page_milestones() {
+        let diagnostics = ArticleDiagnostics::default();
+        let attempt = diagnostics.create_attempt("load");
+        attempt.add_started_event("fetch");
+        for (source, step, detail) in [
+            ("native", "navigation", "Started"),
+            ("loader", "script", ""),
+            ("loader", "page_load", ""),
+            ("native", "navigation", "Finished"),
+            ("loader", "dom_settle", ""),
+        ] {
+            attempt.add_event(
+                source,
+                step,
+                ArticleDiagnosticOutcome::Succeeded,
+                "",
+                detail,
+            );
+        }
+        // Alternating events cannot be combined, so they overflow the record.
+        for _ in 0..200 {
+            attempt.record_navigation_request();
+            attempt.add_event(
+                "proxy",
+                "network",
+                ArticleDiagnosticOutcome::Warning,
+                "proxy:dns",
+                "",
+            );
+        }
+        let record = attempt.get_diagnostic();
+        assert_eq!(record.events.len(), MAX_EVENTS);
+        assert!(record.dropped_events > 0);
+        let kept: Vec<_> = record
+            .events
+            .iter()
+            .filter(|event| event.is_page_milestone())
+            .map(|event| (event.step.as_str(), event.detail.as_str()))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("navigation", "Started"),
+                ("script", ""),
+                ("page_load", ""),
+                ("navigation", "Finished"),
+                ("dom_settle", ""),
+            ]
+        );
     }
     #[test]
     fn removes_urls_controls_and_bounds_detail() {
