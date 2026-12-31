@@ -111,7 +111,7 @@ production loader's enabled-capture initialization without reading user settings
 
 The `animated-avif`, `animated-avif-document`, and `animated-avif-icon-document`
 cases check byte preservation for native content-image downloads, content-image
-callbacks, and favicon callbacks respectively. The matching `avif` cases retain
+callbacks, and favicon processing respectively. The matching `avif` cases retain
 still-image coverage. These cases run in `npm run test:gui`; the document cases
 use production loader JavaScript and shared validation in a fixture callback.
 
@@ -252,15 +252,17 @@ connection. The listener accepted zero connections during all four WebKit
 runs. Each loader recorded a private-address refusal, retained the captured
 article, and passed window, session, proxy, and staging cleanup checks.
 
-| Loader               | Response path exercised        | Expected and observed                                                           |
-| -------------------- | ------------------------------ | ------------------------------------------------------------------------------- |
-| Hidden, top frame    | Favicon redirect after capture | Target refused. HTML retained without a favicon.                                |
-| Visible, top frame   | Image subresource redirect     | Target refused. HTML retained and the test closed the visible loader.           |
-| Hidden, child frame  | Image subresource redirect     | Target refused. Parent article retained and the loader closed.                  |
-| Visible, child frame | Image subresource redirect     | Target refused. Parent article retained and the test closed the visible loader. |
+| Loader               | Response path exercised    | Expected and observed                                                           |
+| -------------------- | -------------------------- | ------------------------------------------------------------------------------- |
+| Hidden, top frame    | Favicon request redirect   | Target refused. No favicon was returned.                                        |
+| Visible, top frame   | Image subresource redirect | Target refused. HTML retained and the test closed the visible loader.           |
+| Hidden, child frame  | Image subresource redirect | Target refused. Parent article retained and the loader closed.                  |
+| Visible, child frame | Image subresource redirect | Target refused. Parent article retained and the test closed the visible loader. |
 
-Visible article loaders do not navigate the main document to acquire a favicon
-after capture. The visible case uses an ordinary image request for that reason.
+The favicon case now drives the separate icon request. It was rerun against an unused
+private address, without a listener, and recorded the same refusal.
+
+Visible article loads do not request a favicon. The visible case uses an ordinary image request for that reason.
 The destination was a private IPv4 guest, so the results leave the documented
 loopback bypass and other platforms outside the verified scope.
 

@@ -84,7 +84,7 @@ classifies as images, including CSS image requests. Publisher JavaScript can
 still retrieve image bytes through general network requests when allowed.
 
 The current image permissions apply to newly opened loaders and new recovery
-attempts. Xaga's capture, separate favicon navigation, and image recovery all
+attempts. Xaga's capture, favicon requests, and image recovery all
 require both remote image loading and offline saving.
 
 ### Processing (capture → markdown)

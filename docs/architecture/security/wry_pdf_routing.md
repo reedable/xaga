@@ -21,8 +21,8 @@ package; no Tauri source modifications are involved.
 
 Xaga connects article downloads to the shared staging pipeline with `PdfValidator`.
 There is no preliminary reqwest PDF request. Main and settings windows reject
-downloads; article loaders select the PDF consumer before HTML capture and the
-image consumer during favicon capture.
+downloads; an article request selects the PDF consumer and a favicon request the
+image consumer.
 
 Model acquisition uses the same loader lifecycle with a native WebKit direct
 download adapter. It does not navigate model responses or depend on Wry's MIME

@@ -292,6 +292,7 @@ async fn verify(app: tauri::AppHandle) {
         None,
         "replacement".into(),
         HashMap::new(),
+        Vec::new(),
         app.state(),
         None,
         app.state(),
@@ -421,7 +422,6 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::loader_capture::receive_html,
             commands::loader_capture::receive_image,
-            commands::loader_capture::receive_favicon,
             commands::loader_capture::add_loader_diagnostic_event
         ])
         .setup(move |app| {

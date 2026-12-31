@@ -83,30 +83,9 @@ describe("processEntry — image URLs across the HTML→markdown boundary", () =
   });
 });
 
-// The favicon is fetched in the loader webview, never here — the main window
-// must not issue that request. `processEntry` only pairs the loader's URL with
-// its bytes and puts them where `save_article` already looks.
+// An isolated loader requests the favicon, never this window.
 describe("processEntry — favicon", () => {
-  it("prefers the loader's pair and carries its bytes in imageData", async () => {
-    const loaderFavicon = {
-      url: "https://cdn.test/icon.png",
-      dataUri: DATA_URI,
-    };
-    const { favicon, imageData } = await processEntry(
-      "https://site.test/a",
-      articleHtml("<p>text</p>").replace(
-        "<head>",
-        '<head><link rel="icon" href="/declared.ico">'
-      ),
-      loaderFavicon
-    );
-    // The loader's URL wins: it is the one whose bytes we hold, so it is the one
-    // the backend must hash.
-    expect(favicon).toBe(loaderFavicon.url);
-    expect(imageData[loaderFavicon.url]).toBe(DATA_URI);
-  });
-
-  it("falls back to the declared link with no bytes when the loader sent none", async () => {
+  it("returns the declared link with no bytes", async () => {
     const { favicon, imageData } = await processEntry(
       "https://site.test/a",
       articleHtml("<p>text</p>").replace(
@@ -117,14 +96,13 @@ describe("processEntry — favicon", () => {
     expect(favicon).toBe("https://site.test/declared.ico");
     expect(Object.keys(imageData)).toHaveLength(0);
   });
-  it("leaves the favicon absent when loader acquisition failed", async () => {
+  it("leaves the favicon absent when the loader collects icon addresses", async () => {
     const { favicon, imageData } = await processEntry(
       "https://site.test/a",
       articleHtml("<p>text</p>").replace(
         "<head>",
         '<head><link rel="icon" href="/declared.ico">'
       ),
-      null,
       undefined,
       false
     );

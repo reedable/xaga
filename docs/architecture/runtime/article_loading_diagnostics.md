@@ -80,9 +80,10 @@ CPU time inside synchronous extraction.
 The load command records native download validation and PDF persistence. The
 loader records window construction/policy failures, navigation milestones,
 page-reported capture progress, delivery, and image/favicon problems. Image
-problems are aggregated by reason with counts. A favicon failure is a warning;
-already captured article HTML is preserved if favicon navigation stalls or
-returns an HTML error document. Cancellation ends the matching pending capture
+problems are aggregated by reason with counts. The favicon is requested after the
+article is saved, so its events can follow the end of the attempt. A failure is a
+warning in the attempt that made the request; articles that shared the request record
+nothing. Cancellation ends the matching pending capture
 and destroys its loader or processor. Download callbacks do not expose HTTP
 response headers.
 
@@ -179,7 +180,7 @@ The normal trusted-window command policy protects history read/write commands.
 The separate `add_loader_diagnostic_event` command accepts only fixed milestone/reason
 vocabulary and a bounded count. Identity comes from the invoking loader window;
 remote content cannot choose another attempt ID. At most 64 such events are
-accepted for a pending loader. HTML/favicon capture callbacks also bind their
+accepted for a pending loader. HTML/image capture callbacks also bind their
 request ID to that window before consuming pending state.
 
 Page-reported milestones are explicitly marked `source: loader`: the remote
@@ -200,7 +201,7 @@ is explicitly unknown unless independent evidence was collected. Navigation
 callbacks are not treated as a verified redirect chain. The exception is the count
 before the first page starts loading: a load that exceeds the
 [redirect cap](../security/fetching_remote_content.md#loader-redirect-cap) ends with
-`article:too-many-redirects`. A favicon candidate over the cap records that code as
+`article:too-many-redirects`. A favicon request over the cap records that code as
 a warning. Neither record names the addresses.
 
 A successful `render` step means reading pane HTML/blob preparation succeeded. It does
@@ -220,15 +221,13 @@ pending request before they can be delivered.
 
 Frontend tests cover extraction failure, code-only reporting, cancellation,
 concurrent-attempt isolation, unavailable diagnostic transport, and image-timeout
-reporting. Native tests cover retention/redaction and preserving captured HTML
-on favicon timeout. Proxy tests exercise independent observers with real policy
+reporting. Native tests cover retention/redaction. Proxy tests exercise independent observers with real policy
 refusals and scoped-listener/tunnel cleanup. Socket tests need permission to bind
 local test listeners.
 
 The native `loader_lifecycle_webview` harness additionally verifies cancellation
 at three capture/download stages alongside independent loads, concurrent favicon
-success, rejection and timeout, and warning attribution with retained article
-HTML. It checks window, session, pending-request, proxy-listener and staging
+success, rejection and timeout, and warning attribution. It checks window, session, pending-request, proxy-listener and staging
 cleanup. See the [native lifecycle coverage and its limits](../security/fetching_remote_content.md#native-loader-lifecycle-verification).
 
 Native browser behavior must be smoke-tested in a bundled build, following
@@ -240,16 +239,16 @@ WebKit behavior.
 
 ## Download evidence
 
-Article loaders override Wry's default acceptance with native pending-phase
-checks. The first download during the pending favicon phase is accepted into private
+Article loaders override Wry's default acceptance with native checks of the pending
+request. The first download of a favicon request is accepted into private
 temporary storage and must pass image-byte validation before entering existing
-persistence. Downloads outside that phase and additional downloads are rejected.
+persistence. Downloads without a pending request and additional downloads are rejected.
 The callback URL may be redirected and does not establish the initiating frame.
 Diagnostic collection makes no extra
 network requests. `article:download-accepted` records transport acceptance, not
 validation or persistence success; `download_validation` and `favicon` record
-processing. Download failure or validation rejection completes the pending
-capture with the original article HTML and a favicon warning.
+processing. A failed download or rejected favicon ends the request with a favicon
+warning.
 
 `download_requested` events include a structured `download` object: native loader
 label, original article URL, current webview URL (if available), download URL,
@@ -271,9 +270,7 @@ The diagnostics dialog displays a reminder when download evidence is present.
 
 ## Favicon notifications
 
-Acquisition failures in the native favicon phase show a warning:
-“The site icon couldn’t be loaded.” The warning retains the attempt's Details
-link. Favicon timeouts do not use the generic page-timeout notification.
+A failed favicon request shows no notification. It is recorded only in the attempt.
 
 When a saved icon reference is remote or its local bytes cannot be read, the
 warning is: “The site icon couldn’t be loaded. Reloading the article will also

@@ -4,7 +4,6 @@ import { errorCode } from "../platform/errors";
 import { isAbortError, type Entry } from "../types";
 import ArticleLoadAttempt from "../utils/ArticleLoadAttempt";
 import ArticleLoadError from "../utils/ArticleLoadError";
-import FaviconLoadError from "../utils/FaviconLoadError";
 import { useErrorSink } from "./useErrorSink";
 
 /** Decode base64 (PDF bytes from the Rust inline-PDF path) into a byte array. */
@@ -22,30 +21,14 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
   const [error, setError] = useState<unknown>(null);
 
   const reportRecoveredTimeout = useCallback(
-    async (
-      attempt: ArticleLoadAttempt,
-      articleUrl: string,
-      signal: AbortSignal
-    ) => {
+    async (attempt: ArticleLoadAttempt, signal: AbortSignal) => {
       if (!attempt.id) return;
       const diagnostic = await platform
         .getArticleDiagnostic(attempt.id)
         .catch(() => null);
       signal.throwIfAborted();
       if (
-        diagnostic?.events.some(
-          (event) =>
-            event.step === "favicon" &&
-            ["warning", "failed"].includes(event.outcome)
-        )
-      ) {
-        pushError(new FaviconLoadError(articleUrl, false, attempt.id));
-      }
-      if (
-        diagnostic?.events.some(
-          (event) =>
-            event.code === "article:timeout" && event.step !== "favicon"
-        )
+        diagnostic?.events.some((event) => event.code === "article:timeout")
       ) {
         pushError(
           new ArticleLoadError(
@@ -94,13 +77,14 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
         const {
           mimeType,
           article: processed,
+          faviconCandidates,
           pdfBase64,
           pdfEntryId,
         } = await attempt.runStep("fetch", () =>
           platform.loadArticle(signal, url, keepOpen, attempt.id)
         );
 
-        await reportRecoveredTimeout(attempt, url, signal);
+        await reportRecoveredTimeout(attempt, signal);
         if (mimeType === "application/pdf") {
           const pdfBytes = pdfBase64
             ? await attempt.runStep("pdf_decode", () =>
@@ -128,7 +112,8 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
               favicon,
             },
             imageData,
-            attempt.id
+            attempt.id,
+            faviconCandidates
           )
         );
 
@@ -179,15 +164,18 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
         ));
       let outcome: "succeeded" | "failed" | "cancelled" = "succeeded";
       try {
-        const { mimeType, article: processed } = await attempt.runStep(
-          "fetch",
-          () => platform.loadArticle(signal, entry.url, keepOpen, attempt.id)
+        const {
+          mimeType,
+          article: processed,
+          faviconCandidates,
+        } = await attempt.runStep("fetch", () =>
+          platform.loadArticle(signal, entry.url, keepOpen, attempt.id)
         );
         signal.throwIfAborted();
         // Native ingestion already persisted the PDF. The Markdown save path
         // would replace it with an article.
         if (mimeType === "application/pdf") return;
-        await reportRecoveredTimeout(attempt, entry.url, signal);
+        await reportRecoveredTimeout(attempt, signal);
         if (!processed)
           throw new Error("The article processor returned no content.");
         const { title, markdown, favicon, imageData } = processed;
@@ -206,7 +194,8 @@ export function useArticles(abortControllerRef: RefObject<AbortController>) {
               favicon,
             },
             imageData,
-            attempt.id
+            attempt.id,
+            faviconCandidates
           )
         );
 

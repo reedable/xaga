@@ -1,6 +1,7 @@
 import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { Entry } from "../types";
 import { useArticles } from "./useArticles";
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     loadArticle: vi.fn(),
     findArticle: vi.fn(),
     createArticle: vi.fn(),
+    saveArticle: vi.fn(),
     readArticle: vi.fn(),
     getArticleDiagnostic: vi.fn(),
   },
@@ -119,10 +121,42 @@ it("does not emit recovered warnings when navigation cancels a pending diagnosti
   });
   controller.current.abort();
   await act(async () => {
-    finish({ events: [{ step: "favicon", outcome: "warning" }] });
+    finish({ events: [{ step: "capture_wait", code: "article:timeout" }] });
     await pending;
   });
   expect(result).toHaveProperty("name", "AbortError");
   expect(mocks.sink.pushError).not.toHaveBeenCalled();
   expect(mocks.platform.createArticle).not.toHaveBeenCalled();
+});
+
+it("saves the page's icon addresses with the article and reports no failed icon", async () => {
+  const faviconCandidates = ["https://example.org/icon.png"];
+  mocks.platform.loadArticle.mockResolvedValue({
+    mimeType: "text/html",
+    article: { title: "Title", markdown: "Body", favicon: null, imageData: {} },
+    faviconCandidates,
+  });
+  mocks.platform.getArticleDiagnostic.mockResolvedValue({
+    events: [
+      {
+        step: "favicon",
+        outcome: "warning",
+        code: "article:favicon-unavailable",
+      },
+    ],
+  });
+  const attempt = {
+    id: "attempt",
+    runStep: async (_step: string, fn: () => unknown) => fn(),
+  } as unknown as NonNullable<Parameters<typeof hook.loadArticle>[2]>;
+  const entry = { id: "entry", url: "https://example.org/article" } as Entry;
+  await act(() => hook.loadArticleByUrl(entry.url, false, attempt));
+  expect(mocks.platform.createArticle.mock.calls[0][4]).toEqual(
+    faviconCandidates
+  );
+  await act(() => hook.loadArticle(entry, false, attempt));
+  expect(mocks.platform.saveArticle.mock.calls[0][4]).toEqual(
+    faviconCandidates
+  );
+  expect(mocks.sink.pushError).not.toHaveBeenCalled();
 });

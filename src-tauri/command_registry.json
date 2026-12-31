@@ -1,7 +1,6 @@
 {
   "loader": [
     "commands::loader_capture::receive_html",
-    "commands::loader_capture::receive_favicon",
     "commands::loader_capture::receive_image",
     "commands::loader_capture::loader_will_unload",
     "commands::loader_capture::loader_page_loaded",

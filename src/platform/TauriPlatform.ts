@@ -866,7 +866,8 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     article: Article,
     imageData: Record<string, string> = {},
-    diagnosticId?: string
+    diagnosticId?: string,
+    faviconCandidates: string[] = []
   ): Promise<Article> {
     const invoker = decorate(documentSave("entry", article.id))
       .with(abortable, { signal })
@@ -883,6 +884,7 @@ export class TauriPlatform implements Platform {
       favicon: article.favicon,
       markdown: article.content,
       imageData,
+      faviconCandidates,
     });
 
     return ArticleSchema.parse(result);
@@ -1015,7 +1017,8 @@ export class TauriPlatform implements Platform {
     signal: AbortSignal,
     article: Omit<Article, "id" | "createdAt" | "__kind" | "isFavorite">,
     imageData: Record<string, string> = {},
-    diagnosticId?: string
+    diagnosticId?: string,
+    faviconCandidates: string[] = []
   ): Promise<Article> {
     const invoker = decorate(invoke)
       .with(abortable, { signal })
@@ -1031,6 +1034,7 @@ export class TauriPlatform implements Platform {
       favicon: article.favicon,
       markdown: article.content,
       imageData,
+      faviconCandidates,
     });
 
     return ArticleSchema.parse(result);

@@ -99,18 +99,30 @@ bytes as a top-level document has the same protections.
 
 Favicons are shared, extensionless resources keyed by normalized source URL under
 `metadata/favicons/`. The toolbar renders them as local image data, never as inline markup
-or a remote URL. Opening a cached article performs no favicon request. A remote
-load of a new or refreshed article reacquires its current icon when both image
-permissions are enabled. Successful
-validation atomically replaces the shared resource, while failure preserves the
-cached bytes. Read-only instances can display but not replace shared resources.
+or a remote URL. Opening a cached article performs no favicon request.
 
-Favicon acquisition remains independent per article load; there is no shared
-in-flight request registry. Xaga's article loading is user-driven, cached reads
-do not reacquire icons, and navigation cancels the previous load. Brief overlap
-is possible, but no recurring duplicate-fetch cost has been established for
-that workflow. Shared favicon writes are atomic. Add request coalescing only if
-observed duplicate acquisition warrants its cancellation and lifecycle complexity.
+When a load saves an article, its icon is the first of the page's
+[icon candidates](fetching_remote_content.md) that the library can display. Xaga
+requests an icon only after that save, and only when both image permissions are
+enabled and the library is writable:
+
+- A saved icon whose last successful request was in the last 30 days is not requested,
+  including by **Reload this page**.
+- An older saved icon is used at once, then requested.
+- If the library has none of the candidates, they are requested in order until one
+  succeeds. The article then gets a reference to it.
+
+A successful request atomically replaces the shared file, even with the same bytes, so
+the file's modification date records that request. The icon's age needs no other
+metadata. A failed request changes neither the file nor the reference, so the next load
+that uses the icon tries again. Read-only instances can display but not replace shared
+resources.
+
+Articles that need the same address while it is being requested share the request
+(`FaviconRequests` in `src-tauri/src/commands/articles.rs`), and each saves the icon for
+itself. Navigation does not cancel it, because the article load is already over.
+`favicon:changed` reports a new image or reference, and the toolbar reads the icon again
+if the open article uses it.
 
 The existing account setting `load_remote_image` stores **Save article images for
 offline viewing**. The separate `remote_images_allowed` setting stores **Load

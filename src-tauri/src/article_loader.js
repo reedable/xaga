@@ -219,10 +219,9 @@ function __xagaFetchImages() {
 // Favicon. Only the URL is resolved here — the bytes cannot be read from this
 // document, because a favicon is usually served from a CDN host that sends no
 // Access-Control-Allow-Origin and every in-page readback (fetch, XHR, canvas)
-// requires it. Rust navigates this same webview to the URL instead; the
-// resulting image document is same-origin with the image, so the branch at the
-// bottom of this file can read it off a canvas. See the loader-navigation
-// section of docs/architecture/security/fetching_remote_content.md.
+// requires it. After the article is saved, Rust opens the URL in its own image
+// loader if the library needs the icon. See
+// docs/architecture/security/fetching_remote_content.md.
 // ---------------------------------------------------------------------------
 function __xagaFaviconCandidates() {
   var candidates = [];
@@ -272,7 +271,7 @@ function __xagaFaviconCandidates() {
   ).slice(0, 8);
 }
 
-/** True when this document is the favicon itself, not an article. */
+/** True when this document is an image, not an article. */
 function __xagaIsImageDocument() {
   return (document.contentType || "").indexOf("image/") === 0;
 }
@@ -302,8 +301,6 @@ window.__xagaCaptureOnTimeout = function () {
         id: window.__LOADER_ID__,
         html: mimeType === "application/pdf" ? "" : __xagaSnapshotHtml(),
         mimeType: mimeType,
-        favicon: null,
-        faviconData: null,
       })
       .catch(function () {
         __xagaDiagnostic("ipc_failed");
@@ -327,37 +324,15 @@ window.__captureAndClose = function () {
     window.__TAURI_INTERNALS__.invoke("capture_and_close_loader", {
       html: __xagaSnapshotHtml(),
       mimeType: mimeType,
-      // URL only: this window is visible and the user may be browsing it,
-      // so it is never navigated away to read the favicon's bytes.
-      favicon: __xagaFaviconCandidates()[0] || null,
-      faviconData: null,
     });
   });
 };
 
-// ---------------------------------------------------------------------------
-// Favicons and recovery acquire original bytes and share native validation.
-// Favicon thumbnailing happens only after that boundary.
 var __xagaImageSent = false;
-function __xagaCaptureFavicon() {
-  __xagaDiagnostic("favicon_started");
-  return __xagaCaptureImage();
-}
-
-if (
-  __XAGA_FETCH_IMAGES__ &&
-  __xagaIsImageDocument() &&
-  !window.__LOADER_IMAGE_ONLY__
-) {
-  if (document.readyState === "complete") __xagaCaptureFavicon();
-  else window.addEventListener("load", __xagaCaptureFavicon);
-}
-
 function __xagaStartCapture() {
   if (__xagaLoadHandled) return;
   __xagaLoadHandled = true;
   __xagaDiagnostic("page_loaded");
-  // Favicon documents are handled above; none of the article capture applies.
   if (window.__LOADER_IMAGE_ONLY__) {
     __xagaCaptureImage();
     return;
@@ -414,11 +389,7 @@ function __xagaStartCapture() {
               id: window.__LOADER_ID__,
               html: html,
               mimeType: mimeType,
-              // URL only. On the hidden single-shot path Rust navigates
-              // this window to it next and the bytes come back through
-              // receive_favicon; other paths keep the URL and no bytes.
               faviconCandidates: faviconCandidates,
-              faviconData: null,
             })
             .then(function (consumed) {
               // For subsequent page loads (consumed=false), the pending request
@@ -539,14 +510,10 @@ async function __xagaCaptureImage() {
     /* A failed resource remains unavailable, never a canvas substitute. */
   }
   try {
-    await window.__TAURI_INTERNALS__.invoke(
-      window.__LOADER_IMAGE_ONLY__ ? "receive_image" : "receive_favicon",
-      {
-        id: window.__LOADER_ID__,
-        dataUri: dataUri,
-        reason: dataUri ? null : "image-unreadable",
-      }
-    );
+    await window.__TAURI_INTERNALS__.invoke("receive_image", {
+      id: window.__LOADER_ID__,
+      dataUri: dataUri,
+    });
   } catch (_) {
     __xagaDiagnostic("ipc_failed");
   }

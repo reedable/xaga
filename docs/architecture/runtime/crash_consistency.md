@@ -55,9 +55,13 @@ the next run.
   shadowed by canonical Markdown. The library writer removes unreferenced
   shared files only after a complete scan with no overlapping article save.
   The writer excludes new article saves while it removes those files.
-  Local reads do not fetch resources. Remote article
-  loads reacquire favicons for offline use when both image permissions are on.
-  Read-only instances cannot replace them. Delete the
+  Local reads do not fetch resources. A favicon that the library lacks, or that was
+  last requested more than 30 days ago, is
+  [requested after its article is saved](../security/handling_persisted_content.md#images-in-summaries-and-bodies).
+  `save_favicon` then writes the file before the article's reference, in the Entry's
+  lane. A crash before that write leaves an article without an icon, or with the old one,
+  and the next load that uses the icon requests it. Read-only instances cannot replace
+  favicons. Delete the
   Entry `.md` before its image directory (`save_article` and `persistence::images`).
 - **Smart Folder definition and favorite:** a journal precedes the two writes, so
   an interrupted creation or removal is finished on the next writable startup or

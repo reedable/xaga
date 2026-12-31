@@ -102,7 +102,6 @@ fn loader_authority_remains_the_reviewed_callbacks() {
     let mut expected = vec![
         "add_loader_diagnostic_event",
         "receive_html",
-        "receive_favicon",
         "receive_image",
         "loader_will_unload",
         "loader_page_loaded",

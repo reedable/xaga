@@ -92,7 +92,7 @@ export default function ErrorSinkProvider({
         reportedIcons.current.add(e.articleUrl);
       }
       const diagnosticId =
-        e instanceof ArticleLoadError || favicon
+        e instanceof ArticleLoadError
           ? e.diagnosticId || null
           : isAppError(e)
             ? (e.diagnosticId ?? null)

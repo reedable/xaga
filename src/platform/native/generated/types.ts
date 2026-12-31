@@ -419,7 +419,7 @@ export type ArticleDiagnostic = { id: string, startedAtMs: number, mode: string,
 
 export type ErrorConsoleSnapshot = { groups: Array<{ id: string, count: number, firstAt: number, lastAt: number, truncated: boolean, code: string, operation: string | null, target: string | null, message: string, severity: "error" | "warning", detail: string, diagnosticId: string | null, feedFailure: { id: string, title: string, code: string, message: string, } | null, }>, selectedId: string | null, revision: number, };
 
-export type ProcessorCapture = { useDeclaredFavicon: boolean, url: string, html: string, favicon: { url: string, dataUri: string, } | null, };
+export type ProcessorCapture = { useDeclaredFavicon: boolean, url: string, html: string, };
 
 export type FeedHtml = { 
 /**
@@ -436,6 +436,10 @@ export type ProcessorInput = { "kind": "article" } & ProcessorCapture | { "kind"
 export type ProcessedArticle = { title: string, markdown: string, favicon: string | null, imageData: Record<string, string>, };
 
 export type LoadArticleResult = { mimeType: string, article: ProcessedArticle | null, 
+/**
+ * Addresses of the page's icons, best first, for the command that saves the article.
+ */
+faviconCandidates: Array<string>, 
 /**
  * Base64-encoded validated PDF bytes for inline viewing.
  */

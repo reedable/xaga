@@ -420,8 +420,7 @@ fn main() {
     context.config_mut().app.windows.clear();
     let capture_passed = completed.clone();
     let app = tauri::Builder::default().invoke_handler(move |invoke| {
-        if matches!(invoke.message.command(), "receive_image" | "receive_favicon") {
-            assert_eq!(invoke.message.command(), if content_image { "receive_image" } else { "receive_favicon" });
+        if invoke.message.command() == "receive_image" {
             use base64::Engine;
             let tauri::ipc::InvokeBody::Json(body) = invoke.message.payload() else { panic!("JSON required"); };
             let data = body["dataUri"].as_str().expect("image bytes must arrive");
@@ -487,7 +486,7 @@ fn main() {
         let expected_download = format!("{origin}/icon-bytes");
         let window = WebviewWindowBuilder::new(app, "loader-smoke", WebviewUrl::External(initial_url))
             .initialization_script(if image_document { format!(
-                "window.__LOADER_IMAGE_ONLY__={content_image};window.__LOAD_REMOTE_IMAGE__=true;window.__LOADER_ID__='smoke';\n{}",
+                "window.__LOADER_IMAGE_ONLY__=true;window.__LOAD_REMOTE_IMAGE__=true;window.__LOADER_ID__='smoke';\n{}",
                 include_str!("../src/article_loader.js")
             ) } else { String::new() })
             .visible(visible)

@@ -22,13 +22,13 @@ objects and attempt calls through its regular IPC surface. It cannot access the
 isolated handler or supply the private authorization value. On other platforms,
 loader callbacks use the existing Tauri bridge and window-label policy.
 
-Add or remove a command in the registry, not generated files or a separate handler list. Review its classification and, independently, whether it belongs in the library-write check. `src-tauri/tests/loader_acl.rs` exercises every registered command and an unknown command across loader, trusted, and unknown windows, with HTTP, HTTPS, app-local, file, and data origins. It tests Tauri's ACL alone and in combination with the production window-label check. A separate assertion lists the seven reviewed loader callbacks; expanding the loader command allowlist requires an explicit test change. An empty loader capability blocks capture and diagnostic IPC, producing a timeout even when navigation finishes successfully.
+Add or remove a command in the registry, not generated files or a separate handler list. Review its classification and, independently, whether it belongs in the library-write check. `src-tauri/tests/loader_acl.rs` exercises every registered command and an unknown command across loader, trusted, and unknown windows, with HTTP, HTTPS, app-local, file, and data origins. It tests Tauri's ACL alone and in combination with the production window-label check. A separate assertion lists the six reviewed loader callbacks; expanding the loader command allowlist requires an explicit test change. An empty loader capability blocks capture and diagnostic IPC, producing a timeout even when navigation finishes successfully.
 
 ## Loader callback ownership
 
 Native loader creation registers the original source URL against its window label in `LoaderSessions`; destruction removes it. This session outlives the first capture for visible loaders. `loader_will_unload`, `loader_page_loaded`, and `capture_and_close_loader` require a registered invoking window, read its current URL from the native webview, and refuse non-HTTP(S) locations. They accept no target label or attribution URL from JavaScript. The close callback closes only its invoking window and computes `samePage` from the native original and current URLs. HTML and other captured content remain untrusted and follow the normal sanitization path; native attribution does not establish the truth of page-supplied content.
 
-`receive_html`, `receive_favicon`, and `receive_image` retain their invoking-window/request-ID ownership checks. Loader diagnostics derive the request ID from the invoking window. Callback regression tests supply forged identity fields and verify native attribution and rejection after session removal; these tests use Tauri's mock runtime and do not replace a native webview smoke test.
+`receive_html` and `receive_image` retain their invoking-window/request-ID ownership checks. Loader diagnostics derive the request ID from the invoking window. Callback regression tests supply forged identity fields and verify native attribution and rejection after session removal; these tests use Tauri's mock runtime and do not replace a native webview smoke test.
 
 The local `article_processor-*` webview has only
 `read_processor_capture`, `receive_processed_article`, and `receive_sanitized_feed`.
@@ -53,7 +53,7 @@ reads its Markdown, checks its resource reference, and validates the bytes.
 `open_stored_pdf` uses the same lookup and validates the bytes again before
 opening. The renderer supplies an Entry ID or source URL. `cancel_article_load`
 is also trusted-only: it cancels the diagnostic attempt, removes matching pending
-captures, and destroys their loader windows. The seven remote loader callbacks do
+captures, and destroys their loader windows. The six remote loader callbacks do
 not gain access to these operations. PDF writes occur inside `load_article` using
 the writer captured with the active library; no writer means a read-only error.
 

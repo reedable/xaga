@@ -98,41 +98,36 @@ describe("article error details", () => {
   });
 });
 
-it.each([false, true])(
-  "shows favicon warning without claiming article failure (remedy=%s)",
-  async (retry) => {
-    let push: (error: unknown) => void = () => {};
-    function Capture() {
-      const nextPush = useErrorSink().pushError;
-      useEffect(() => {
-        push = nextPush;
-      }, [nextPush]);
-      return null;
-    }
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const root = createRoot(container);
-    mounted.push(root);
-    await act(() =>
-      root.render(
-        <ErrorSinkProvider>
-          <Capture />
-        </ErrorSinkProvider>
-      )
-    );
-    const failure = new FaviconLoadError("https://example.org/article", retry);
-    await act(() => push(failure));
-    const alert = document.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain(failure.message);
-    expect(alert?.getAttribute("data-severity")).toBe("warning");
-    expect(alert?.textContent).toContain(failure.message);
-    // A second notification for the same article must not replace the first.
-    await act(() =>
-      push(new FaviconLoadError("https://example.org/article", !retry))
-    );
-    expect(alert?.textContent).toContain(failure.message);
+it("shows favicon warning without claiming article failure", async () => {
+  let push: (error: unknown) => void = () => {};
+  function Capture() {
+    const nextPush = useErrorSink().pushError;
+    useEffect(() => {
+      push = nextPush;
+    }, [nextPush]);
+    return null;
   }
-);
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  mounted.push(root);
+  await act(() =>
+    root.render(
+      <ErrorSinkProvider>
+        <Capture />
+      </ErrorSinkProvider>
+    )
+  );
+  const failure = new FaviconLoadError("https://example.org/article");
+  await act(() => push(failure));
+  const alert = document.querySelector('[role="alert"]');
+  expect(alert?.textContent).toContain(failure.message);
+  expect(alert?.getAttribute("data-severity")).toBe("warning");
+  expect(alert?.textContent).toContain(failure.message);
+  // A second notification for the same article must not replace the first.
+  await act(() => push(new FaviconLoadError("https://example.org/article")));
+  expect(alert?.textContent).toContain(failure.message);
+});
 
 it("shows native network errors through the existing sink and diagnostic action", async () => {
   let deliver: (error: unknown) => void = () => {};
@@ -244,7 +239,12 @@ it("queues concurrent errors, retains diagnostic identity through Details, and t
         detail: "",
         diagnosticId: "first",
       });
-      push(new FaviconLoadError("https://example.org", false, "second"));
+      push({
+        code: "app:error",
+        message: "Second failure",
+        detail: "",
+        diagnosticId: "second",
+      });
     });
     await act(() => vi.advanceTimersByTimeAsync(10000));
     expect(alert().textContent).toContain("First failure");
@@ -270,7 +270,7 @@ it("queues concurrent errors, retains diagnostic identity through Details, and t
         )!
         .click()
     );
-    expect(alert().getAttribute("data-severity")).toBe("warning");
+    expect(alert().textContent).toContain("Second failure");
     await act(() =>
       [...alert().querySelectorAll("button")]
         .find((b) => b.getAttribute("data-testid") === "diagnostic-details")!
@@ -420,16 +420,13 @@ it("retains accepted errors, suppresses aborts and duplicate favicons, and opens
   );
   await act(() => {
     push(new DOMException("fixture cancellation", "AbortError"));
-    push(
-      new FaviconLoadError("https://fixture.test/article", false, "attempt")
-    );
-    push(new FaviconLoadError("https://fixture.test/article", true));
+    push(new FaviconLoadError("https://fixture.test/article"));
+    push(new FaviconLoadError("https://fixture.test/article"));
   });
   expect(retain).toHaveBeenCalledOnce();
   expect(retain.mock.calls[0]).toEqual([
     expect.objectContaining({
       target: "https://fixture.test/article",
-      diagnosticId: "attempt",
     }),
   ]);
   await act(() =>

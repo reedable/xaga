@@ -403,6 +403,44 @@ pub(crate) fn extract_shared_favicon(
     Some((hash, image.bytes))
 }
 
+/// How long a saved favicon is used before it is requested again.
+const FAVICON_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 60 * 60);
+
+pub struct SavedFavicon {
+    pub url: String,
+    /// The last successful request was within `FAVICON_MAX_AGE`.
+    pub is_recent: bool,
+}
+
+/// Returns the first of `urls` whose favicon the library has. Every successful request
+/// rewrites the file, so its modification date is the date of the last one.
+pub async fn find_saved_favicon(library_dir: &Path, urls: &[String]) -> Option<SavedFavicon> {
+    let engine = base64::engine::general_purpose::STANDARD;
+    for url in urls {
+        let Ok(normalized) = crate::util::normalize_url(url) else {
+            continue;
+        };
+        let hash = crate::util::url_hash12(&normalized);
+        // The app cannot display an unreadable file, so it counts as missing.
+        if resolve_favicon_ref(library_dir, &hash, &engine, &mut 0)
+            .await
+            .is_none()
+        {
+            continue;
+        }
+        let modified = tokio::fs::metadata(crate::library::favicon_path(library_dir, &hash))
+            .await
+            .and_then(|metadata| metadata.modified());
+        return Some(SavedFavicon {
+            url: url.clone(),
+            // A date in the future has no age.
+            is_recent: modified
+                .is_ok_and(|date| date.elapsed().unwrap_or_default() < FAVICON_MAX_AGE),
+        });
+    }
+    None
+}
+
 /// Atomically replaces the cached bytes for one favicon URL identity.
 pub(crate) async fn write_shared_favicon(
     library_dir: &Path,
@@ -960,6 +998,40 @@ mod tests {
         // The re-save path: a second save must not re-hash an existing ref.
         assert!(extract_favicon("../images/e1/4f2a91c3e0b7", &HashMap::new()).is_none());
         assert!(extract_favicon("data:image/png;base64,AAAA", &HashMap::new()).is_none());
+    }
+
+    #[tokio::test]
+    async fn finds_the_first_favicon_that_the_library_can_display() {
+        let tmp = tempfile::tempdir().unwrap();
+        let urls = ["missing", "unreadable", "saved", "other"]
+            .map(|name| format!("https://x.test/{name}.png"));
+        assert!(find_saved_favicon(tmp.path(), &urls).await.is_none());
+        let file = |url: &str| {
+            let hash = crate::util::url_hash12(&crate::util::normalize_url(url).unwrap());
+            crate::library::favicon_path(tmp.path(), &hash)
+        };
+        std::fs::create_dir_all(crate::library::favicons_dir(tmp.path())).unwrap();
+        std::fs::write(file(&urls[1]), "not an image").unwrap();
+        std::fs::write(file(&urls[2]), b"GIF89a").unwrap();
+        std::fs::write(file(&urls[3]), b"GIF89a").unwrap();
+
+        let day = std::time::Duration::from_secs(24 * 60 * 60);
+        let now = std::time::SystemTime::now();
+        for (date, is_recent) in [
+            (now - day * 29, true),
+            (now - day * 31, false),
+            (now + day, true),
+        ] {
+            std::fs::File::options()
+                .write(true)
+                .open(file(&urls[2]))
+                .unwrap()
+                .set_modified(date)
+                .unwrap();
+            let saved = find_saved_favicon(tmp.path(), &urls).await.unwrap();
+            assert_eq!(saved.url, urls[2]);
+            assert_eq!(saved.is_recent, is_recent);
+        }
     }
 
     #[tokio::test]

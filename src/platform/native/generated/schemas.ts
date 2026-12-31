@@ -549,11 +549,7 @@ export const errorConsoleSnapshotSchema = z.object({
 export const processorCaptureSchema = z.object({
     useDeclaredFavicon: z.boolean(),
     url: z.string(),
-    html: z.string(),
-    favicon: z.object({
-        url: z.string(),
-        dataUri: z.string()
-    }).nullable()
+    html: z.string()
 });
 
 export const feedHtmlSchema = z.object({
@@ -577,6 +573,7 @@ export const processedArticleSchema = z.object({
 export const loadArticleResultSchema = z.object({
     mimeType: z.string(),
     article: processedArticleSchema.nullable(),
+    faviconCandidates: z.array(z.string()),
     pdfBase64: z.string().nullable(),
     pdfEntryId: z.string().optional()
 });

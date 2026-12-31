@@ -9,8 +9,7 @@ use crate::loader_redirects::{RedirectCap, TOO_MANY_REDIRECTS, TOO_MANY_REDIRECT
 
 /// What one loader window captured. A struct rather than a tuple because the
 /// loader is the only context permitted to fetch remote content: anything the
-/// app must not fetch later has to travel back on this payload. The favicon
-/// bytes ride here alongside the page HTML for exactly that reason.
+/// app must not fetch later has to travel back on this payload.
 #[derive(Debug, Default)]
 pub struct LoaderCapture {
     pub(crate) model_file: Option<crate::resource_download::StagedFile>,
@@ -19,10 +18,7 @@ pub struct LoaderCapture {
     pub download_error: Option<String>,
     pub mime_type: String,
     pub html: String,
-    /// The URL the loader resolved the favicon from, if it found one.
-    pub favicon: Option<String>,
-    /// That favicon's bytes as a `data:` URI, if the fetch succeeded.
-    pub favicon_data: Option<String>,
+    /// Addresses of the page's icons, best first. Empty if the load may not save them.
     pub(crate) favicon_candidates: Vec<String>,
     /// Set for a visible article load, whose window can still load the article
     /// after a page that has none, such as a bot check.
@@ -108,13 +104,6 @@ pub struct PendingRequest {
     pub attempt: ArticleLoadAttempt,
     pub diagnostic_event_count: usize,
     pub download_active: bool,
-    /// Set while the window is being navigated to the favicon to read its bytes:
-    /// the article HTML is already captured and waiting here for the favicon to
-    /// arrive (or fail) before the capture is completed. `None` at every other
-    /// moment.
-    pub partial: Option<LoaderCapture>,
-    /// Native URL of the article whose HTML is already captured.
-    pub(super) favicon_source: Option<tauri::Url>,
     /// Addresses of the article, set once a visible load has delivered a capture.
     /// Only a capture from one of them can complete this request: the user can
     /// browse elsewhere in the window.
@@ -252,9 +241,9 @@ pub(super) fn easyprivacy_rules(enabled: bool) -> Result<Option<RuleList>, Strin
     Ok(None)
 }
 
-/// `max_redirects` limits the redirects before the first page starts loading,
-/// in this load and in each favicon candidate it tries. `None` sets no limit;
-/// only model downloads, which do not navigate the webview, use it.
+/// `max_redirects` limits the redirects before the first page starts loading.
+/// `None` sets no limit; only model downloads, which do not navigate the webview,
+/// use it.
 pub async fn load_via_webview(
     app: &AppHandle,
     pending: &PendingRequests,
@@ -274,8 +263,7 @@ pub async fn load_via_webview(
     attempt: ArticleLoadAttempt,
 ) -> Result<LoaderCapture, String> {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
-    let use_easyprivacy = matches!(&rules, Ok(Some(_)));
-    let mut capture = load_one(
+    load_one(
         app,
         pending,
         url,
@@ -291,75 +279,64 @@ pub async fn load_via_webview(
         rules,
         allowed_domains,
         named_stores_supported,
-        proxy.clone(),
+        proxy,
+        attempt,
+    )
+    .await
+}
+
+/// Requests one site icon in its own hidden image loader. Returns its prepared bytes as
+/// a `data:` URI, or `None` after recording why the icon is unavailable.
+pub(crate) async fn load_favicon(
+    app: &AppHandle,
+    pending: &PendingRequests,
+    url: &str,
+    timeout_secs: u64,
+    max_redirects: u32,
+    indexed_db_allowed: bool,
+    rules: Result<Option<RuleList>, String>,
+    proxy: Arc<xaga_core::network_proxy::ScopedProxy>,
+    attempt: ArticleLoadAttempt,
+) -> Option<String> {
+    attempt.add_started_event("favicon");
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(timeout_secs);
+    let resource = load_one(
+        app,
+        pending,
+        url,
+        deadline,
+        Some(max_redirects),
+        true,
+        false,
+        LoaderPurpose::Image,
+        true,
+        true,
+        false,
+        indexed_db_allowed,
+        rules,
+        &[],
+        false,
+        proxy,
         attempt.clone(),
     )
-    .await?;
-
-    let candidates = std::mem::take(&mut capture.favicon_candidates);
-    if candidates.len() <= 1 {
-        return Ok(capture);
+    .await;
+    if let Some(data) = resource.ok().and_then(|resource| resource.image_data)
+        && let Ok(Ok(data)) = tauri::async_runtime::spawn_blocking(move || {
+            crate::resource_download::prepare_favicon(data)
+        })
+        .await
+    {
+        attempt.add_succeeded_event("favicon");
+        return Some(data);
     }
-
-    let mut candidates = candidates.into_iter().peekable();
-    while let Some(candidate) = candidates.next() {
-        if attempt.is_cancelled() || tokio::time::Instant::now() >= deadline {
-            break;
-        }
-        let candidate_deadline = if candidates.peek().is_some() {
-            let now = tokio::time::Instant::now();
-            now + deadline.saturating_duration_since(now) / (candidates.len() as u32 + 1)
-        } else {
-            deadline
-        };
-        attempt.add_started_event("favicon");
-        let resource = load_one(
-            app,
-            pending,
-            &candidate,
-            candidate_deadline,
-            max_redirects,
-            true,
-            false,
-            LoaderPurpose::Image,
-            true,
-            true,
-            false,
-            indexed_db_allowed,
-            easyprivacy_rules(use_easyprivacy),
-            &[],
-            false,
-            proxy.clone(),
-            attempt.clone(),
-        )
-        .await;
-        if let Some(data) = resource.ok().and_then(|resource| resource.image_data)
-            && let Ok(Ok(Ok(data))) = tokio::time::timeout_at(
-                deadline,
-                tauri::async_runtime::spawn_blocking(move || {
-                    crate::resource_download::prepare_favicon(data)
-                }),
-            )
-            .await
-        {
-            capture.favicon = Some(candidate);
-            capture.favicon_data = Some(data);
-            attempt.add_succeeded_event("favicon");
-            break;
-        }
-        attempt.add_event(
-            "native",
-            "favicon",
-            ArticleDiagnosticOutcome::Warning,
-            "article:favicon-unavailable",
-            "favicon candidate did not return usable bytes",
-        );
-    }
-
-    if attempt.is_cancelled() {
-        return Err("load cancelled".into());
-    }
-    Ok(capture)
+    attempt.add_event(
+        "native",
+        "favicon",
+        ArticleDiagnosticOutcome::Warning,
+        "article:favicon-unavailable",
+        "favicon request did not return usable bytes",
+    );
+    None
 }
 
 async fn load_one(
@@ -368,7 +345,7 @@ async fn load_one(
     url: &str,
     deadline: tokio::time::Instant,
     max_redirects: Option<u32>,
-    favicon_retry: bool,
+    is_favicon: bool,
     keep_open: bool,
     purpose: LoaderPurpose,
     remote_images_allowed: bool,
@@ -396,7 +373,7 @@ async fn load_one(
     attempt.add_started_event("url_validation");
     let parsed: tauri::Url = url.parse().map_err(|e| format!("invalid URL: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        if !favicon_retry {
+        if !is_favicon {
             attempt.add_failed_event(
                 "url_validation",
                 "article:scheme",
@@ -443,8 +420,6 @@ async fn load_one(
             attempt: attempt.clone(),
             diagnostic_event_count: 0,
             download_active: false,
-            partial: None,
-            favicon_source: None,
             follow_up_pages: None,
         },
     );
@@ -773,7 +748,7 @@ async fn load_one(
             if let Some(window) = app.get_webview_window(&label) {
                 let _ = window.destroy();
             }
-            if !favicon_retry {
+            if !is_favicon {
                 attempt.add_failed_event(
                     &attempt.get_last_step(),
                     "article:webview-create",
@@ -835,7 +810,7 @@ async fn load_one(
             // WebKit leaves the window without a page, so there is nothing to capture.
             let _ = loader.destroy();
             downloads.cancel();
-            if favicon_retry {
+            if is_favicon {
                 attempt.add_event(
                     "native",
                     "favicon",
@@ -854,12 +829,12 @@ async fn load_one(
         }
     };
     if result.is_err() {
-        let has_partial = pending
+        let is_downloading = pending
             .lock()
             .map_err(|e| e.to_string())?
             .get(&id)
-            .is_some_and(|request| request.partial.is_some() || request.download_active);
-        if !has_partial && !is_model && !favicon_retry {
+            .is_some_and(|request| request.download_active);
+        if !is_downloading && !is_model && !is_favicon {
             attempt.add_failed_event(
                 "capture_wait",
                 "article:timeout",
@@ -880,12 +855,6 @@ async fn load_one(
     let had_download = request
         .as_ref()
         .is_some_and(|request| request.download_active);
-    if result.is_err() {
-        if let Some(capture) = recover_favicon_timeout(request, &attempt) {
-            result = Ok(Ok(capture));
-        }
-    }
-
     if !keep_open
         || had_download
         || matches!(&result, Ok(Ok(c)) if c.pdf_bytes.is_some() || c.download_error.is_some())
@@ -904,7 +873,7 @@ async fn load_one(
             Ok(capture)
         }
         Ok(Err(_)) => {
-            if !favicon_retry {
+            if !is_favicon {
                 attempt.add_failed_event(
                     "capture_delivery",
                     "article:channel-closed",
@@ -917,7 +886,7 @@ async fn load_one(
             if is_model {
                 return Err("search model download timed out".into());
             }
-            if favicon_retry {
+            if is_favicon {
                 return Err("favicon candidate timed out".into());
             }
             let step = attempt.get_last_step();
@@ -933,55 +902,6 @@ async fn wait_for_refused_redirect(cap: Option<&RedirectCap>) {
     match cap {
         Some(cap) => cap.refused().await,
         None => std::future::pending().await,
-    }
-}
-
-fn recover_favicon_timeout(
-    request: Option<PendingRequest>,
-    attempt: &ArticleLoadAttempt,
-) -> Option<LoaderCapture> {
-    let capture = request?.partial?;
-    attempt.add_event(
-        "native",
-        "favicon",
-        ArticleDiagnosticOutcome::Warning,
-        "article:timeout",
-        "article HTML received; favicon did not finish before deadline",
-    );
-    Some(capture)
-}
-
-#[cfg(test)]
-mod diagnostic_tests {
-    use super::*;
-    use crate::article_diagnostics::ArticleDiagnostics;
-    #[test]
-    fn favicon_timeout_preserves_captured_article() {
-        let attempt = ArticleDiagnostics::default().create_attempt("load");
-        let (tx, _rx) = oneshot::channel();
-        let request = PendingRequest {
-            tx,
-            keep_open: false,
-            acquire_images: true,
-            purpose: LoaderPurpose::Article,
-            attempt: attempt.clone(),
-            diagnostic_event_count: 0,
-            download_active: false,
-            partial: Some(LoaderCapture {
-                html: "original article".into(),
-                mime_type: "text/html".into(),
-                ..Default::default()
-            }),
-            favicon_source: None,
-            follow_up_pages: None,
-        };
-        let recovered = recover_favicon_timeout(Some(request), &attempt).unwrap();
-        assert_eq!(recovered.html, "original article");
-        assert!(!attempt.is_failure_recorded());
-        let report = serde_json::to_value(attempt.get_diagnostic()).unwrap();
-        assert_eq!(report["events"][0]["outcome"], "warning");
-        assert_eq!(report["events"][0]["step"], "favicon");
-        assert!(recover_favicon_timeout(None, &attempt).is_none());
     }
 }
 
