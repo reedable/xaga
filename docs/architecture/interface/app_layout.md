@@ -168,6 +168,20 @@ selector shows its name or an icon by the width of what holds it, through the `a
 moved buttons are new elements, so an open menu or popover closes.
 `e2e/toolbar-rows.spec.ts` checks each layout.
 
+## Article context menu in the reading pane
+
+A secondary click on blank space in the open article opens a menu of the toolbar's
+actions at the pointer. `Toolbar.tsx` renders it from the same state and handlers as its
+controls, so an item is absent when the toolbar does not offer its control and disabled
+when that control is. `EntityView` holds the menu (`useRowContextMenu`), and closing it
+returns focus to the article.
+
+Selected text, links, images, video, and audio keep the system's menu, which has actions
+such as **Copy** and **Look Up**. WebKit selects the word under the pointer before the
+`contextmenu` event, so a click on a word counts as selected text. The article's own script
+decides which menu opens and sends the pointer's position to `HtmlReader`. The PDF viewer
+keeps its system menu.
+
 ## Drag and drop
 
 The main window sets `dragDropEnabled` to `false`. Tauri's own handler would otherwise

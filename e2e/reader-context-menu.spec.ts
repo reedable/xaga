@@ -25,7 +25,7 @@ async function rightClickBlank(page: Page) {
     .locator("html")
     .evaluate(
       (_, { x, y }) => document.elementFromPoint(x, y)?.tagName,
-      margin,
+      margin
     );
   expect(["HTML", "BODY"]).toContain(tag);
   await page
@@ -55,7 +55,7 @@ async function watchSystemMenu(page: Page) {
   await root.evaluate((html) =>
     window.addEventListener("contextmenu", (event) => {
       html.dataset.systemMenu = String(!event.defaultPrevented);
-    }),
+    })
   );
   return root;
 }
@@ -114,7 +114,7 @@ test("the menu's actions do what the Toolbar's do", async ({ page }) => {
   await expect(item(page, "forward")).toBeDisabled();
   await item(page, "back").click();
   await expect(reader(page).getByRole("heading", { level: 1 })).toHaveText(
-    garden,
+    garden
   );
 
   const selector = page.getByTestId("article-view");
@@ -163,7 +163,7 @@ test("a read-only library disables what the Toolbar disables", async ({
   await control(
     page.getByRole("dialog"),
     "button",
-    "continue-read-only",
+    "continue-read-only"
   ).click();
   await waitForCaptureReady(page);
   await openArticle(page, garden);

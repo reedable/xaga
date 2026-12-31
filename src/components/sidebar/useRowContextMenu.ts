@@ -115,6 +115,8 @@ export function useRowContextMenu<T = undefined>() {
 
   return {
     bind,
+    /** Opens the menu for an event that `bind` cannot receive, as from an iframe. */
+    open: setOpened,
     opened,
     /** What the menu last opened for, kept after it closes. Render from this. */
     latestValue: latest?.value,

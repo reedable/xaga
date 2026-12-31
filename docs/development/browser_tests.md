@@ -143,6 +143,11 @@ window buttons in a drawer down to 320 pixels. It checks that they clear the res
 window-button space, that Reload stays with the address, that an open menu closes when
 its button moves, and that Restore takes their place in Trash.
 
+`e2e/reader-context-menu.spec.ts` right-clicks blank space in an open article. It checks the
+menu's position and items, going back, the view, read status, the bookmark popover, Trash,
+a read-only library, and focus return. It also checks that selected text, links, and images
+keep the system's menu. The browser cannot show the macOS menus.
+
 `e2e/focus-rings.spec.ts` moves focus by keyboard to a Sidebar section header, a
 chosen tag in the library filter, and an article's tags, and checks that each draws
 the focus ring. It covers both themes in the Sidebar, checks that a click draws no

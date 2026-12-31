@@ -43,6 +43,7 @@ import {
 } from "../../types";
 import ArticleLoadAttempt from "../../utils/ArticleLoadAttempt";
 import cx from "../../utils/cx";
+import type { RowContextMenu } from "../sidebar/useRowContextMenu";
 import css from "./ArticleReader.module.css";
 import { HtmlReader } from "./HtmlReader";
 
@@ -61,6 +62,7 @@ interface ArticleReaderProps {
     opener?: HTMLElement
   ) => void;
   inspectedAnnotationId?: string;
+  onContextMenu?: RowContextMenu["open"];
   /** The user stopped the download of the body. */
   loadingStopped?: boolean;
   onArticleOpened?: (entryId: string, shownView: HtmlReaderView) => void;
@@ -75,6 +77,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       unsavedArticle,
       onOpenInspector,
       inspectedAnnotationId,
+      onContextMenu,
       loadingStopped = false,
       onArticleOpened,
     },
@@ -522,6 +525,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
                   onClickLink={selectUrl}
                   onOpenInspector={onOpenInspector}
                   inspectedAnnotationId={inspectedAnnotationId}
+                  onContextMenu={onContextMenu}
                   onSaveAnnotation={saveAnnotation}
                   onReplaceAnnotation={replaceAnnotation}
                   onDeleteAnnotation={deleteAnnotation}
