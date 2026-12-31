@@ -10,8 +10,9 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAutoresizingMaskOptions, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
-    NSWindowButton, NSWindowDidEnterFullScreenNotification, NSWindowStyleMask,
+    NSAutoresizingMaskOptions, NSTrackingArea, NSTrackingAreaOptions, NSView,
+    NSViewFrameDidChangeNotification, NSWindow, NSWindowButton,
+    NSWindowDidEnterFullScreenNotification, NSWindowStyleMask,
     NSWindowWillExitFullScreenNotification, NSWorkspace,
 };
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSPoint, NSRect, NSSize};
@@ -50,6 +51,13 @@ define_class!(
             self.ivars().hovered.get()
         }
 
+        /// `wry` and `tao` move the buttons that `standardWindowButton` returns, and
+        /// that includes some of these.
+        #[unsafe(method(xagaButtonMoved:))]
+        fn button_moved(&self, _notification: Option<&AnyObject>) {
+            self.place();
+        }
+
         /// Closes through Tauri, so the shutdown that guards unsaved work runs.
         #[unsafe(method(xagaClose:))]
         fn close(&self, _sender: Option<&AnyObject>) {
@@ -63,6 +71,12 @@ define_class!(
 );
 
 impl Buttons {
+    fn place(&self) {
+        for (index, button) in self.subviews().into_iter().enumerate() {
+            button.setFrameOrigin(NSPoint::new(19.0 + 23.0 * index as f64, HEIGHT / 2.0 - 7.0));
+        }
+    }
+
     fn show(&self, hovered: bool) {
         self.ivars().hovered.set(hovered);
         for button in self.subviews() {
@@ -102,18 +116,14 @@ impl Buttons {
         };
         this.addTrackingArea(&area);
         let style = window.styleMask();
-        for (index, kind) in [
+        for kind in [
             NSWindowButton::CloseButton,
             NSWindowButton::MiniaturizeButton,
             NSWindowButton::ZoomButton,
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        ] {
             let Some(button) = NSWindow::standardWindowButton_forStyleMask(kind, style, mtm) else {
                 continue;
             };
-            button.setFrameOrigin(NSPoint::new(19.0 + 23.0 * index as f64, HEIGHT / 2.0 - 7.0));
             if kind == NSWindowButton::MiniaturizeButton {
                 button.setEnabled(false);
             }
@@ -125,7 +135,19 @@ impl Buttons {
                 }
             }
             this.addSubview(&button);
+            button.setPostsFrameChangedNotifications(true);
+            // SAFETY: the view implements the selector, and AppKit drops the
+            // observer when the view is deallocated.
+            unsafe {
+                NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
+                    &this,
+                    sel!(xagaButtonMoved:),
+                    Some(NSViewFrameDidChangeNotification),
+                    Some(&button),
+                );
+            }
         }
+        this.place();
         this.setAlphaValue(0.0);
         this
     }
