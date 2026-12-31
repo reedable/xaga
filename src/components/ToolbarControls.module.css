@@ -24,6 +24,13 @@
     pointer-events: none;
     position: absolute;
   }
+
+  /* As in Finder, a button's fill is set in from the edge, while the button keeps
+     its full hit area. */
+  [data-variant="plain"] {
+    background-clip: padding-box;
+    border: 0.25rem solid transparent;
+  }
 }
 
 /* Half the capsule's height, centered. */

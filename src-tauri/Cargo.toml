@@ -126,6 +126,10 @@ name = "main_window_layout"
 harness = false
 
 [[test]]
+name = "full_screen_buttons"
+harness = false
+
+[[test]]
 name = "window_shutdown"
 harness = false
 

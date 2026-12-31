@@ -24,6 +24,7 @@ function nativeTest(name, env = {}) {
 
 for (const name of [
   "main_window_layout",
+  "full_screen_buttons",
   "window_shutdown",
   "app_menus_theme",
   "error_console_window",
