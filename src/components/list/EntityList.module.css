@@ -227,10 +227,12 @@
           background-color: var(--fill-list-selected);
         }
 
-        /* As in Finder, the selected article's title is also bold, so selection
-           never relies on color alone. The date and source stay regular. */
+        /* As in Finder, the selected article's title is also heavier, so selection
+           never relies on color alone. The date and source stay regular. The
+           system font's grade keeps the width of each letter, where `font-weight`
+           would widen the title and could wrap it onto another line. */
         &:global(.Mui-selected) .Primary {
-          font-weight: 600;
+          font-variation-settings: "GRAD" 600;
         }
 
         /* Bookmarked and plain rows share one inset, so a title never moves
