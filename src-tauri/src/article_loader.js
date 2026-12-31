@@ -353,7 +353,7 @@ if (
   else window.addEventListener("load", __xagaCaptureFavicon);
 }
 
-window.addEventListener("load", function () {
+function __xagaStartCapture() {
   if (__xagaLoadHandled) return;
   __xagaLoadHandled = true;
   __xagaDiagnostic("page_loaded");
@@ -484,7 +484,17 @@ window.addEventListener("load", function () {
     };
     window.addEventListener("hashchange", notifySpaNavigation);
   }
-});
+}
+window.addEventListener("load", __xagaStartCapture);
+
+// Native code invokes this when WebKit reports that the page at `url` finished.
+// Publisher scripts can keep `load` from arriving: a child frame that is opened
+// and never closed also leaves readyState at "interactive". The window can have
+// moved to another page by the time this runs.
+window.__xagaPageFinished = function (url) {
+  if (document.readyState === "loading" || window.location.href !== url) return;
+  __xagaStartCapture();
+};
 
 // Direct resource mode reads original bytes from the image's own origin.
 // No canvas conversion: content dimensions, encoding and animation survive.

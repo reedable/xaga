@@ -191,14 +191,15 @@ window.__TAURI_INTERNALS__ = {
     Ok(())
 }
 
-pub(crate) fn evaluate(window: &WebviewWindow, script: &'static str) -> tauri::Result<()> {
+pub(crate) fn evaluate(window: &WebviewWindow, script: &str) -> tauri::Result<()> {
+    let script = script.to_owned();
     window.with_webview(move |platform| {
         let mtm = MainThreadMarker::new().expect("with_webview executes on the main thread");
         // SAFETY: Tauri provides the live WKWebView for this main-thread callback.
         let webview = unsafe { &*platform.inner().cast::<WKWebView>() };
         unsafe {
             webview.evaluateJavaScript_inFrame_inContentWorld_completionHandler(
-                &NSString::from_str(script),
+                &NSString::from_str(&script),
                 None,
                 &WKContentWorld::defaultClientWorld(mtm),
                 None,
