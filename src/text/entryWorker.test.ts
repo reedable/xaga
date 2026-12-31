@@ -24,22 +24,23 @@ const DATA_URI =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 describe("processEntry — image URLs across the HTML→markdown boundary", () => {
-  it("restores a fetched image's URL to the body and returns its bytes", async () => {
-    // The loader fetched this image: data: src + the stashed remote URL.
+  it("returns the bytes of a downloaded image and keeps its URL in the body", async () => {
     const url = "https://cdn.test/photo.jpg";
     const { markdown, imageData } = await processEntry(
       "https://site.test/a",
-      articleHtml(`<img src="${DATA_URI}" data-xaga-url="${url}" alt="photo">`)
+      articleHtml(`<img src="${url}" alt="photo">`),
+      undefined,
+      true,
+      { [url]: DATA_URI, "https://ads.test/pixel.gif": DATA_URI }
     );
     // Body carries the URL (Rust hashes it to a local ref), not the data: bytes.
     expect(markdown).toContain(url);
     expect(markdown).not.toContain(DATA_URI);
-    // The bytes are returned to the caller, keyed by URL.
-    expect(imageData[url]).toBe(DATA_URI);
+    // Only images that the article kept are returned.
+    expect(imageData).toEqual({ [url]: DATA_URI });
   });
 
-  it("keeps a non-fetched remote image as a URL with no bytes", async () => {
-    // A CORS-missed image: still remote https, no data: and no stash.
+  it("keeps a remote image that was not downloaded as a URL with no bytes", async () => {
     const { markdown, imageData } = await processEntry(
       "https://site.test/a",
       articleHtml('<img src="https://tracker.test/p.gif" alt="remote">')
@@ -48,8 +49,8 @@ describe("processEntry — image URLs across the HTML→markdown boundary", () =
     expect(Object.keys(imageData)).toHaveLength(0);
   });
 
-  it("returns no bytes for a stray data: image with no stashed URL", async () => {
-    // An original page data-URI (not loader-fetched): no URL to pair, so no
+  it("returns no bytes for a stray data: image", async () => {
+    // An original page data-URI (not downloaded): no URL to pair, so no
     // entry in imageData. Rust extraction drops it from the stored body.
     const { markdown, imageData } = await processEntry(
       "https://site.test/a",

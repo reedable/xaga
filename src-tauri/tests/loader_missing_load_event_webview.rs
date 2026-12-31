@@ -57,6 +57,12 @@ mod missing_load_event {
     const STALLED: &str = r#"<!doctype html>
         <article><p>article text</p><img src="/stalled.png"></article>"#;
 
+    /// One frame never answers, so WebKit never reports that the page finished.
+    const UNFINISHED: &str = r#"<!doctype html><link rel="icon" href="/icon.png">
+        <article><p>article text</p><img src="/loaded.png"><img src="/redirected.png">
+        <img src="/stalled.png"></article><div style="height: 30000px"></div>
+        <img loading="lazy" src="/lazy.png"><iframe src="/stalled-frame"></iframe>"#;
+
     struct Outcome {
         capture: article_loader::LoaderCapture,
         /// The result of requesting the icon that the page names.
@@ -95,7 +101,9 @@ mod missing_load_event {
                 ),
                 (
                     "article image saved",
-                    self.capture.html.contains("src=\"data:image/png;base64,"),
+                    self.capture.images.iter().any(|(url, data)| {
+                        url.ends_with("/image.png") && data.starts_with("data:image/png;base64,")
+                    }),
                 ),
             ];
             report(&checks)
@@ -213,6 +221,7 @@ mod missing_load_event {
         )
         .unwrap();
         let png = include_bytes!("../icons/32x32.png").to_vec();
+        let image = png.clone();
         for (path, body, mime) in [
             (
                 "/replaced",
@@ -229,11 +238,30 @@ mod missing_load_event {
             ("/icon-page", ICON_PAGE.as_bytes().to_vec(), "text/html"),
             ("/ordinary", ORDINARY.as_bytes().to_vec(), "text/html"),
             ("/stalled", STALLED.as_bytes().to_vec(), "text/html"),
+            ("/unfinished", UNFINISHED.as_bytes().to_vec(), "text/html"),
             ("/image.png", png.clone(), "image/png"),
             ("/icon.png", png, "image/png"),
         ] {
             server.add_response(path, body, mime, None, None);
         }
+        let loaded_image =
+            server.add_response("/loaded.png", image.clone(), "image/png", None, None);
+        let redirected_image = server.add_redirect("/redirected.png", "/redirect-target.png");
+        server.add_response(
+            "/redirect-target.png",
+            image.clone(),
+            "image/png",
+            None,
+            None,
+        );
+        let lazy_image = server.add_response("/lazy.png", image, "image/png", None, None);
+        server.add_response(
+            "/stalled-frame",
+            Vec::new(),
+            "text/html",
+            Some(Arc::new(Gate::default())),
+            None,
+        );
         let stalled_image = server.add_response(
             "/stalled.png",
             Vec::new(),
@@ -242,7 +270,7 @@ mod missing_load_event {
             None,
         );
 
-        let (blocked, open_frame, visible, page_as_icon, replaced, ordinary, stalled) = tokio::join!(
+        let (blocked, open_frame, visible, page_as_icon, replaced, ordinary, stalled, unfinished) = tokio::join!(
             load(&app, &server, "blocked", false),
             load(&app, &server, "open-frame", false),
             load(&app, &server, "open-frame", true),
@@ -250,6 +278,7 @@ mod missing_load_event {
             load(&app, &server, "replaced", false),
             load(&app, &server, "ordinary", false),
             load(&app, &server, "stalled", false),
+            load(&app, &server, "unfinished", false),
         );
 
         let settled = |outcome: &Result<Outcome, String>| {
@@ -293,6 +322,41 @@ mod missing_load_event {
             ),
             ("PROTECT ordinary page is captured once", settled(&ordinary)),
             ("PROTECT ordinary page keeps its site icon", icon(&ordinary)),
+            (
+                "NEW unfinished page keeps its downloaded images, without another request",
+                unfinished
+                    .as_ref()
+                    .map_err(String::clone)
+                    .and_then(|outcome| {
+                        let mut images: Vec<_> = outcome
+                            .capture
+                            .images
+                            .keys()
+                            .filter_map(|url| url.rsplit('/').next())
+                            .collect();
+                        images.sort_unstable();
+                        report(&[
+                            ("deadline reached", outcome.timed_out()),
+                            (
+                                "only downloaded images",
+                                images == ["loaded.png", "redirected.png"],
+                            ),
+                            (
+                                "one request for the loaded image",
+                                loaded_image.requests.load(Ordering::SeqCst) == 1,
+                            ),
+                            (
+                                "one request for the redirected image",
+                                redirected_image.requests.load(Ordering::SeqCst) == 1,
+                            ),
+                            (
+                                "no request for the image the page did not load",
+                                lazy_image.requests.load(Ordering::SeqCst) == 0,
+                            ),
+                        ])
+                    }),
+            ),
+            ("NEW unfinished page keeps its site icon", icon(&unfinished)),
             (
                 "PROTECT unfinished page is captured only at the deadline",
                 stalled.as_ref().map_err(String::clone).and_then(|outcome| {

@@ -136,18 +136,23 @@ another page. A page that sends neither signal is captured at the article load t
 
 ## Article image capture
 
-Article diagnostics report additional body-image capture separately from frontend
-image processing. Native `image_capture` events record `image:enabled` or
-`image:disabled` for the loader's preference snapshot. Loader reports distinguish
-`image:attempted` (eligible image count), `image:no-candidates`, `image:disabled`,
-`image:pdf`, `image:deadline-before-fetch`, and `image:deadline-after-fetch`.
-Enabled alone does not mean a fetch was attempted. Existing `image:captured` and
-failure codes report acquisition results. A deadline after fetching began does
-not establish that any image completed before the snapshot. These image events
-are preferentially retained in the bounded diagnostic buffer under navigation
-noise. Reports remain page-reported evidence, with fixed vocabulary and counts;
-they do not track the publisher page's ordinary image requests. Frontend `images`
-success still describes extraction/processing, not a network download.
+Xaga saves the images that WebKit has already downloaded for the page. It reads them
+from a WebKit web archive when it takes the snapshot, both normally and at the article
+load timeout. See [Article images](../security/fetching_remote_content.md#article-images).
+
+Native `image_capture` events record `image:enabled` or `image:disabled` for the
+loader's preference snapshot. `image:attempted` gives the number of image addresses on
+the page. `image:captured`, `image:not-downloaded`, `image:not-image`, and
+`image:size-limit` give the count of each result. `image:unavailable` means that Xaga
+could not read the archive, and saves the article without images. The loader reports
+`image:no-candidates`, `image:disabled`, and `image:pdf` when there is nothing to read.
+These image events are preferentially retained in the bounded diagnostic buffer. They do
+not track the publisher page's own image requests. Frontend `images` success still
+describes extraction, not a network download.
+
+After the timeout, the page has three seconds to deliver its snapshot. Two of them are
+the limit for reading its images. If native code is still receiving a capture at the
+timeout, the page does not send another one unless native code does not use the first.
 
 The preference and its persistence semantics are documented in
 [Handling persisted content](../security/handling_persisted_content.md). Favicon

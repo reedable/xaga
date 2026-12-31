@@ -118,7 +118,7 @@ export function PrivacySettings() {
           label="Save article images for offline viewing"
           get="getLoadRemoteImage"
           set="setLoadRemoteImage"
-          description="Requires Load remote images. Xaga can make additional requests to save article images and site icons or recover missing article images. Image hosts can recognize the resulting request pattern. Reopening an article displays images already saved in your library without requesting them again."
+          description="Requires Load remote images. Xaga saves the images that a page has already downloaded. It can make additional requests for site icons and missing article images. Image hosts can recognize the resulting request pattern. Reopening an article displays images already saved in your library without requesting them again."
         />
         <PrivacySwitch
           name="publisherJavascriptAllowed"

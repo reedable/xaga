@@ -1,3 +1,4 @@
+mod downloaded_images;
 mod easyprivacy;
 #[cfg(target_os = "macos")]
 mod easyprivacy_rules;

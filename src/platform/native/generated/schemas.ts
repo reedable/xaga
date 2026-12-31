@@ -549,7 +549,8 @@ export const errorConsoleSnapshotSchema = z.object({
 export const processorCaptureSchema = z.object({
     useDeclaredFavicon: z.boolean(),
     url: z.string(),
-    html: z.string()
+    html: z.string(),
+    images: z.record(z.string(), z.string())
 });
 
 export const feedHtmlSchema = z.object({

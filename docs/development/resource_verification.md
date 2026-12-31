@@ -47,13 +47,13 @@ version, selected library, and observed playback before and after reopening.
 
 `loader_lifecycle_webview` also exercises WebKit-selected `srcset` and `<picture>`
 URLs with offline image capture disabled and enabled. It checks serialized
-selection metadata, successful capture pairings, alternative/title preservation,
-and that disabled capture's HTML snapshot adds no image request. A separate
+selection metadata, alternative/title preservation, the saved image's address, and
+that neither the HTML snapshot nor saving the image adds an image request. A separate
 case turns off remote image loading and checks that WebKit makes no image-element,
 CSS image, or favicon requests while article text still reaches Xaga. The
 persisted resources fixture checks that turning off either image control prevents
 recovery. Conversion and
-presentation regressions in `article_loader.images.test.ts` cover failed capture,
+presentation regressions in `article_loader.images.test.ts` cover images without bytes,
 missing browser selection, relative fallback sources, all HTML delivery paths,
 and unavailable-image rendering. Browser capture-mode workflows do not run the
 native article loader; they supplement these loader-specific checks.

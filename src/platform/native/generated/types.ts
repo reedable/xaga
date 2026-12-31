@@ -419,7 +419,11 @@ export type ArticleDiagnostic = { id: string, startedAtMs: number, mode: string,
 
 export type ErrorConsoleSnapshot = { groups: Array<{ id: string, count: number, firstAt: number, lastAt: number, truncated: boolean, code: string, operation: string | null, target: string | null, message: string, severity: "error" | "warning", detail: string, diagnosticId: string | null, feedFailure: { id: string, title: string, code: string, message: string, } | null, }>, selectedId: string | null, revision: number, };
 
-export type ProcessorCapture = { useDeclaredFavicon: boolean, url: string, html: string, };
+export type ProcessorCapture = { useDeclaredFavicon: boolean, url: string, html: string, 
+/**
+ * `data:` URIs by address, for the images the page had downloaded.
+ */
+images: Record<string, string>, };
 
 export type FeedHtml = { 
 /**

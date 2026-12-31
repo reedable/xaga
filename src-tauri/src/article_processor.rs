@@ -51,6 +51,9 @@ pub(crate) struct ProcessorCapture {
     use_declared_favicon: bool,
     url: String,
     html: String,
+    /// `data:` URIs by address, for the images the page had downloaded.
+    #[cfg_attr(test, ts(type = "Record<string, string>"))]
+    images: HashMap<String, String>,
 }
 
 #[cfg(test)]
@@ -61,6 +64,7 @@ impl ProcessorInput {
             use_declared_favicon: true,
             url: "https://example.com/".into(),
             html: "<html></html>".into(),
+            images: HashMap::from([("https://example.com/a.png".into(), "data:,".into())]),
         });
         let feed = Self::Feed(FeedHtml {
             text: vec!["Title".into()],
@@ -129,11 +133,19 @@ pub(crate) async fn process_loader_capture(
     loop {
         // Held during extraction, so a page that loads meanwhile is not missed.
         let next = capture.next.take();
-        let error =
-            match process_capture(app, attempt, url, capture.html, use_declared_favicon).await {
-                Ok(article) => return Ok((capture.mime_type, article)),
-                Err(error) => error,
-            };
+        let error = match process_capture(
+            app,
+            attempt,
+            url,
+            capture.html,
+            capture.images,
+            use_declared_favicon,
+        )
+        .await
+        {
+            Ok(article) => return Ok((capture.mime_type, article)),
+            Err(error) => error,
+        };
         let has_no_article =
             matches!(&error, AppError::ArticleProcessing(reason) if reason == NO_ARTICLE_CONTENT);
         let Some(next) = next.filter(|_| has_no_article && tokio::time::Instant::now() < deadline)
@@ -155,12 +167,14 @@ pub(crate) async fn process_capture<R: Runtime>(
     attempt: &ArticleLoadAttempt,
     url: &str,
     html: String,
+    images: HashMap<String, String>,
     use_declared_favicon: bool,
 ) -> Result<ProcessedArticle, AppError> {
     let capture = ProcessorCapture {
         use_declared_favicon,
         url: url.into(),
         html,
+        images,
     };
     attempt.add_started_event("extract");
     let result = process(app, attempt, capture).await;

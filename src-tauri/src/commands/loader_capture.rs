@@ -52,6 +52,7 @@ pub(crate) async fn capture_and_close_loader<R: tauri::Runtime>(
     sessions: State<'_, crate::loader_identity::LoaderSessions>,
     html: String,
     mime_type: String,
+    image_urls: Vec<String>,
 ) -> Result<(), AppError> {
     let (loader_url, page_url) = loader_identity(&window, &sessions)?;
     let same_page = crate::loader_identity::same_page(&loader_url, &page_url);
@@ -60,11 +61,18 @@ pub(crate) async fn capture_and_close_loader<R: tauri::Runtime>(
     sessions
         .remove(window.label())
         .ok_or(AppError::Unauthorized)?;
+    let app = window.app_handle();
+    let extraction = if same_page && mime_type != "application/pdf" {
+        let attempt = app.state::<ArticleDiagnostics>().create_attempt("extract");
+        let images = crate::downloaded_images::read(&window, image_urls, &attempt).await;
+        Some((attempt, images))
+    } else {
+        None
+    };
     window
         .close()
         .map_err(|error| AppError::Message(error.to_string()))?;
 
-    let app = window.app_handle();
     let mut event = crate::events::LoaderClosed {
         loader_url,
         page_url,
@@ -74,14 +82,19 @@ pub(crate) async fn capture_and_close_loader<R: tauri::Runtime>(
         article: None,
         error: None,
     };
-    if same_page && mime_type != "application/pdf" {
-        let attempt = app.state::<ArticleDiagnostics>().create_attempt("extract");
+    if let Some((attempt, images)) = extraction {
         event.capture_id = Some(attempt.get_id());
         event.processing = true;
         crate::events::emit_app(app, crate::events::AppEvent::LoaderClosed(event.clone()));
-        let result =
-            crate::article_processor::process_capture(app, &attempt, &event.page_url, html, true)
-                .await;
+        let result = crate::article_processor::process_capture(
+            app,
+            &attempt,
+            &event.page_url,
+            html,
+            images,
+            true,
+        )
+        .await;
         event.processing = false;
         match result {
             Ok(article) => {
@@ -108,7 +121,8 @@ pub(crate) async fn receive_html(
     id: String,
     html: String,
     mime_type: String,
-    favicon_candidates: Option<Vec<String>>,
+    image_urls: Vec<String>,
+    favicon_candidates: Vec<String>,
 ) -> Result<bool, AppError> {
     if window.label() != format!("loader-{id}") {
         return Err(AppError::Unauthorized);
@@ -116,6 +130,24 @@ pub(crate) async fn receive_html(
     // Wry's URL getter waits for the main thread. Loader IPC on that thread
     // can take this same mutex, so read the URL before locking the requests.
     let current_url = window.url().ok();
+    let image_attempt = {
+        let map = pending.lock().map_err(|e| e.to_string())?;
+        let Some(request) = map.get(&id) else {
+            return Ok(false);
+        };
+        if request.download_active || !request.accepts_page(current_url.as_ref(), &mime_type) {
+            return Ok(false);
+        }
+        (request.acquire_images
+            && request.purpose == article_loader::LoaderPurpose::Article
+            && mime_type != "application/pdf")
+            .then(|| request.attempt.clone())
+    };
+    // The request stays registered, so a cancellation still finds it.
+    let images = match image_attempt {
+        Some(attempt) => crate::downloaded_images::read(&window, image_urls, &attempt).await,
+        None => Default::default(),
+    };
     let mut map = pending.lock().map_err(|e| e.to_string())?;
     let Some(request) = map.remove(&id) else {
         return Ok(false);
@@ -136,7 +168,7 @@ pub(crate) async fn receive_html(
         return Ok(true);
     }
 
-    let mut favicon_candidates = favicon_candidates.unwrap_or_default();
+    let mut favicon_candidates = favicon_candidates;
     favicon_candidates.truncate(8);
     if !request.acquire_images || request.keep_open || mime_type == "application/pdf" {
         favicon_candidates.clear();
@@ -145,6 +177,7 @@ pub(crate) async fn receive_html(
     let capture = article_loader::LoaderCapture {
         mime_type,
         html,
+        images,
         favicon_candidates,
         ..Default::default()
     };
@@ -275,11 +308,6 @@ pub(crate) fn add_loader_diagnostic_event(
             ArticleDiagnosticOutcome::Skipped,
             "image:pdf",
         ),
-        "images_attempted" => (
-            "image_capture",
-            ArticleDiagnosticOutcome::Started,
-            "image:attempted",
-        ),
         "images_skipped_disabled" => (
             "image_capture",
             ArticleDiagnosticOutcome::Skipped,
@@ -289,40 +317,6 @@ pub(crate) fn add_loader_diagnostic_event(
             "image_capture",
             ArticleDiagnosticOutcome::Skipped,
             "image:no-candidates",
-        ),
-        "images_skipped_deadline" => (
-            "image_capture",
-            ArticleDiagnosticOutcome::Skipped,
-            "image:deadline-before-fetch",
-        ),
-        "images_interrupted_deadline" => (
-            "image_capture",
-            ArticleDiagnosticOutcome::Warning,
-            "image:deadline-after-fetch",
-        ),
-        "images_started" => ("images", ArticleDiagnosticOutcome::Started, ""),
-        "images_finished" => ("images", ArticleDiagnosticOutcome::Succeeded, ""),
-        "image_captured" => (
-            "images",
-            ArticleDiagnosticOutcome::Succeeded,
-            "image:captured",
-        ),
-        "image_timeout" => ("images", ArticleDiagnosticOutcome::Warning, "image:timeout"),
-        "image_http" => ("images", ArticleDiagnosticOutcome::Warning, "image:http"),
-        "image_size" => (
-            "images",
-            ArticleDiagnosticOutcome::Warning,
-            "image:size-limit",
-        ),
-        "image_type" => (
-            "images",
-            ArticleDiagnosticOutcome::Warning,
-            "image:not-image",
-        ),
-        "image_unreadable" => (
-            "images",
-            ArticleDiagnosticOutcome::Warning,
-            "image:unreadable",
         ),
         "capture_started" => (
             "capture_serialization",
@@ -407,7 +401,8 @@ mod loader_security_tests {
             body: serde_json::json!({
                 "label": "main", "url": "https://other.example/article",
                 "loaderUrl": "https://other.example/article", "pageUrl": "https://other.example/article",
-                "html": "<p>untrusted capture</p>", "mimeType": "text/html"
+                "html": "<p>untrusted capture</p>", "mimeType": "text/html",
+                "imageUrls": []
             }).into(), headers: Default::default(), invoke_key: tauri::test::INVOKE_KEY.into(),
         })
         };

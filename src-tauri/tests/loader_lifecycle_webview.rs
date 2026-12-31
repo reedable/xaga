@@ -1018,7 +1018,7 @@ mod lifecycle {
                     typeof indexedDB === "object" && typeof IDBObjectStore === "function");
                   const globals = [
                     "__LOADER_ID__", "__LOADER_LABEL__", "__LOADER_URL__",
-                    "__LOADER_KEEP_OPEN__", "__LOADER_TIMEOUT_MS__",
+                    "__LOADER_KEEP_OPEN__",
                     "__LOADER_IMAGE_ONLY__", "__LOAD_REMOTE_IMAGE__",
                     "__xagaCaptureImage", "__xagaCaptureOnTimeout", "__captureAndClose"
                   ];
@@ -1391,22 +1391,18 @@ mod lifecycle {
                 );
             }
             assert!(capture.html.contains("title=\"selected image\""));
+            assert!(!capture.html.contains("data:image/"));
+            let selected_url = format!("{origin}/responsive-selected.png");
             assert_eq!(
-                capture.html.matches("data-xaga-url=").count(),
-                if enabled { 3 } else { 0 }
+                capture.images.keys().collect::<Vec<_>>(),
+                if enabled {
+                    vec![&selected_url]
+                } else {
+                    Vec::new()
+                }
             );
-            let requests = selected.requests.load(Ordering::SeqCst) - before;
-            if enabled {
-                assert!(
-                    requests >= 4,
-                    "expected browser load and three capture fetches"
-                );
-                let captured = format!("data-xaga-url=\"{origin}/responsive-selected.png\"");
-                assert_eq!(capture.html.matches(&captured).count(), 3);
-            } else {
-                // Snapshotting must not trigger an additional resource load.
-                assert_eq!(requests, 1);
-            }
+            // Neither the snapshot nor saving the image adds a request to the page's own.
+            assert_eq!(selected.requests.load(Ordering::SeqCst) - before, 1);
             assert_cleanup(&app, &load).await;
             println!("PASS: responsive URLs retained with image capture enabled={enabled}");
         }

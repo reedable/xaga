@@ -131,9 +131,8 @@ value retains its meaning. Recovery and saving new remote image bytes require
 both settings. Saved local images remain visible, and refreshed Markdown reuses
 previously saved image files for matching URLs.
 
-Capture diagnostics distinguish the preference from actual fetch attempts and
-explain skipped capture, including when the page exhausts the loader deadline
-before fetching begins. See [Article loading diagnostics](../runtime/article_loading_diagnostics.md#article-image-capture).
+Capture diagnostics distinguish the preference from the images that were saved. See
+[Article loading diagnostics](../runtime/article_loading_diagnostics.md#article-image-capture).
 
 The reading pane displays local content before waiting for recovery. Only the currently
 viewed field is recovered. Acquisition uses an isolated image-purpose loader;

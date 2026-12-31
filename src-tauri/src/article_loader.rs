@@ -7,6 +7,10 @@ use tokio::sync::oneshot;
 use crate::article_diagnostics::{ArticleDiagnosticOutcome, ArticleLoadAttempt};
 use crate::loader_redirects::{RedirectCap, TOO_MANY_REDIRECTS, TOO_MANY_REDIRECTS_CODE};
 
+/// How long a page has to deliver its snapshot after the deadline, with its images.
+const SNAPSHOT_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(1).saturating_add(crate::downloaded_images::READ_TIMEOUT);
+
 /// What one loader window captured. A struct rather than a tuple because the
 /// loader is the only context permitted to fetch remote content: anything the
 /// app must not fetch later has to travel back on this payload.
@@ -18,6 +22,8 @@ pub struct LoaderCapture {
     pub download_error: Option<String>,
     pub mime_type: String,
     pub html: String,
+    /// `data:` URIs by address, for the images the page had downloaded.
+    pub(crate) images: HashMap<String, String>,
     /// Addresses of the page's icons, best first. Empty if the load may not save them.
     pub(crate) favicon_candidates: Vec<String>,
     /// Set for a visible article load, whose window can still load the article
@@ -76,7 +82,7 @@ impl NextCapture {
             );
             let window = app.get_webview_window(&format!("loader-{}", self.id))?;
             evaluate_capture_script(&window, "window.__xagaCaptureOnTimeout()").ok()?;
-            result = tokio::time::timeout(std::time::Duration::from_secs(1), &mut self.rx).await;
+            result = tokio::time::timeout(SNAPSHOT_TIMEOUT, &mut self.rx).await;
         }
         let capture = result.ok()?.ok()?;
         // Delivery replaced this request with the one that `capture.next` owns.
@@ -398,9 +404,9 @@ async fn load_one(
                 "image:disabled"
             },
             if load_remote_image {
-                "additional article image capture enabled; awaiting page readiness"
+                "saving downloaded article images enabled; awaiting page readiness"
             } else {
-                "additional article image capture disabled by preference"
+                "saving article images disabled by preference"
             },
         );
     }
@@ -428,14 +434,11 @@ async fn load_one(
     // serde_json::to_string produces valid JSON string literals, preventing
     // any injection via special characters in the ID.
     let vars = format!(
-        "window.__LOADER_ID__={id};window.__LOADER_KEEP_OPEN__={keep_open};window.__LOADER_TIMEOUT_MS__={timeout_ms};window.__LOADER_IMAGE_ONLY__={image_only};window.__LOAD_REMOTE_IMAGE__={load_remote_image};",
+        "window.__LOADER_ID__={id};window.__LOADER_KEEP_OPEN__={keep_open};window.__LOADER_IMAGE_ONLY__={image_only};window.__LOAD_REMOTE_IMAGE__={load_remote_image};",
         id = serde_json::to_string(&id).unwrap_or_default(),
         keep_open = keep_open,
         image_only = purpose == LoaderPurpose::Image,
         load_remote_image = load_remote_image,
-        timeout_ms = deadline
-            .saturating_duration_since(tokio::time::Instant::now())
-            .as_millis(),
     );
 
     let init_script = if is_model {
@@ -841,7 +844,7 @@ async fn load_one(
                 "capture deadline expired; attempting immediate snapshot of available content",
             );
             if evaluate_capture_script(&loader, "window.__xagaCaptureOnTimeout()").is_ok() {
-                result = tokio::time::timeout(std::time::Duration::from_secs(1), &mut rx).await;
+                result = tokio::time::timeout(SNAPSHOT_TIMEOUT, &mut rx).await;
             }
         }
     }
