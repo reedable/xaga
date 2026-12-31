@@ -8,7 +8,7 @@ use objc2::{
     rc::Retained,
     runtime::{AnyObject, ProtocolObject},
 };
-use objc2_foundation::{NSObject, NSObjectProtocol, NSString, NSUUID, ns_string};
+use objc2_foundation::{NSData, NSError, NSObject, NSObjectProtocol, NSString, NSUUID, ns_string};
 use objc2_web_kit::{
     WKContentWorld, WKScriptMessage, WKScriptMessageHandlerWithReply, WKUserContentController,
     WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
@@ -205,6 +205,30 @@ pub(crate) fn evaluate(window: &WebviewWindow, script: &str) -> tauri::Result<()
                 None,
             );
         }
+    })
+}
+
+/// Passes `report` a web archive of the page: its HTML and the resources that WebKit
+/// already holds. Creating it sends no request.
+pub(crate) fn read_web_archive<R: tauri::Runtime>(
+    window: &WebviewWindow<R>,
+    max_bytes: usize,
+    report: impl FnOnce(Result<Vec<u8>, &'static str>) + Send + 'static,
+) -> tauri::Result<()> {
+    window.with_webview(move |platform| {
+        // SAFETY: Tauri provides the live WKWebView for this main-thread callback.
+        let webview = unsafe { &*platform.inner().cast::<WKWebView>() };
+        let report = std::cell::Cell::new(Some(report));
+        let completion = RcBlock::new(move |data: *mut NSData, _: *mut NSError| {
+            let Some(report) = report.take() else { return };
+            // SAFETY: WebKit passes a valid object or null for the length of this call.
+            report(match unsafe { data.as_ref() } {
+                None => Err("WebKit created no archive"),
+                Some(data) if data.length() > max_bytes => Err("the archive is too large"),
+                Some(data) => Ok(data.to_vec()),
+            });
+        });
+        unsafe { webview.createWebArchiveDataWithCompletionHandler(&completion) };
     })
 }
 

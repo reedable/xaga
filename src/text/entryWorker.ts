@@ -47,12 +47,14 @@ export async function processEntry(
   url: string,
   html: string,
   phase?: (step: ArticleDiagnosticStep) => void,
-  useDeclaredFavicon = true
+  useDeclaredFavicon = true,
+  /** `url → data:` for the images the page had downloaded. */
+  images: Record<string, string> = {}
 ): Promise<{
   title: string;
   markdown: string;
   favicon: string | null;
-  /** `url → data:` for the images the loader fetched that survived extraction.
+  /** `url → data:` for the downloaded images that survived extraction.
    * The body carries the remote URLs; Rust hashes them, writes files from these
    * bytes, and uses local URLs only for successfully persisted body images. */
   imageData: Record<string, string>;
@@ -69,26 +71,11 @@ export async function processEntry(
   // identify an already persisted shared icon.
   const favicon = useDeclaredFavicon ? extractFavicon(doc, url) : null;
 
-  // Pre-Readability: the loader inlined each fetched image as a `data:` src and
-  // stashed the remote URL in `data-xaga-url`. Capture that pairing now, then
-  // strip the stash — otherwise Readability treats the `data:`-plus-URL pattern
-  // as a lazy-load hint and overwrites the src with the URL, destroying the
-  // fetched bytes.
-  const dataToUrl = new Map<string, string>();
-
   for (const img of Array.from(doc.querySelectorAll("img"))) {
-    const stashed = img.getAttribute("data-xaga-url");
+    // Readability and Markdown conversion run without a rendering browser.
+    // Supply its selected URL as src; never choose a srcset candidate here.
     const selected = img.getAttribute("data-xaga-selected-src");
-    const src = img.getAttribute("src");
-    if (stashed && src && src.startsWith("data:")) {
-      // The URL whose bytes were captured wins over later browser selection.
-      dataToUrl.set(src, stashed);
-    } else if (selected) {
-      // Readability and Markdown conversion run without a rendering browser.
-      // Supply its selected URL as src; never choose a srcset candidate here.
-      img.setAttribute("src", selected);
-    }
-    img.removeAttribute("data-xaga-url");
+    if (selected) img.setAttribute("src", selected);
     img.removeAttribute("data-xaga-selected-src");
   }
 
@@ -99,30 +86,20 @@ export async function processEntry(
     throw new Error("Readability could not extract an entry");
   }
 
-  // Post-Readability: restore each surviving fetched image's src to its remote
-  // URL (so the body carries URLs, which Rust rewrites to `../images/<hash>`),
-  // and collect `url → data:` for those kept images.
+  // Return bytes only for the images that extraction kept. The body carries their
+  // URLs, which Rust rewrites to `../images/<hash>`.
   phase?.("images");
   const contentDoc = parser.parseFromString(entry.content ?? "", "text/html");
   const imageData: Record<string, string> = {};
 
   for (const img of Array.from(contentDoc.querySelectorAll("img"))) {
     const src = img.getAttribute("src");
-    if (!src || !src.startsWith("data:")) continue;
-
-    const remote = dataToUrl.get(src);
-    if (remote) {
-      img.setAttribute("src", remote);
-      imageData[remote] = src;
-    }
-
-    // A `data:` with no known URL is an original page data-URI; leave it — Rust's
-    // extraction drops stray `data:` images so no base64 reaches the stored body.
+    if (src && Object.hasOwn(images, src)) imageData[src] = images[src];
   }
 
-  const restoredContent = contentDoc.body.innerHTML;
+  const extractedContent = contentDoc.body.innerHTML;
 
-  // Sanitize the (URL-restored) content before anything else consumes it — the
+  // Sanitize the content before anything else consumes it — the
   // explicit security boundary for article bodies. See
   // docs/architecture/security/handling_remote_content.md, "Processing," for why
   // this must not be left to the downstream HTML round-trip.
@@ -132,7 +109,7 @@ export async function processEntry(
   // sanitizing the *output* here is sufficient. If that ever stops holding, the
   // untrusted HTML would need to be sanitized *before* it is parsed instead.
   phase?.("sanitize");
-  const sanitizedContent = DOMPurify.sanitize(restoredContent);
+  const sanitizedContent = DOMPurify.sanitize(extractedContent);
 
   phase?.("markdown");
   const file = await unified()

@@ -1109,6 +1109,9 @@
   "processorInput": [
     {
       "html": "<html></html>",
+      "images": {
+        "https://example.com/a.png": "data:,"
+      },
       "kind": "article",
       "url": "https://example.com/",
       "useDeclaredFavicon": true

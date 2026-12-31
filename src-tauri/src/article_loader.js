@@ -12,23 +12,10 @@ function __xagaDiagnostic(event, count) {
   }
 }
 __xagaDiagnostic("script_started");
-var __xagaImageCounts = {};
 // WebKit can deliver more than one load callback for a document. Keep this
 // guard outside the callback so a repeated delivery cannot start a second DOM
 // observer and image-capture pass.
 var __xagaLoadHandled = false;
-function __xagaImageProblem(event) {
-  __xagaImageCounts[event] = Math.min(
-    100000,
-    (__xagaImageCounts[event] || 0) + 1
-  );
-}
-function __xagaReportImageCounts() {
-  Object.keys(__xagaImageCounts).forEach(function (event) {
-    __xagaDiagnostic(event, __xagaImageCounts[event]);
-  });
-  __xagaImageCounts = {};
-}
 
 window.open = function () {
   return null;
@@ -56,163 +43,31 @@ function __xagaSnapshotHtml() {
   return root.outerHTML;
 }
 
-// ---------------------------------------------------------------------------
-// Fetch remote images as data: URLs before the HTML is captured, so the stored
-// article carries its images locally and rendering it later makes no network
-// request. An image whose host sends no `Access-Control-Allow-Origin` cannot be
-// read (fetch() rejects); their selected URLs survive conversion without bytes
-// and receive the unavailable presentation in the reading pane. Set
-// __XAGA_FETCH_IMAGES__ to false to disable.
-// ---------------------------------------------------------------------------
-var __XAGA_FETCH_IMAGES__ = window.__LOAD_REMOTE_IMAGE__ === true;
-var __xagaImageFetchAttempted = false;
-var __XAGA_IMAGE_MAX_BYTES__ = 2 * 1024 * 1024;
-var __XAGA_IMAGE_TOTAL_BYTES__ = 24 * 1024 * 1024;
-var __XAGA_IMAGE_CONCURRENCY__ = 6;
+var __XAGA_SAVE_IMAGES__ = window.__LOAD_REMOTE_IMAGE__ === true;
 
-// The Rust side aborts the whole load after __LOADER_TIMEOUT_MS__
-// (DEFAULT_LOADER_TIMEOUT_SECS = 10s), and that budget must also cover the page
-// load itself. Fetching therefore gets a fraction of what remains, never a fixed
-// figure — overrunning it does not merely skip images, it fails the article.
-var __XAGA_LOADER_BUDGET_MS__ =
-  typeof window.__LOADER_TIMEOUT_MS__ === "number" &&
-  window.__LOADER_TIMEOUT_MS__ > 0
-    ? window.__LOADER_TIMEOUT_MS__
-    : 10000;
-var __XAGA_IMAGE_OVERALL_MS__ = Math.max(
-  1500,
-  Math.floor(__XAGA_LOADER_BUDGET_MS__ * 0.45)
-);
-var __XAGA_IMAGE_PER_IMAGE_MS__ = Math.max(
-  750,
-  Math.floor(__XAGA_IMAGE_OVERALL_MS__ / 3)
-);
-
-function __xagaWithTimeout(promise, ms, onTimeout) {
-  var timer;
-  return Promise.race([
-    promise,
-    new Promise(function (resolve) {
-      timer = setTimeout(function () {
-        __xagaImageProblem("image_timeout");
-        resolve(onTimeout);
-      }, ms);
-    }),
-  ]).finally(function () {
-    clearTimeout(timer);
+// Addresses of the page's remote images. Native code saves the ones WebKit has
+// already downloaded. Do not fetch them here: WebKit would send each image host a
+// second request that differs from the page's own.
+function __xagaImageUrls() {
+  if (!__XAGA_SAVE_IMAGES__) {
+    __xagaDiagnostic("images_skipped_disabled");
+    return [];
+  }
+  var urls = [];
+  var images = document.images ? [].slice.call(document.images) : [];
+  images.forEach(function (img) {
+    var url = img.currentSrc || img.src || "";
+    if (/^https?:/i.test(url) && urls.indexOf(url) < 0) urls.push(url);
   });
+  if (!urls.length) __xagaDiagnostic("images_skipped_no_candidates");
+  return urls;
 }
 
-// Fetches an image and returns a data: URL, or null if it cannot be read
-// (opaque/CORS-blocked response, HTTP error, non-image, or over the per-image
-// cap). `budget` carries the running total of fetched bytes to enforce the
-// per-load cap. Never throws — a rejection (typically a cross-origin image
-// without permissive CORS headers) resolves to null.
-function __xagaFetchAsDataUrl(url, budget) {
-  return fetch(url, { credentials: "omit", cache: "force-cache" })
-    .then(function (res) {
-      if (res.type === "opaque" || !res.ok) {
-        __xagaImageProblem("image_http");
-        return null;
-      }
-      var len = res.headers.get("content-length");
-      if (len && Number(len) > __XAGA_IMAGE_MAX_BYTES__) {
-        __xagaImageProblem("image_size");
-        return null;
-      }
-      return res.blob();
-    })
-    .then(function (blob) {
-      if (!blob) return null;
-      if (blob.size > __XAGA_IMAGE_MAX_BYTES__) {
-        __xagaImageProblem("image_size");
-        return null;
-      }
-      if (blob.type && blob.type.indexOf("image/") !== 0) {
-        __xagaImageProblem("image_type");
-        return null;
-      }
-      if (budget.bytes + blob.size > __XAGA_IMAGE_TOTAL_BYTES__) {
-        __xagaImageProblem("image_size");
-        return null;
-      }
-      return new Promise(function (resolve) {
-        var reader = new FileReader();
-        reader.onload = function () {
-          budget.bytes += blob.size;
-          resolve(reader.result);
-        };
-        reader.onerror = function () {
-          __xagaImageProblem("image_unreadable");
-          resolve(null);
-        };
-        reader.readAsDataURL(blob);
-      });
-    })
-    .catch(function () {
-      __xagaImageProblem("image_unreadable");
-      return null;
-    });
-}
-
-function __xagaFetchImages() {
-  if (!__XAGA_FETCH_IMAGES__)
-    return __xagaDiagnostic("images_skipped_disabled");
-
-  var budget = { bytes: 0 };
-  var imgs = [];
-  var all = document.images ? [].slice.call(document.images) : [];
-
-  for (var i = 0; i < all.length; i++) {
-    var img = all[i];
-    var src = img.currentSrc || img.src || "";
-    if (!src) continue;
-    if (src.indexOf("data:") === 0) continue;
-    if (!/^https?:/i.test(src)) continue;
-    imgs.push(img);
-  }
-
-  if (!imgs.length) return __xagaDiagnostic("images_skipped_no_candidates");
-
-  var cursor = 0;
-  function worker() {
-    if (cursor >= imgs.length) return Promise.resolve();
-    var img = imgs[cursor++];
-    var src = img.currentSrc || img.src;
-    __xagaImageFetchAttempted = true;
-    return __xagaWithTimeout(
-      __xagaFetchAsDataUrl(src, budget),
-      __XAGA_IMAGE_PER_IMAGE_MS__,
-      null
-    )
-      .then(function (dataUrl) {
-        if (!dataUrl) return;
-        __xagaImageProblem("image_captured");
-        // Stash the original remote URL so processEntry can pair it with the
-        // data: bytes (read pre-Readability, then stripped there so it does
-        // not trip Readability's lazy-load src rewrite).
-        img.setAttribute("data-xaga-url", src);
-        img.setAttribute("src", dataUrl);
-        // srcset would let the renderer pick a remote candidate anyway.
-        img.removeAttribute("srcset");
-        img.removeAttribute("sizes");
-        img.removeAttribute("loading");
-      })
-      .catch(function () {})
-      .then(worker);
-  }
-
-  return __xagaDiagnostic("images_attempted", imgs.length).then(function () {
-    var pool = [];
-    for (var w = 0; w < Math.min(__XAGA_IMAGE_CONCURRENCY__, imgs.length); w++)
-      pool.push(worker());
-
-    return __xagaWithTimeout(Promise.all(pool), __XAGA_IMAGE_OVERALL_MS__, null)
-      .catch(function () {
-        __xagaImageProblem("image_unreadable");
-      })
-      .then(__xagaReportImageCounts);
-  });
+// A visible window's load collects no icon addresses.
+function __xagaIconCandidates() {
+  return __XAGA_SAVE_IMAGES__ && !window.__LOADER_KEEP_OPEN__
+    ? __xagaFaviconCandidates()
+    : [];
 }
 
 // ---------------------------------------------------------------------------
@@ -282,49 +137,49 @@ window.addEventListener("beforeunload", function () {
   } catch (e) {}
 });
 
-// Native code invokes this at the overall deadline, even if load has not
-// fired or the DOM never settles. Do not wait for images or favicon work.
-var __xagaTimedOut = false;
-window.__xagaCaptureOnTimeout = function () {
-  if (__xagaTimedOut) return;
-  __xagaTimedOut = true;
+// Sends the page as it is now. Native code reads its images before closing the window.
+function __xagaSendCapture() {
   var mimeType = document.contentType || "text/html";
-  var imageStatus = !__XAGA_FETCH_IMAGES__
-    ? "images_skipped_disabled"
-    : __xagaImageFetchAttempted
-      ? "images_interrupted_deadline"
-      : "images_skipped_deadline";
-  __xagaDiagnostic(imageStatus);
+  var isPdf = mimeType === "application/pdf";
+  if (isPdf) __xagaDiagnostic("images_skipped_pdf");
   try {
-    window.__TAURI_INTERNALS__
-      .invoke("receive_html", {
-        id: window.__LOADER_ID__,
-        html: mimeType === "application/pdf" ? "" : __xagaSnapshotHtml(),
-        mimeType: mimeType,
-      })
+    __xagaDiagnostic("capture_started");
+    var capture = {
+      id: window.__LOADER_ID__,
+      html: isPdf ? "" : __xagaSnapshotHtml(),
+      mimeType: mimeType,
+      imageUrls: isPdf ? [] : __xagaImageUrls(),
+      faviconCandidates: isPdf ? [] : __xagaIconCandidates(),
+    };
+    __xagaDiagnostic("capture_sent");
+    return window.__TAURI_INTERNALS__
+      .invoke("receive_html", capture)
       .catch(function () {
         __xagaDiagnostic("ipc_failed");
       });
   } catch (e) {
     __xagaDiagnostic("capture_failed");
+    return Promise.resolve();
   }
+}
+
+// Native code invokes this at the overall deadline, even if load has not
+// fired or the DOM never settles.
+var __xagaTimedOut = false;
+window.__xagaCaptureOnTimeout = function () {
+  if (__xagaTimedOut) return;
+  __xagaTimedOut = true;
+  __xagaSendCapture();
 };
 
 window.__captureAndClose = function () {
   var mimeType = document.contentType || "text/html";
-  if (mimeType === "application/pdf") {
-    __xagaDiagnostic("images_skipped_pdf");
-    window.__TAURI_INTERNALS__.invoke("capture_and_close_loader", {
-      html: "",
-      mimeType: mimeType,
-    });
-    return;
-  }
-  __xagaFetchImages().then(function () {
-    window.__TAURI_INTERNALS__.invoke("capture_and_close_loader", {
-      html: __xagaSnapshotHtml(),
-      mimeType: mimeType,
-    });
+  var isPdf = mimeType === "application/pdf";
+  if (isPdf) __xagaDiagnostic("images_skipped_pdf");
+  window.__TAURI_INTERNALS__.invoke("capture_and_close_loader", {
+    html: isPdf ? "" : __xagaSnapshotHtml(),
+    mimeType: mimeType,
+    imageUrls: isPdf ? [] : __xagaImageUrls(),
   });
 };
 
@@ -353,62 +208,14 @@ function __xagaStartCapture() {
     sent = true;
     __xagaDiagnostic("dom_settled");
     observer.disconnect();
-    var mimeType = document.contentType || "text/html";
-    if (mimeType === "application/pdf") {
-      __xagaDiagnostic("images_skipped_pdf");
-      try {
-        __xagaDiagnostic("capture_sent");
-        window.__TAURI_INTERNALS__
-          .invoke("receive_html", {
-            id: window.__LOADER_ID__,
-            html: "",
-            mimeType: mimeType,
-          })
-          .catch(function () {
-            __xagaDiagnostic("ipc_failed");
-          });
-      } catch (e) {}
-      return;
-    }
-    // Fetch before serialising. The observer is already disconnected, so
-    // rewriting src attributes cannot retrigger the debounce.
-    __xagaFetchImages()
-      .then(function () {
-        if (__xagaTimedOut) return;
-        __xagaDiagnostic("images_finished");
-        __xagaDiagnostic("capture_started");
-        var html = __xagaSnapshotHtml();
-        var faviconCandidates =
-          __XAGA_FETCH_IMAGES__ && !window.__LOADER_KEEP_OPEN__
-            ? __xagaFaviconCandidates()
-            : [];
-        try {
-          __xagaDiagnostic("capture_sent");
-          window.__TAURI_INTERNALS__
-            .invoke("receive_html", {
-              id: window.__LOADER_ID__,
-              html: html,
-              mimeType: mimeType,
-              faviconCandidates: faviconCandidates,
-            })
-            .then(function (consumed) {
-              // For subsequent page loads (consumed=false), the pending request
-              // was already resolved by a prior load, so notify the main window
-              // of the current page URL.
-              if (window.__LOADER_KEEP_OPEN__ && !consumed) {
-                notifyPageLoaded();
-              }
-            })
-            .catch(function () {
-              __xagaDiagnostic("ipc_failed");
-            });
-        } catch (e) {
-          __xagaDiagnostic("capture_failed");
-        }
-      })
-      .catch(function () {
-        __xagaDiagnostic("capture_failed");
-      });
+    __xagaSendCapture().then(function (consumed) {
+      // For subsequent page loads (consumed=false), the pending request
+      // was already resolved by a prior load, so notify the main window
+      // of the current page URL.
+      if (window.__LOADER_KEEP_OPEN__ && consumed === false) {
+        notifyPageLoaded();
+      }
+    });
   }
 
   var observer = new MutationObserver(function () {

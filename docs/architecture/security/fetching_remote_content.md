@@ -597,6 +597,30 @@ records which response cases it covers. HTTPS loader responses, every
 callback interleaving, and cleanup after a process crash remain outside
 the lifecycle evidence above.
 
+## Article images
+
+With both image permissions on, Xaga saves the images that the page itself downloaded
+(`src-tauri/src/downloaded_images.rs`). The capture script lists the address the browser
+selected for each `img`. Native code then asks WebKit for a web archive of the page
+(`createWebArchiveData`) and takes the listed images from it, before the window closes.
+Creating the archive sends no request.
+
+The capture script must not fetch these images. In a WebKit test with a nonpersistent
+data store, `fetch()` with `credentials: omit` and `cache: force-cache` sent a second
+request for every image, including cacheable ones. It carried an `Origin` header and
+script fetch metadata, and no cookies, so an image host could tell it from the page's own
+request. It also failed for hosts that do not allow cross-origin reads.
+
+- An image that the page has not downloaded, such as a lazy-loaded image outside the
+  view, keeps its remote address. Viewing the article can request it through
+  [image recovery](#direct-content-image-recovery).
+- An image must have an `image/` type and be at most 2 MiB, and all images together at
+  most 24 MiB. An archive over 256 MiB is not read. Reading stops after two seconds.
+- The type comes from the response. It does not prove the format of the bytes.
+- `loader_missing_load_event_webview` counts requests for downloaded, redirected, and
+  lazy-loaded images on a page that never finishes. `loader_lifecycle_webview` counts
+  them for responsive images.
+
 ## Direct content-image recovery
 
 The shared loader accepts an explicit native image purpose in addition to the

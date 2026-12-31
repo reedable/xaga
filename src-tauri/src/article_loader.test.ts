@@ -41,32 +41,6 @@ function loader(enabled = true) {
 
 afterEach(() => vi.useRealTimers());
 describe("loader diagnostics", () => {
-  it("does not report a timeout after a successful image fetch", async () => {
-    vi.useFakeTimers();
-    const { context, invoke } = loader();
-    await runInContext(
-      "__xagaWithTimeout(Promise.resolve('ok'), 100, null)",
-      context
-    );
-    await vi.advanceTimersByTimeAsync(200);
-    expect(
-      invoke.mock.calls.some((call) => call[1].event === "image_timeout")
-    ).toBe(false);
-  });
-  it("records a timeout when an image never returns", async () => {
-    vi.useFakeTimers();
-    const { context, invoke } = loader();
-    const result = runInContext(
-      "__xagaWithTimeout(new Promise(function() {}), 100, null).then(__xagaReportImageCounts)",
-      context
-    );
-    await vi.advanceTimersByTimeAsync(100);
-    await result;
-    expect(invoke).toHaveBeenCalledWith("add_loader_diagnostic_event", {
-      event: "image_timeout",
-      count: 1,
-    });
-  });
   it("a failed diagnostic callback does not recursively report itself", async () => {
     const { context, invoke } = loader();
     invoke.mockClear().mockRejectedValue(new Error("transport unavailable"));
@@ -134,24 +108,11 @@ describe("deadline snapshot", () => {
     vi.useFakeTimers();
     const { context, invoke, listeners } = loader();
     context.document.images = [{ src: "https://example.org/image.png" }];
-    context.fetch = vi.fn().mockRejectedValue(new Error("unavailable"));
-    runInContext(
-      "__xagaFaviconCandidates = function() { return []; }",
-      context
-    );
 
     listeners.load();
     listeners.load();
     await vi.advanceTimersByTimeAsync(300);
 
-    expect(context.fetch).toHaveBeenCalledTimes(1);
-    expect(
-      invoke.mock.calls.filter(
-        ([name, args]) =>
-          name === "add_loader_diagnostic_event" &&
-          args.event === "images_attempted"
-      )
-    ).toHaveLength(1);
     expect(
       invoke.mock.calls.filter(([name]) => name === "receive_html")
     ).toHaveLength(1);
@@ -169,20 +130,21 @@ describe("deadline snapshot", () => {
       invoke.mock.calls.filter(([name]) => name === "receive_html")
     ).toHaveLength(1);
   });
-  it("does not send again when an in-flight image fetch finishes after timeout", async () => {
+  it("sends image and icon addresses with the deadline snapshot, only once", async () => {
     vi.useFakeTimers();
     const { context, invoke, listeners } = loader();
-    runInContext(
-      "var finishImages; __xagaFetchImages = function() { return new Promise(function(resolve) { finishImages = resolve; }); }",
-      context
-    );
+    context.document.images = [{ src: "https://example.org/image.png" }];
     listeners.load();
+    runInContext("window.__xagaCaptureOnTimeout()", context);
     await vi.advanceTimersByTimeAsync(300);
-    runInContext("window.__xagaCaptureOnTimeout(); finishImages()", context);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(
-      invoke.mock.calls.filter(([name]) => name === "receive_html")
-    ).toHaveLength(1);
+    const captures = invoke.mock.calls.filter(
+      ([name]) => name === "receive_html"
+    );
+    expect(captures).toHaveLength(1);
+    expect(captures[0][1]).toMatchObject({
+      imageUrls: ["https://example.org/image.png"],
+      faviconCandidates: ["https://example.org/favicon.ico"],
+    });
   });
 
   it("delivers available HTML when continuous mutations prevent settling", async () => {
@@ -205,9 +167,6 @@ describe("deadline snapshot", () => {
     expect(captures[0][1]).toMatchObject({
       html: "<html>Available article</html>",
     });
-    expect(
-      invoke.mock.calls.some(([, args]) => args.event === "images_started")
-    ).toBe(false);
   });
   it("can snapshot before load and does not deliver twice", () => {
     const { context, invoke } = loader();
@@ -286,6 +245,7 @@ describe("visible loader close", () => {
     expect(invoke).toHaveBeenCalledWith("capture_and_close_loader", {
       html: "<html>Updated article</html>",
       mimeType: "text/html",
+      imageUrls: [],
     });
     expect(
       invoke.mock.calls.filter(([name]) => name === "capture_and_close_loader")
@@ -293,62 +253,40 @@ describe("visible loader close", () => {
   });
 });
 
-describe("remote image preference", () => {
-  it.each([false, true])(
-    "preserves local images with capture %s",
-    async (enabled) => {
-      const { context } = loader(enabled);
-      const fetch = vi.fn();
-      context.fetch = fetch;
-      runInContext(
-        "document.images = [{ src: 'data:image/png;base64,YQ==' }]",
-        context
-      );
-      await runInContext("__xagaFetchImages()", context);
-      expect(fetch).not.toHaveBeenCalled();
-      expect(runInContext("document.images[0].src", context)).toBe(
-        "data:image/png;base64,YQ=="
-      );
-    }
-  );
-  it("keeps remote references when opted-in capture fails", async () => {
-    const { context } = loader(true);
-    const fetch = vi.fn().mockRejectedValue(new Error("unavailable"));
-    context.fetch = fetch;
-    runInContext(
-      "document.images = [{ src: 'https://example.org/image.png' }]",
-      context
-    );
-    await runInContext("__xagaFetchImages()", context);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(runInContext("document.images[0].src", context)).toBe(
-      "https://example.org/image.png"
-    );
+describe("article image addresses", () => {
+  const remote = "https://example.org/image.png";
+  function urls(enabled: boolean, images: object[]) {
+    const { context, invoke } = loader(enabled);
+    context.fetch = vi.fn();
+    context.document.images = images;
+    const result = runInContext("__xagaImageUrls()", context);
+    // A request from this script would reach the image host a second time.
+    expect(context.fetch).not.toHaveBeenCalled();
+    const events = invoke.mock.calls.map(([, args]) => args.event);
+    return { result, events };
+  }
+
+  it("lists each remote image once, by the address the browser selected", () => {
+    const { result } = urls(true, [
+      { src: "https://example.org/fallback.png", currentSrc: remote },
+      { src: remote },
+      { src: "data:image/png;base64,YQ==" },
+      { src: "" },
+    ]);
+    expect(result).toEqual([remote]);
   });
-  it("does not fetch article images when closing a visible loader with capture off", async () => {
-    const { context, invoke } = loader(false);
-    const fetch = vi.fn();
-    context.fetch = fetch;
-    runInContext(
-      "document.images = [{ src: 'https://example.org/image.png' }]; __xagaFaviconCandidates = function() { return []; }; window.__captureAndClose()",
-      context
-    );
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(fetch).not.toHaveBeenCalled();
-    expect(
-      invoke.mock.calls.some(([name]) => name === "capture_and_close_loader")
-    ).toBe(true);
-  });
-  it("does not make additional capture fetches when disabled", async () => {
-    const { context } = loader(false);
-    const fetch = vi.fn();
-    context.fetch = fetch;
-    runInContext(
-      " document.images = [{ src: 'https://example.org/image.png' }]",
-      context
-    );
-    await runInContext("__xagaFetchImages()", context);
-    expect(fetch).not.toHaveBeenCalled();
+  it.each([
+    [false, [{ src: remote }], "images_skipped_disabled"],
+    [true, [], "images_skipped_no_candidates"],
+    [
+      true,
+      [{ src: "data:image/png;base64,YQ==" }],
+      "images_skipped_no_candidates",
+    ],
+  ])("with saving %s and images %j reports %s", (enabled, images, event) => {
+    const { result, events } = urls(enabled, images);
+    expect(result).toEqual([]);
+    expect(events).toContain(event);
   });
 });
 
@@ -387,61 +325,5 @@ describe("shared image acquisition", () => {
     });
     await runInContext("__xagaCaptureImage()", context);
     expect(fetch).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("image capture decisions", () => {
-  it.each([
-    [false, [], "images_skipped_disabled"],
-    [true, [], "images_skipped_no_candidates"],
-    [
-      true,
-      [{ src: "data:image/png;base64,YQ==" }],
-      "images_skipped_no_candidates",
-    ],
-    [true, [{ src: "https://example.org/image.png" }], "images_attempted"],
-  ] as const)(
-    "reports enabled=%s candidates=%j as %s",
-    async (enabled, images, event) => {
-      const { context, invoke } = loader(enabled);
-      context.document.images = images;
-      context.fetch = vi.fn().mockRejectedValue(new Error("fetch failed"));
-      await runInContext("__xagaFetchImages()", context);
-      expect(invoke).toHaveBeenCalledWith("add_loader_diagnostic_event", {
-        event,
-        count: 1,
-      });
-      expect(context.fetch).toHaveBeenCalledTimes(
-        event === "images_attempted" ? 1 : 0
-      );
-      if (event === "images_attempted") {
-        expect(invoke).toHaveBeenCalledWith("add_loader_diagnostic_event", {
-          event: "image_unreadable",
-          count: 1,
-        });
-      }
-    }
-  );
-  it.each([false, true])(
-    "reports capture skipped at deadline with enabled=%s",
-    (enabled) => {
-      const { context, invoke } = loader(enabled);
-      runInContext("window.__xagaCaptureOnTimeout()", context);
-      expect(invoke).toHaveBeenCalledWith("add_loader_diagnostic_event", {
-        event: enabled ? "images_skipped_deadline" : "images_skipped_disabled",
-        count: 1,
-      });
-    }
-  );
-  it("distinguishes a deadline after fetches began", async () => {
-    const { context, invoke } = loader();
-    context.document.images = [{ src: "https://example.org/image.png" }];
-    context.fetch = vi.fn().mockRejectedValue(new Error("fetch failed"));
-    await runInContext("__xagaFetchImages()", context);
-    runInContext("window.__xagaCaptureOnTimeout()", context);
-    expect(invoke).toHaveBeenCalledWith("add_loader_diagnostic_event", {
-      event: "images_interrupted_deadline",
-      count: 1,
-    });
   });
 });

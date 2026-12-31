@@ -84,7 +84,7 @@ classifies as images, including CSS image requests. Publisher JavaScript can
 still retrieve image bytes through general network requests when allowed.
 
 The current image permissions apply to newly opened loaders and new recovery
-attempts. Xaga's capture, favicon requests, and image recovery all
+attempts. Saving article images, favicon requests, and image recovery all
 require both remote image loading and offline saving.
 
 ### Processing (capture → markdown)
@@ -96,7 +96,7 @@ returns the title, Markdown, favicon URL, and captured image data to Rust. A
 refreshed feed uses the same kind of window for [its HTML](#parsing).
 
 1. Parse the HTML with `DOMParser` and run Readability on the detached document.
-2. Restore the captured image references, then sanitize Readability’s output with
+2. Collect the bytes of the images that remain, then sanitize Readability’s output with
    DOMPurify. The HTML-to-Markdown converter does not provide this guarantee.
 3. Convert the sanitized HTML to Markdown with rehype and remark.
 
@@ -122,17 +122,16 @@ and visible capture-and-close deliveries share this snapshot operation. SPA
 page notifications report the current URL. The snapshot operation
 does not change live image sources or initiate resource acquisition.
 
-Before Readability, conversion uses the selected URL as `img src` when no
-successful capture pairing exists, then removes the snapshot attribute. If no
+Before Readability, conversion uses the selected URL as `img src`, then removes the
+snapshot attribute. If no
 selected URL is available, the existing `src` is retained; conversion does not
 select a `srcset` or `<picture>` candidate itself. Readability resolves relative
 sources against the article URL. Alternative text and titles survive conversion.
 
-Successful capture's `data-xaga-url` plus data-URI bytes remains authoritative,
-even if browser selection changes before serialization. The restored remote URL
-keys the bytes sent to persistence. Failed or disabled capture retains the
-selected remote URL in Markdown without supplying bytes. Only successful image
-writes replace those remote references with local paths.
+The [images that the page downloaded](fetching_remote_content.md#article-images) reach the
+processor separately from the HTML, keyed by that URL. Conversion returns bytes only for
+the images that Readability kept. An image without bytes retains its remote URL in
+Markdown. Only successful image writes replace those remote references with local paths.
 
 Feed summaries bypass article conversion and can retain responsive-image HTML.
 Their rendering/recovery policy and externally edited Markdown are unchanged.

@@ -124,7 +124,7 @@ async fn verify(app: tauri::AppHandle) {
         r#"<!doctype html><title>Processor fixture</title><link rel="icon" href="/favicon.png"><article>
         <h1>Processor fixture</h1><img src="{image_url}" alt="Fixture image">
         <img src="../relative.png" alt="Relative image">
-        <img src="data:image/png;base64,AAAA" data-xaga-url="https://fixture.example/captured.png" alt="Captured image">
+        <img src="https://fixture.example/captured.png" alt="Captured image">
         <iframe src="{image_url}"></iframe>
         <script src="{image_url}"></script>
         {}<p>End of the large capture.</p></article>"#,
@@ -138,6 +138,10 @@ async fn verify(app: tauri::AppHandle) {
             &attempt,
             source_url,
             large_capture,
+            std::collections::HashMap::from([(
+                "https://fixture.example/captured.png".into(),
+                "data:image/png;base64,AAAA".into(),
+            )]),
             true,
         )
         .await
@@ -204,6 +208,7 @@ async fn verify(app: tauri::AppHandle) {
             &processor_attempt,
             source_url,
             body,
+            Default::default(),
             true,
         )
         .await
@@ -235,6 +240,7 @@ async fn verify(app: tauri::AppHandle) {
         &attempt,
         source_url,
         "<title>First</title><p>First capture.</p>".into(),
+        Default::default(),
         true,
     );
     let second = article_processor::process_capture(
@@ -242,6 +248,7 @@ async fn verify(app: tauri::AppHandle) {
         &attempt,
         source_url,
         "<title>Second</title><p>Second capture.</p>".into(),
+        Default::default(),
         true,
     );
     let (first, second) = tokio::join!(first, second);
@@ -255,8 +262,15 @@ async fn verify(app: tauri::AppHandle) {
     );
 
     let attempt = diagnostics.create_attempt("load");
-    let outcome =
-        article_processor::process_capture(&app, &attempt, source_url, String::new(), true).await;
+    let outcome = article_processor::process_capture(
+        &app,
+        &attempt,
+        source_url,
+        String::new(),
+        Default::default(),
+        true,
+    )
+    .await;
     assert_eq!(
         outcome.err().expect("empty capture must fail").code(),
         "article:processing"

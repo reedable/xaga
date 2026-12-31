@@ -834,9 +834,11 @@ browser image requests. Image hosts can use these requests to track visits.
 Publisher JavaScript can still request image data if you allow it.
 
 **Save article images for offline viewing** works when **Load remote images**
-is also on. Xaga can make additional requests to save article images and site
-icons, or recover missing article images. Those requests can form a pattern
-specific to Xaga. Reopening a saved article displays images already in your
+is also on. Xaga saves the images that the page has already downloaded, without
+requesting them again. Images that the page had not loaded, such as those far down a
+long article, may be missing. Xaga can make additional requests for site icons and
+missing article images. Those requests can form a pattern specific to Xaga. Reopening
+a saved article displays images already in your
 library without requesting them again. The image controls apply to new loader
 windows and new recovery attempts.
 

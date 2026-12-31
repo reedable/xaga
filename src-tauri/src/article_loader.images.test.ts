@@ -54,7 +54,7 @@ it.each([
     '<picture><source srcset="/selected.png"><img alt="photo" title="caption"></picture>',
   ],
 ])(
-  "retains %s through disabled/failed capture and Markdown rendering",
+  "retains %s without image bytes through Markdown rendering",
   async (_name, body) => {
     for (const enabled of [false, true]) {
       const { window, img } = loader(body, enabled);
@@ -63,9 +63,9 @@ it.each([
         value: selected,
         configurable: true,
       });
-      const fetchImage = vi.fn().mockResolvedValue(null);
-      Object.assign(window, { __xagaFetchAsDataUrl: fetchImage });
-      await window.eval("__xagaFetchImages()");
+      expect(window.eval("__xagaImageUrls()")).toEqual(
+        enabled ? [selected] : []
+      );
       const original = window.document.documentElement.outerHTML;
       const html = window.eval("__xagaSnapshotHtml()") as string;
       expect(window.document.documentElement.outerHTML).toBe(original);
@@ -77,7 +77,6 @@ it.each([
       expect(markdown).toContain(`![photo](${selected} "caption")`);
       expect(markdown).not.toContain("fallback.png");
       expect(imageData).toEqual({});
-      expect(fetchImage).toHaveBeenCalledTimes(enabled ? 1 : 0);
       // Retaining a URL does not grant the reading pane remote-image access.
       const resolve = vi.fn();
       const rendered = await prepareEntryImages(
@@ -118,29 +117,21 @@ it.each([
   }
 );
 
-it("keeps successful capture paired with its fetched URL even if currentSrc changes", async () => {
+it("pairs a downloaded image with the address the browser selected", async () => {
   const { window, img } = loader(
     '<picture><source srcset="/selected.png"><img src="/fallback.png" alt="photo" title="caption"></picture>',
     true
   );
   const selected = "https://site.test/selected.png";
-  Object.defineProperty(img, "currentSrc", {
-    value: selected,
-    configurable: true,
-  });
-  Object.assign(window, {
-    __xagaFetchAsDataUrl: vi.fn().mockResolvedValue(data),
-  });
-  await window.eval("__xagaFetchImages()");
-  Object.defineProperty(img, "currentSrc", {
-    value: "https://site.test/later.png",
-  });
+  Object.defineProperty(img, "currentSrc", { value: selected });
   const { markdown, imageData } = await processEntry(
     window.location.href,
-    window.eval("__xagaSnapshotHtml()")
+    window.eval("__xagaSnapshotHtml()"),
+    undefined,
+    true,
+    { [selected]: data, "https://ads.test/pixel.gif": data }
   );
   expect(markdown).toContain(`![photo](${selected} "caption")`);
-  expect(markdown).not.toContain("later.png");
   expect(imageData).toEqual({ [selected]: data });
 });
 

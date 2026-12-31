@@ -19,13 +19,14 @@ async function processCapture() {
     return;
   }
 
-  const { url, html, useDeclaredFavicon } = input;
+  const { url, html, images, useDeclaredFavicon } = input;
   const phases: ArticleDiagnosticStep[] = [];
   const article = await processEntry(
     url,
     html,
     (step) => phases.push(step),
-    useDeclaredFavicon
+    useDeclaredFavicon,
+    images
   ).catch(() => null);
   await invoke("receive_processed_article", { phases, article });
 }
