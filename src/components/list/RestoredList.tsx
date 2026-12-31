@@ -13,6 +13,7 @@ import statusCss from "../EntityStatus.module.css";
 import cx from "../../utils/cx";
 import formatDate from "../../utils/formatDate";
 import { DateHeading } from "./DateHeading";
+import { FirstRowSpace } from "./FirstRowSpace";
 import { useLocalDay } from "../../hooks/useLocalDay";
 import { groupByLocalDay, groupByListedDay, isDateOrdered } from "./dateGroups";
 import Quotes from "../Quotes";
@@ -238,6 +239,7 @@ export function RestoredList({
             ref={list}
             className={css.List}
             data={snapshot.rows}
+            components={{ Header: FirstRowSpace }}
             scrollerRef={setScroller}
             isScrolling={onScrolling}
             rangeChanged={onRangeChanged}
