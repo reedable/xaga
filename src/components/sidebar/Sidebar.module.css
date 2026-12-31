@@ -95,18 +95,14 @@
       background-color: var(--system-sidebar-selection);
     }
 
-    /* As in Finder, the selected row is also bold, so selection never relies on
-       color alone. The weight is on the row, so its icon has it too. The count is
-       a sibling of the button, not inside it. */
-    &:global(.Mui-selected),
+    /* As in Finder, the selected row is also heavier, so selection never relies on
+       color alone. The grade keeps the width of the text, as in the ListView. The
+       count is a sibling of the button, not inside it. */
+    &:global(.Mui-selected) :global(.MuiListItemText-primary),
     &:global(.Mui-selected)
       ~ :global(.MuiListItemSecondaryAction-root)
       [data-collection-count] {
-      font-weight: 600;
-    }
-
-    &:global(.Mui-selected) :global(.MuiListItemText-primary) {
-      font-weight: inherit;
+      font-variation-settings: "GRAD" 600;
     }
   }
 }

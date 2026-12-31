@@ -72,11 +72,10 @@
             color: var(--accent);
           }
 
-          /* As for every selected row, so that it never relies on color alone. */
-          &,
-          [data-collection-count] {
-            font-weight: 600;
-          }
+          /* As for every selected row, so that it never relies on color alone. The
+             grade does not reach the chevron, which takes its line from the weight. */
+          --font-weight: 600;
+          font-variation-settings: "GRAD" 600;
         }
 
         &:has([data-menu-open]) {

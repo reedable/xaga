@@ -268,7 +268,14 @@ macOS menu contains.
 
 `e2e/sidebar-stability.spec.ts` checks that a count change updates the number and moves,
 hides, or adds no row until the filter changes, and that an open list of every kind of
-Collection keeps a read article after a Feed refresh and an index notification.
+Collection keeps a read article after a Feed refresh and an index notification. It checks
+that selecting a Collection, with and without the library filter, or opening a Favorites
+folder moves nothing in its row, and, on macOS only, that a selected name is heavier.
+
+`e2e/list-row-stability.spec.ts` checks, at every list width, that selecting an article
+changes neither the height of its row nor the place of any word in its title. It also
+checks that the selected title is heavier in both themes. That check needs the macOS
+system font, so it is skipped on other systems, including CI.
 
 `e2e/collection-mark-all-read.spec.ts` marks Collections as read from their Sidebar
 menus without opening them. It covers the Saved and library filters, a partial save

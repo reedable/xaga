@@ -42,6 +42,12 @@ saved article and collection selections, discarding the temporary browsing
 selection. Article favorites open an article and therefore still push an article
 selection. Browsing several Tags together, or none, also pushes a history entry.
 
+## Selected title
+
+The title of the selected article or annotation is heavier but no wider, as for every
+[selected row](../../conventions/interface/ui_styling.md#selected-rows). A wider title could
+wrap onto another line and move the rows below it. The restored list uses the same rule.
+
 ## Opening a Collection
 
 `collectionId` in route state records the open

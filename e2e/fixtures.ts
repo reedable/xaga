@@ -1,5 +1,10 @@
 import { writeFile } from "node:fs/promises";
-import { test as base, expect, type Page } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 export const test = base.extend<{ browserDiagnostics: void }>({
   browserDiagnostics: [
@@ -256,4 +261,26 @@ export async function setSidebarVisible(page: Page, visible: boolean) {
 export async function addArticleFavorite(page: Page) {
   await shareAction(page, "favorite-toggle");
   await control(page.getByRole("dialog"), "button", "add").click();
+}
+
+/** How much of a row's text is painted, as the sum of each pixel's distance from the
+ *  background. Hiding the row's fill leaves the text as the only difference. */
+export async function measureInk(page: Page, row: Locator, text: string) {
+  await page.mouse.move(0, 400);
+  await row.evaluate((node) => {
+    node.style.setProperty("background-color", "transparent", "important");
+    node.style.setProperty("transition", "none");
+  });
+  const image = (await row.locator(text).screenshot()).toString("base64");
+  return page.evaluate(async (image) => {
+    const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes]));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    let ink = 0;
+    for (let i = 0; i < data.length; i += 4) ink += Math.abs(data[i] - data[0]);
+    return ink;
+  }, image);
 }

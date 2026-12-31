@@ -223,6 +223,15 @@ The icons Xaga draws are in `src/components/icons`. Each one draws inside
   its own `strokeWidth`.
 - `Icon` is hidden from assistive technology. Name the control that holds it.
 
+## Selected rows
+
+The text of a selected row in the Sidebar or the ListView is heavier, so that selection
+does not rely on color alone. Selecting a row must not move anything in it, so the width
+of its text must not change. Set `font-variation-settings: "GRAD" 600`, the grade of the
+macOS system font, which makes letters heavier without making them wider. Do not set
+`font-weight`. The grade does not reach an icon's line, so set `--font-weight` for an icon
+that gets heavier with its row.
+
 ## Buttons
 
 Every button comes from `src/components/controls`: `Button`, `IconButton`,
