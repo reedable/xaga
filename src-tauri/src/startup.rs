@@ -16,6 +16,10 @@ pub(super) fn library_document_indexing(path: &Path) -> bool {
 }
 
 #[cfg(test)]
+#[path = "startup_first_launch_tests.rs"]
+mod first_launch_tests;
+
+#[cfg(test)]
 mod library_path_tests {
     use super::*;
     use xaga_core::library::{self, LibraryManifest, LibraryVersion};

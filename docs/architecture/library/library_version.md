@@ -26,8 +26,11 @@ migration:
 
 A library without a manifest is unversioned. Xaga refuses to open it.
 Absence never implies a specific historical version. Opening an empty directory initializes a new library at
-the running app version while holding the library lock. Only the lock file may
-already exist; directories containing any other files remain unversioned.
+the running app version while holding the library lock. The directory counts as empty
+when it holds only the lock file and the account files `settings.json`,
+`easyprivacy.txt`, and `easyprivacy.json`. Startup can write those files before it opens
+the default library, which shares their directory. Directories containing any other files
+remain unversioned.
 
 Core implements explicit content conversion and cache reconciliation through
 `library::upgrade_library`. The app supplies the runtime target version and the function

@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, path::BaseDirectory};
 
-const LIST: &str = "easyprivacy.txt";
+const LIST: &str = xaga_core::fs::EASYPRIVACY_LIST_FILE;
 const BUNDLED_LIST: &str = "resources/easyprivacy/easyprivacy.txt";
 
 pub(super) fn installed(root: &Path) -> io::Result<bool> {
@@ -20,7 +20,7 @@ pub(super) fn installed(root: &Path) -> io::Result<bool> {
     }
 }
 
-const METADATA: &str = "easyprivacy.json";
+const METADATA: &str = xaga_core::fs::EASYPRIVACY_METADATA_FILE;
 const UPSTREAM: &str = "https://easylist.to/easylist/easyprivacy.txt";
 // Advertised in the official list's Expires header.
 pub(super) const MIN_REFRESH_DAYS: u64 = 4;
