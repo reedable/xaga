@@ -30,6 +30,16 @@ body,
   );
 }
 
+/* Only iOS supports this property. The app fills the screen there, behind the
+   clock, so toolbars keep clear of it. */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    /* Sizes are in rem. The Mac's are too small to tap, so scale them all. */
+    font-size: 18px;
+    --toolbar-inset-top: env(safe-area-inset-top);
+  }
+}
+
 /* See App.tsx for data-theme attribute */
 html {
   --background-color: var(--surface-content);

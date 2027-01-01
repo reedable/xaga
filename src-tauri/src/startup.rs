@@ -479,7 +479,9 @@ pub(super) fn initialize(
     *state.xaga_colors.write().unwrap() = xaga_colors;
     #[cfg(target_os = "macos")]
     crate::website_data_policy::delete_before_webkit_starts(app.handle());
-    open_main_window(app, &theme, xaga_colors, persist_view)?;
+    let _main = open_main_window(app, &theme, xaga_colors, persist_view)?;
+    #[cfg(target_os = "ios")]
+    crate::mobile::hide_status_bar_blur(&_main)?;
     app.manage(crate::website_data_policy::MainStoreOpen(persist_view));
     crate::website_data_policy::remove_unkept(app.handle());
     let refresh = settings.refresh_on_startup.unwrap_or(false);
