@@ -1,6 +1,6 @@
 [package]
 name = "xaga-core"
-version = "0.37.2-dev"
+version = "0.37.3-dev"
 edition = "2024"
 
 [features]
