@@ -431,6 +431,15 @@ pub async fn start_library_upgrade(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<UpgradeState, AppError> {
+    let backup_folder = if backup {
+        let Some(folder) = crate::native::choose_backup_folder(&app, &state.library_path()).await
+        else {
+            return Ok(state.library_upgrade.lock().unwrap().clone());
+        };
+        Some(folder)
+    } else {
+        None
+    };
     // A focus transition must not acquire the lock while this reserves conversion.
     let _transition = state.indexing_transition.lock().await;
     let mut operation = state.library_upgrade.lock().unwrap();
@@ -455,7 +464,7 @@ pub async fn start_library_upgrade(
             tauri::async_runtime::block_on(perform_upgrade(
                 &dir,
                 target,
-                backup,
+                backup_folder.as_deref(),
                 &reader,
                 &|html| crate::article_processor::sanitize_feed(&app, html),
                 |progress| {
@@ -566,7 +575,7 @@ fn reserve_upgrade(
 async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
     dir: &std::path::Path,
     target: xaga_core::library::LibraryVersion,
-    backup: bool,
+    backup_folder: Option<&std::path::Path>,
     reader: &std::sync::Mutex<IndexHandle>,
     sanitize: &impl Fn(FeedHtml) -> F,
     progress: impl Fn(xaga_core::library::UpgradeProgress) + Send + Sync,
@@ -578,14 +587,14 @@ async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
     if !library::LibraryStatus::read(dir, target, false).can_upgrade() {
         return UpgradeState::Failed { message: "The library version changed before the upgrade started. Reopen its library options.".into(), errors: vec![], read_error: None };
     }
-    if backup {
+    if let Some(folder) = backup_folder {
         progress(library::UpgradeProgress {
             phase: library::UpgradePhase::BackingUp,
             converted: 0,
             unchanged: 0,
             reconciled: 0,
         });
-        if let Err(error) = library::backup_library(dir, &lock) {
+        if let Err(error) = library::backup_library(dir, folder, &lock) {
             return UpgradeState::Failed {
                 message: format!("Could not back up the library: {error}"),
                 errors: vec![],
@@ -700,19 +709,27 @@ mod tests {
         let parent = tempfile::tempdir().unwrap();
         let dir = parent.path().join("Library");
         std::fs::create_dir(&dir).unwrap();
+        let folder = tempfile::tempdir().unwrap();
         let source = LibraryVersion::new(0, 18);
         let target = LibraryVersion::new(0, 19);
         drop(library::open(&dir, source).unwrap().unwrap());
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         let phases = Mutex::new(Vec::new());
 
-        let permissions = std::fs::metadata(parent.path()).unwrap().permissions();
-        std::fs::set_permissions(parent.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
-        let result = perform_upgrade(&dir, target, true, &reader, &unchanged, |progress| {
-            phases.lock().unwrap().push(progress.phase);
-        })
+        let permissions = std::fs::metadata(folder.path()).unwrap().permissions();
+        std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
+        let result = perform_upgrade(
+            &dir,
+            target,
+            Some(folder.path()),
+            &reader,
+            &unchanged,
+            |progress| {
+                phases.lock().unwrap().push(progress.phase);
+            },
+        )
         .await;
-        std::fs::set_permissions(parent.path(), permissions).unwrap();
+        std::fs::set_permissions(folder.path(), permissions).unwrap();
         assert!(
             matches!(result, UpgradeState::Failed { message, .. } if message.contains("Could not back up"))
         );
@@ -727,7 +744,15 @@ mod tests {
                 .matches_version(source)
         );
 
-        let result = perform_upgrade(&dir, target, true, &reader, &unchanged, |_| {}).await;
+        let result = perform_upgrade(
+            &dir,
+            target,
+            Some(folder.path()),
+            &reader,
+            &unchanged,
+            |_| {},
+        )
+        .await;
         assert!(matches!(result, UpgradeState::Succeeded { .. }));
         assert!(
             LibraryManifest::read(&dir)
@@ -735,7 +760,7 @@ mod tests {
                 .unwrap()
                 .matches_version(target)
         );
-        assert!(std::fs::read_dir(parent.path()).unwrap().any(|entry| {
+        assert!(std::fs::read_dir(folder.path()).unwrap().any(|entry| {
             entry
                 .unwrap()
                 .path()
@@ -759,7 +784,7 @@ mod tests {
         let failed = perform_upgrade(
             dir.path(),
             target,
-            false,
+            None,
             &state.embeddings_read,
             &unchanged,
             |_| {},
@@ -781,7 +806,7 @@ mod tests {
         let success = perform_upgrade(
             dir.path(),
             target,
-            false,
+            None,
             &state.embeddings_read,
             &unchanged,
             |_| {},
@@ -844,7 +869,7 @@ mod tests {
         let failed = perform_upgrade(
             dir.path(),
             target,
-            false,
+            None,
             &state.embeddings_read,
             &unchanged,
             |_| {},
@@ -875,7 +900,7 @@ mod tests {
         let retry = perform_upgrade(
             dir.path(),
             target,
-            false,
+            None,
             &state.embeddings_read,
             &unchanged,
             |_| {},
@@ -925,7 +950,7 @@ mod tests {
         *state.library_upgrade.lock().unwrap() = perform_upgrade(
             dir.path(),
             target,
-            false,
+            None,
             &state.embeddings_read,
             &unchanged,
             |_| {},
@@ -996,7 +1021,7 @@ mod tests {
         let lock = library::acquire_lock(dir.path()).unwrap();
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         assert!(matches!(
-            perform_upgrade(dir.path(), target, false, &reader, &unchanged, |_| {}).await,
+            perform_upgrade(dir.path(), target, None, &reader, &unchanged, |_| {}).await,
             UpgradeState::Failed { .. }
         ));
         assert_eq!(
@@ -1014,7 +1039,7 @@ mod tests {
         );
         drop(lock);
         assert!(matches!(
-            perform_upgrade(dir.path(), target, false, &reader, &unchanged, |_| {}).await,
+            perform_upgrade(dir.path(), target, None, &reader, &unchanged, |_| {}).await,
             UpgradeState::Failed { .. }
         ));
         assert_eq!(
@@ -1033,13 +1058,13 @@ mod tests {
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         std::fs::write(library::favorites_path(app_dir.path()), "bad: [").unwrap();
         assert!(matches!(
-            perform_upgrade(app_dir.path(), target, false, &reader, &unchanged, |_| {}).await,
+            perform_upgrade(app_dir.path(), target, None, &reader, &unchanged, |_| {}).await,
             UpgradeState::Failed { .. }
         ));
         assert!(library::open(app_dir.path(), target).unwrap().is_none());
         std::fs::remove_file(library::favorites_path(app_dir.path())).unwrap();
         let phases = Mutex::new(Vec::new());
-        let result = perform_upgrade(app_dir.path(), target, false, &reader, &unchanged, |p| {
+        let result = perform_upgrade(app_dir.path(), target, None, &reader, &unchanged, |p| {
             phases.lock().unwrap().push(p.phase)
         })
         .await;

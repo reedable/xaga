@@ -104,7 +104,9 @@ restore the complete backup you made before upgrading.
    checks the same library’s version and write lock again. If some files were not
    converted, Xaga lists them and waits for you to choose **Restart Xaga**.
 
-**Backup and Upgrade** saves a compressed archive beside the library folder.
+**Backup and Upgrade** asks where to keep the backup, then saves a compressed archive
+there. It starts in the folder that holds the library. Choose a folder outside the
+library. Canceling starts neither the backup nor the upgrade.
 For example, `MyLibrary-0.123-20261217_090000.tgz` uses the library’s version from
 before the upgrade and the local date and time. It extracts to one folder named
 `MyLibrary-0.123-20261217_090000`. The backup excludes `.xaga`, which contains

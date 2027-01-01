@@ -185,7 +185,7 @@ ordering and recovery.
 
 ## Backup and upgrade
 
-The app creates the compressed archive beside the library under the exclusive
+The app creates the compressed archive in the folder that the user chooses, under the exclusive
 library lock before conversion. It preserves the directory structure under one
 root named for the library, its recorded version, and the local timestamp.
 It excludes `.xaga/`, symbolic links, special files, and unreadable files.
@@ -193,7 +193,7 @@ A temporary file buffers one source file at a time so a read failure can be
 skipped before its tar entry is written.
 
 The writer creates a new `.tgz.wip` file, syncs the completed contents, renames
-it without replacing an existing `.tgz`, and syncs the parent directory.
+it without replacing an existing `.tgz`, and syncs the chosen folder.
 On failure or interruption, any remaining work file stays in place. Backup
 failure prevents conversion from starting.
 

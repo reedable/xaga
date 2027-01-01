@@ -66,7 +66,7 @@ removes only the import date of each Entry.
 
 ## Where native file operations live
 
-User-supplied-path operations live in `src-tauri/src/native/` as plain `pub(crate)` functions, not `#[tauri::command]`s. The menu handler opens the file dialog in Rust (`native::*_dialog`) and calls them directly; none are on the invoke surface, so no path is ever taken from the webview. `export_tagged_articles` is the one command that starts such an operation, because the interface knows which Tag is open. It accepts only a Tag ID, checks it against the registry, and opens the save dialog in Rust. The user's choice in that dialog authorizes the write, and the path is neither accepted from nor returned to the webview. Completion is reported to the frontend by event (`feeds:imported`, `feeds:exported`, `bookmarks:imported`, `bookmarks:exported`) carrying `{ result?, error? }` — the result on success, the error on failure. Feed and bookmark OPML/HTML import/export are the operations that live here.
+User-supplied-path operations live in `src-tauri/src/native/` as plain `pub(crate)` functions, not `#[tauri::command]`s. The menu handler opens the file dialog in Rust (`native::*_dialog`) and calls them directly; none are on the invoke surface, so no path is ever taken from the webview. Two commands start such an operation: [`start_library_upgrade`](#explicit-library-upgrade), and `export_tagged_articles`, because the interface knows which Tag is open. `export_tagged_articles` accepts only a Tag ID, checks it against the registry, and opens the save dialog in Rust. The user's choice in that dialog authorizes the write, and the path is neither accepted from nor returned to the webview. Completion is reported to the frontend by event (`feeds:imported`, `feeds:exported`, `bookmarks:imported`, `bookmarks:exported`) carrying `{ result?, error? }` — the result on success, the error on failure. Feed and bookmark OPML/HTML import/export are the operations that live here.
 
 Use `native/` for app-shell operations that act on a resource selected through native controls, rather than exposing that resource selection through `commands/`.
 
@@ -101,7 +101,9 @@ callback only, validates bytes, and never writes to the library itself.
 
 `start_library_upgrade` accepts a path only as an expected-selection check. It
 compares it with the native selected library and uses that native path for all
-operations; a renderer cannot select a different filesystem target. This trusted
+operations; a renderer cannot select a different filesystem target. For a backup, it
+opens a folder picker in Rust, and the chosen path is neither accepted from nor
+returned to the webview. This trusted
 command deliberately bypasses the ordinary read-only write refusal, reserves one
 conversion, requires absence of a runtime writer, acquires the library lock and
 rechecks the manifest. Normal write commands remain refused. The frontend requires

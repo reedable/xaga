@@ -16,7 +16,7 @@ mod manifest;
 pub mod reading_history;
 mod status;
 pub(crate) mod trash;
-pub use backup::backup_library;
+pub use backup::{backup_library, is_in_library};
 pub use status::{LibraryReadOnlyCause, LibraryStatus};
 mod upgrade;
 pub use manifest::{LibraryFormatError, LibraryManifest, LibraryUpgrade, LibraryVersion};
