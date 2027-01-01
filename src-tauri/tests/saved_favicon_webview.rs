@@ -8,6 +8,7 @@ include!("../src/lib.rs");
 #[cfg(not(target_os = "macos"))]
 fn main() {}
 
+use xaga_core::library::LibraryLocation;
 #[cfg(target_os = "macos")]
 #[path = "support/resource_server.rs"]
 mod resource_server;
@@ -396,10 +397,11 @@ mod saved_favicon {
                 .with_local_endpoint("localhost".into(), server.address)
                 .unwrap(),
         );
-        let library = app.state::<AppState>().library.read().unwrap().path.clone();
+        let location = app.state::<AppState>().library_location();
+        let library = location.root().to_owned();
         let writer = LibraryWriter::start(
-            library.clone(),
-            xaga_core::library::acquire_lock(&library).unwrap(),
+            location.clone(),
+            xaga_core::library::acquire_lock(&location).unwrap(),
         );
         app.state::<AppState>().library.write().unwrap().writer = Some(writer);
         let changed = Arc::new(Mutex::new(Vec::new()));

@@ -371,7 +371,7 @@ pub(crate) async fn load_article(
         .unwrap_or_else(|| diagnostics.create_attempt(if keep_open { "visible" } else { "load" }));
     let (library, writer) = {
         let library = state.library.read().unwrap();
-        (library.path.clone(), library.writer.clone())
+        (library.location.root().to_owned(), library.writer.clone())
     };
     let result = async {
         attempt.add_started_event("proxy_start");
@@ -792,6 +792,7 @@ mod pdf_comment_tests {
     use tauri::{
         Manager, WebviewUrl, WebviewWindowBuilder, ipc::CallbackFn, webview::InvokeRequest,
     };
+    use xaga_core::library::LibraryLocation;
     use xaga_core::library_writer::{LibraryWriter, Tier};
     use xaga_core::{library, persistence::pdfs};
 
@@ -801,7 +802,10 @@ mod pdf_comment_tests {
         let path = directory.path();
         let url = "https://example.org/field-notes.pdf";
         let bytes = b"%PDF-fixture".to_vec();
-        let writer = LibraryWriter::start(path.into(), library::acquire_lock(path).unwrap());
+        let writer = LibraryWriter::start(
+            LibraryLocation::local(path),
+            library::acquire_lock(&LibraryLocation::local(path)).unwrap(),
+        );
         tauri::async_runtime::block_on(writer.save_pdf(url.into(), Some(bytes.clone()))).unwrap();
 
         let state = crate::test_app_state::test_state(path.into());

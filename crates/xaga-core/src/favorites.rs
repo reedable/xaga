@@ -208,7 +208,7 @@ const MAX_STORE_BYTES: usize = 12 * 1024 * 1024;
 
 async fn read_store(path: &Path) -> Result<Option<String>, FavoritesError> {
     use tokio::io::AsyncReadExt;
-    let file = match tokio::fs::File::open(path).await {
+    let file = match crate::fs::open_async(path).await {
         Ok(file) => file,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.into()),
@@ -726,6 +726,7 @@ fn remove_entry_targets(nodes: &mut Vec<FavoriteNode>, ids: &std::collections::H
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{library, library_writer::LibraryWriter};
 
     fn group(id: &str, title: &str, children: Vec<FavoriteNode>) -> FavoriteNode {
@@ -763,7 +764,7 @@ mod tests {
         use crate::library_writer::WriterError;
 
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let path = library::favorites_path(dir.path());
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let legacy = Favorites {
@@ -790,7 +791,7 @@ mod tests {
         };
         std::fs::write(&path, legacy.serialize().unwrap()).unwrap();
         assert_eq!(Favorites::read(dir.path()).await.unwrap(), legacy);
-        let writer = LibraryWriter::start(dir.path().into(), lock);
+        let writer = LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
         let before = std::fs::read(&path).unwrap();
 
         for (edit, expected) in [
@@ -848,8 +849,8 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let (first, second) = tokio::join!(
             writer.organize_favorites(create_group("first", "Research", None)),
@@ -873,8 +874,8 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         writer
             .organize_favorites(create_group("work", "Work", None))
@@ -969,8 +970,8 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         writer
             .organize_favorites(create_group("work", "Work", None))
@@ -1009,8 +1010,8 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         writer
             .organize_favorites(create_group("work", "Work", None))
@@ -1046,8 +1047,8 @@ mod tests {
     async fn groups_move_promote_and_unpin_through_the_serialized_writer() {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let target = FavoriteTarget::Entry {
             id: "article".into(),
@@ -1193,8 +1194,8 @@ mod tests {
     async fn group_edits_and_flat_favorites_share_one_lane_without_lost_updates() {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let mut tasks = vec![];
         for i in 0..12 {
@@ -1268,8 +1269,8 @@ mod tests {
         let first = tempfile::tempdir().unwrap();
         let second = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            first.path().into(),
-            library::acquire_lock(first.path()).unwrap(),
+            LibraryLocation::local(first.path()),
+            library::acquire_lock(&LibraryLocation::local(first.path())).unwrap(),
         );
         for hostname in ["Example.COM.", "example.com"] {
             writer
@@ -1293,7 +1294,7 @@ mod tests {
             Favorites::read(second.path()).await.unwrap(),
             Favorites::default()
         );
-        assert!(!library::index_path(first.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(first.path())).exists());
         assert!(
             !library::entry_path(first.path(), "fixture")
                 .parent()
@@ -1340,8 +1341,8 @@ mod tests {
         assert_eq!(hostname, "www.example.com");
         let target = FavoriteTarget::Site { hostname };
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         writer.set_favorite(target.clone(), true).await.unwrap();
         writer
@@ -1371,8 +1372,8 @@ mod tests {
     async fn concurrent_site_changes_share_the_favorite_lane() {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let mut handles = Vec::new();
         for i in 0..12 {
@@ -1433,8 +1434,8 @@ mod tests {
     async fn tag_favorites_store_the_tag_id_and_refuse_unsafe_or_unknown_fields() {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let id = "46fa4a27-1ddf-448a-a5e6-95691a29c602";
         let tag = FavoriteTarget::Tag { id: id.into() };
@@ -1475,8 +1476,8 @@ mod tests {
     async fn typed_identity_order_unresolved_targets_and_noop_survive_restart() {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let entry = FavoriteTarget::Entry {
             id: "missing".into(),
@@ -1508,8 +1509,8 @@ mod tests {
     {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let target = FavoriteTarget::Entry {
             id: "restored".into(),
@@ -1535,7 +1536,7 @@ mod tests {
         let resolved = favorites.list_entries(dir.path()).await.unwrap();
         assert_eq!(resolved[0].title, "Restored title");
         assert!(resolved[0].is_favorite);
-        assert!(!library::index_path(dir.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(dir.path())).exists());
         let path = library::entry_path(dir.path(), "restored");
         let before = std::fs::read(&path).unwrap();
         writer.set_favorite(target, false).await.unwrap();
@@ -1554,8 +1555,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(library::favorites_path(dir.path()).parent().unwrap()).unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let path = library::favorites_path(dir.path());
         for raw in [

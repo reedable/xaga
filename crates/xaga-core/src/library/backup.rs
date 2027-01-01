@@ -8,7 +8,7 @@ use flate2::{Compression, write::GzEncoder};
 use rustix::fs::{self as unix, Dir, FileType, Mode, OFlags, RenameFlags};
 use tar::{Builder, EntryType, Header};
 
-use super::{INTERNAL_SUBDIR, LibraryManifest, is_lock_current};
+use super::{INTERNAL_SUBDIR, LibraryLocation, LibraryManifest, is_lock_current};
 use crate::fs::FileLock;
 
 /// Whether `folder` is the library or is inside it. A backup there would become part of the
@@ -21,8 +21,13 @@ pub fn is_in_library(dir: &Path, folder: &Path) -> bool {
 }
 
 /// Publish a complete backup in `folder` while the library's write lock is held.
-pub fn backup_library(dir: &Path, folder: &Path, lock: &FileLock) -> io::Result<()> {
-    if !is_lock_current(dir, lock) {
+pub fn backup_library(
+    location: &LibraryLocation,
+    folder: &Path,
+    lock: &FileLock,
+) -> io::Result<()> {
+    let dir = location.root();
+    if !is_lock_current(location, lock) {
         return Err(io::Error::other("The library write lock changed."));
     }
     let version = LibraryManifest::read(dir)
@@ -162,6 +167,7 @@ fn copy_readable_file(source: &mut File, scratch: &mut File, size: u64) -> io::R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use flate2::read::GzDecoder;
     use std::fs;
     use std::os::unix::fs::symlink;
@@ -189,7 +195,9 @@ mod tests {
         let dir = fixture.path().join("Library");
         fs::create_dir(&dir).unwrap();
         let version = super::super::LibraryVersion::new(0, 18);
-        let lock = super::super::open(&dir, version).unwrap().unwrap();
+        let lock = super::super::open(&LibraryLocation::local(&dir), version)
+            .unwrap()
+            .unwrap();
         fs::write(dir.join("article.md"), "saved content").unwrap();
         fs::write(dir.join(INTERNAL_SUBDIR).join("index"), "derived").unwrap();
         symlink("article.md", dir.join("link.md")).unwrap();
@@ -197,7 +205,7 @@ mod tests {
         let _socket = std::os::unix::net::UnixListener::bind(dir.join("socket")).unwrap();
 
         let folder = tempfile::tempdir().unwrap();
-        backup_library(&dir, folder.path(), &lock).unwrap();
+        backup_library(&LibraryLocation::local(&dir), folder.path(), &lock).unwrap();
 
         assert_eq!(fs::read_dir(fixture.path()).unwrap().count(), 1);
         let archive = fs::read_dir(folder.path())

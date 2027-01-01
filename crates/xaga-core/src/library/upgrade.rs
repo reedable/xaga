@@ -664,23 +664,24 @@ async fn rename_favorites_store(
 /// The index records which articles have a comment since 0.34. The next recovery corrects
 /// the record too, so a file or an index that cannot be read does not hold up the upgrade.
 async fn record_comments(
-    dir: &Path,
+    location: &library::LibraryLocation,
     lock: &FileLock,
     source: Option<library::LibraryVersion>,
     target: library::LibraryVersion,
     report: &mut UpgradeReport,
 ) {
+    let dir = location.root();
     let comment_version = library::LibraryVersion::new(0, 34);
     if !report.errors.is_empty()
         || target < comment_version
         || source.is_some_and(|version| version >= comment_version)
-        || !library::index_path(dir).is_dir()
+        || !library::index_path(location).is_dir()
     {
         return;
     }
     let result = async {
         checkpoint(dir, "comments")?;
-        let db = EmbeddingsDb::open_writer(dir, lock).await?;
+        let db = EmbeddingsDb::open_writer(location, lock).await?;
         let mut commented = Vec::with_capacity(CACHE_BATCH_SIZE);
         let mut recorded = 0;
         let trash = library::trash_dir(dir);
@@ -820,12 +821,13 @@ fn complete_upgrade(
 ///
 /// `sanitize` runs saved Feed data through DOMPurify, as in a refresh.
 pub async fn upgrade_library<F: Future<Output = Result<FeedHtml, String>>>(
-    dir: &Path,
+    location: &library::LibraryLocation,
     lock: &FileLock,
     target: library::LibraryVersion,
     sanitize: &impl Fn(FeedHtml) -> F,
     progress: impl Fn(UpgradeProgress) + Send + Sync,
 ) -> UpgradeReport {
+    let dir = location.root();
     progress(UpgradeProgress {
         phase: UpgradePhase::Preparing,
         converted: 0,
@@ -855,7 +857,7 @@ pub async fn upgrade_library<F: Future<Output = Result<FeedHtml, String>>>(
     if target >= library::LibraryVersion::new(0, 17)
         && source_version.is_none_or(|v| v < library::LibraryVersion::new(0, 17))
     {
-        if let Err(error) = super::layout::convert(dir, lock) {
+        if let Err(error) = super::layout::convert(location, lock) {
             report
                 .errors
                 .push(format!("layout conversion: {error}; rerun library upgrade"));
@@ -888,11 +890,19 @@ pub async fn upgrade_library<F: Future<Output = Result<FeedHtml, String>>>(
         retire_smart_folder_criteria(dir, lock, source_version, target, &mut report).await;
         convert_history_visits(dir, source_version, target, &mut report).await;
         rename_favorites_store(dir, lock, target, &mut report).await;
-        record_comments(dir, lock, source_version, target, &mut report).await;
-        titles::escape(dir, lock, source_version, target, &mut report, &progress).await;
+        record_comments(location, lock, source_version, target, &mut report).await;
+        titles::escape(
+            location,
+            lock,
+            source_version,
+            target,
+            &mut report,
+            &progress,
+        )
+        .await;
         user_text::escape(dir, lock, source_version, target, &mut report, &progress).await;
         feed_html::sanitize(
-            dir,
+            location,
             lock,
             source_version,
             target,
@@ -915,8 +925,8 @@ pub async fn upgrade_library<F: Future<Output = Result<FeedHtml, String>>>(
     // itself uses direct, narrowly-scoped cache updates owned by this explicit converter.
     let table = async {
         checkpoint(dir, "cache_open")?;
-        let db = EmbeddingsDb::open_writer(dir, lock).await?;
-        let path = library::index_path(dir);
+        let db = EmbeddingsDb::open_writer(location, lock).await?;
+        let path = library::index_path(location);
         let connection = lancedb::connect(path.to_str().ok_or("non-UTF-8 cache path")?)
             .execute()
             .await?;
@@ -1209,7 +1219,7 @@ pub async fn upgrade_library<F: Future<Output = Result<FeedHtml, String>>>(
     rename_favorites_store(dir, lock, target, &mut report).await;
     user_text::escape(dir, lock, source_version, target, &mut report, &progress).await;
     feed_html::sanitize(
-        dir,
+        location,
         lock,
         source_version,
         target,
@@ -1333,6 +1343,7 @@ async fn reconcile_report(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{
         persistence::articles::read_article,
         types::{Entry, ListEntity},
@@ -1363,15 +1374,21 @@ mod tests {
     }
 
     async fn table(dir: &Path, lock: &FileLock) -> lancedb::Table {
-        EmbeddingsDb::open_writer(dir, lock).await.unwrap();
-        lancedb::connect(library::index_path(dir).to_str().unwrap())
-            .execute()
+        EmbeddingsDb::open_writer(&LibraryLocation::local(dir), lock)
             .await
-            .unwrap()
-            .open_table("documents")
-            .execute()
-            .await
-            .unwrap()
+            .unwrap();
+        lancedb::connect(
+            library::index_path(&LibraryLocation::local(dir))
+                .to_str()
+                .unwrap(),
+        )
+        .execute()
+        .await
+        .unwrap()
+        .open_table("documents")
+        .execute()
+        .await
+        .unwrap()
     }
 
     #[test]
@@ -1446,7 +1463,7 @@ mod tests {
     async fn upgrade_records_which_articles_have_a_comment() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let lock = library::acquire_lock(root).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(root)).unwrap();
         fs::create_dir_all(root.join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(root, library::LibraryVersion::new(0, 33), &lock)
             .unwrap()
@@ -1470,7 +1487,9 @@ mod tests {
         write(&trash, "trashed", &raw("trashed", "note: Mine\n"));
         write(root, "broken", "not an article");
 
-        let db = EmbeddingsDb::open(root).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(root))
+            .await
+            .unwrap();
         let mut rows = Vec::new();
         for id in ["commented", "plain", "trashed"] {
             let entry = crate::md::md_to_entry(crate::md::Markdown {
@@ -1492,7 +1511,9 @@ mod tests {
 
         let report = run_upgrade(root, &lock).await;
         assert!(report.errors.is_empty(), "{report:?}");
-        let db = EmbeddingsDb::open_readonly(root).await.unwrap();
+        let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(root))
+            .await
+            .unwrap();
         let recorded = db.commented_ids().await.unwrap();
         assert_eq!(
             recorded,
@@ -1511,7 +1532,7 @@ mod tests {
     #[tokio::test]
     async fn article_comment_upgrade_keeps_existing_entry_bytes_without_inventing_comments() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -1546,7 +1567,7 @@ mod tests {
 
     fn library_at(version: library::LibraryVersion) -> (tempfile::TempDir, FileLock) {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(dir.path(), version, &lock)
             .unwrap()
@@ -1623,7 +1644,7 @@ mod tests {
     #[tokio::test]
     async fn nested_favorite_upgrade_preserves_flat_bytes_and_resumes_pending_metadata() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -1648,7 +1669,7 @@ mod tests {
                 fs::read_to_string(library::favorites_path(dir.path())).unwrap(),
                 raw
             );
-            assert!(!library::index_path(dir.path()).exists());
+            assert!(!library::index_path(&LibraryLocation::local(dir.path())).exists());
         }
         assert!(
             library::LibraryManifest::read(dir.path())
@@ -1661,7 +1682,7 @@ mod tests {
     #[tokio::test]
     async fn nested_favorite_upgrade_keeps_invalid_store_pending_and_can_retry() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -1694,7 +1715,7 @@ mod tests {
     async fn upgrade_preserves_site_favorites_without_creating_site_cache_rows() {
         use crate::favorites::{FavoriteTarget, Favorites};
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let favorites = Favorites {
             favorites: vec![
@@ -1833,7 +1854,7 @@ custom:
     async fn favorite_conversion_retries_preserve_transferred_and_unresolved_references() {
         use crate::favorites::{FavoriteTarget, Favorites};
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let article = seed(
             dir.path(),
@@ -1912,7 +1933,7 @@ custom:
     async fn favorite_conversion_reads_large_atom_and_preserves_feed_data() {
         use crate::favorites::{FavoriteTarget, Favorites};
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let path = library::feed_path(dir.path(), "large");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1948,7 +1969,7 @@ custom:
     #[tokio::test]
     async fn favorite_conversion_keeps_markdown_limit_and_reports_the_source_path() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let path = seed(dir.path(), "oversized", "tags: [pinned]");
         let mut raw = fs::read_to_string(&path).unwrap();
@@ -1979,7 +2000,7 @@ custom:
             (library::entry_path, "missing frontmatter"),
         ] {
             let dir = tempfile::tempdir().unwrap();
-            let lock = library::acquire_lock(dir.path()).unwrap();
+            let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
             fs::create_dir_all(dir.path().join("metadata")).unwrap();
             let path = record_path(dir.path(), "bad");
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -2011,7 +2032,7 @@ custom:
     #[tokio::test]
     async fn retry_repairs_existing_cache_preserves_other_columns_and_leaves_files_untouched() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let path = seed(
             dir.path(),
@@ -2025,7 +2046,9 @@ custom:
             .discover(article.meta.tags.as_deref().unwrap_or_default())
             .unwrap();
         registry.write_upgrade(dir.path(), &lock).await.unwrap();
-        let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &lock)
+            .await
+            .unwrap();
         let (tx, _) = flume::unbounded::<Entry>();
         let (annotation_tx, _) = flume::unbounded::<ListEntity>();
         crate::embeddings::reconcile_entry(
@@ -2109,7 +2132,9 @@ custom:
             values(&fs::read_to_string(&path).unwrap())["custom"],
             values(&original)["custom"]
         );
-        let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         // Refresh this independently opened handle after CLI schema conversion.
         table.checkout_latest().await.unwrap();
         assert!(
@@ -2186,13 +2211,13 @@ custom:
                 "tags: [pinned, unread, bookmark, Research]",
             );
             let original = fs::read_to_string(&path).unwrap();
-            let lock = library::acquire_lock(dir.path()).unwrap();
+            let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
             fs::create_dir_all(dir.path().join("metadata")).unwrap();
             // Include a real cache row: reconciliation must repair it on retry,
             // preserving columns owned by other parts of the application.
             let cache = table(dir.path(), &lock).await;
             seed_cache_rows(&cache, 0, 1).await;
-            let before_row = EmbeddingsDb::open_readonly(dir.path())
+            let before_row = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
                 .await
                 .unwrap()
                 .find_entry_by_id("000000000000")
@@ -2209,7 +2234,7 @@ custom:
             };
             faults().lock().unwrap().insert((key, phase.into()));
             let report = upgrade_library(
-                dir.path(),
+                &LibraryLocation::local(dir.path()),
                 &lock,
                 library::LibraryVersion::new(0, 16),
                 &async |html| Ok(html),
@@ -2242,7 +2267,7 @@ custom:
                 assert_eq!(interrupted, original);
             }
             let retry = upgrade_library(
-                dir.path(),
+                &LibraryLocation::local(dir.path()),
                 &lock,
                 library::LibraryVersion::new(0, 17),
                 &async |html| Ok(html),
@@ -2272,7 +2297,9 @@ custom:
                     .unwrap()
                     .matches_version(library::LibraryVersion::new(0, 17))
             );
-            let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+            let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+                .await
+                .unwrap();
             let row = db.find_entry_by_id("000000000000").await.unwrap().unwrap();
             assert!(row.is_unread);
             assert_eq!(row.color, "blue");
@@ -2281,7 +2308,7 @@ custom:
             assert_eq!(row.entities, before_row.entities);
             assert_eq!(row.vector, before_row.vector);
             let again = upgrade_library(
-                dir.path(),
+                &LibraryLocation::local(dir.path()),
                 &lock,
                 library::LibraryVersion::new(0, 17),
                 &async |html| Ok(html),
@@ -2301,7 +2328,7 @@ custom:
         // unreadable-file path even under elevated test runners.
         let bad = library::entry_path(dir.path(), "unreadable");
         fs::create_dir(&bad).unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let report = run_upgrade(dir.path(), &lock).await;
         assert!(!report.errors.is_empty());
@@ -2328,7 +2355,7 @@ custom:
         let bad = seed(dir.path(), "bad", "tags: [unfinished");
         let before = fs::read_to_string(&bad).unwrap();
         let good = seed(dir.path(), "good", "tags: [pinned, unread]");
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let report = run_upgrade(dir.path(), &lock).await;
         assert!(!report.errors.is_empty());
@@ -2365,8 +2392,8 @@ custom:
         let other = seed(second.path(), "good", "tags: [research, unread]");
         let other_before = fs::read_to_string(&other).unwrap();
         let bad_before = fs::read_to_string(&bad).unwrap();
-        let lock = library::acquire_lock(first.path()).unwrap();
-        assert!(library::acquire_lock(first.path()).is_none());
+        let lock = library::acquire_lock(&LibraryLocation::local(first.path())).unwrap();
+        assert!(library::acquire_lock(&LibraryLocation::local(first.path())).is_none());
         let report = run_upgrade(first.path(), &lock).await;
         assert_eq!(report.converted, 1);
         assert_eq!(report.errors.len(), 1, "{report:?}");
@@ -2403,9 +2430,18 @@ custom:
         let dir = tempfile::tempdir().unwrap();
         let path = seed(dir.path(), "entry", "tags: [unread]");
         let original = fs::read_to_string(&path).unwrap();
-        fs::create_dir_all(library::index_path(dir.path()).parent().unwrap()).unwrap();
-        fs::write(library::index_path(dir.path()), "not a database directory").unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        fs::create_dir_all(
+            library::index_path(&LibraryLocation::local(dir.path()))
+                .parent()
+                .unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            library::index_path(&LibraryLocation::local(dir.path())),
+            "not a database directory",
+        )
+        .unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         let report = run_upgrade(dir.path(), &lock).await;
         assert!(!report.errors.is_empty());
@@ -2419,7 +2455,7 @@ custom:
     #[tokio::test]
     async fn tag_upgrade_013_preserves_labels_and_retries_without_rekeying() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -2438,7 +2474,9 @@ custom:
         let original = fs::read(&path).unwrap();
         let mut article = read_article(dir.path(), "entry").await.unwrap();
         article.meta.tags = crate::domain::TagValues::Unknown;
-        let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &lock)
+            .await
+            .unwrap();
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
         crate::embeddings::reconcile_entry(
@@ -2508,7 +2546,7 @@ custom:
     #[tokio::test]
     async fn tag_upgrade_012_only_interprets_markers_owned_by_that_format() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -2533,7 +2571,7 @@ custom:
     #[tokio::test]
     async fn tag_upgrade_crosses_batch_boundary_and_keeps_first_discovered_spelling() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -2560,7 +2598,9 @@ custom:
         assert_eq!(tags.tags.len(), 1028);
         let research = tags.tags.iter().find(|t| t.name == "Research").unwrap();
         for i in [0, 1023, 1024, 1026] {
-            let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+            let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &lock)
+                .await
+                .unwrap();
             let row = db
                 .find_entry_by_id(&format!("{i:012x}"))
                 .await
@@ -2661,7 +2701,7 @@ custom:
     #[tokio::test]
     async fn newer_app_finishes_an_interrupted_older_upgrade_from_mixed_files() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -2686,8 +2726,14 @@ custom:
         // A prior process committed this file, then stopped before the next one.
         fs::write(&first, convert(&raw).unwrap().rendered.unwrap()).unwrap();
         let target = application_version();
-        let report =
-            upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {}).await;
+        let report = upgrade_library(
+            &LibraryLocation::local(dir.path()),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(report.errors.is_empty(), "{report:?}");
         let manifest = library::LibraryManifest::read(dir.path()).unwrap().unwrap();
         assert!(manifest.matches_version(target));
@@ -2703,10 +2749,16 @@ custom:
             assert!(content.contains("Irreplaceable"));
         }
         assert!(
-            upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
-                .await
-                .errors
-                .is_empty()
+            upgrade_library(
+                &LibraryLocation::local(dir.path()),
+                &lock,
+                target,
+                &async |html| Ok(html),
+                |_| {}
+            )
+            .await
+            .errors
+            .is_empty()
         );
         assert_eq!(fs::read(&first).unwrap(), first_bytes);
         assert_eq!(fs::read(&second).unwrap(), second_bytes);
@@ -2725,7 +2777,7 @@ custom:
         assert!(rows > 0);
         let dir = tempfile::tempdir().unwrap();
         let lib = dir.path();
-        let lock = library::acquire_lock(lib).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(lib)).unwrap();
         library::LibraryManifest::begin_upgrade(lib, library::LibraryVersion::new(0, 13), &lock)
             .unwrap()
             .unwrap()
@@ -2791,11 +2843,12 @@ custom:
 #[cfg(test)]
 mod annotation_tag_upgrade_tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn annotation_tag_upgrade_preserves_pending_transitions_and_retries_validation() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         fs::create_dir_all(dir.path().join("metadata")).unwrap();
         library::LibraryManifest::begin_upgrade(
             dir.path(),
@@ -2868,7 +2921,7 @@ fn application_version() -> library::LibraryVersion {
 #[cfg(test)]
 async fn run_upgrade(dir: &Path, lock: &FileLock) -> UpgradeReport {
     upgrade_library(
-        dir,
+        &library::LibraryLocation::local(dir),
         lock,
         application_version(),
         &async |html| Ok(html),
@@ -2880,6 +2933,7 @@ async fn run_upgrade(dir: &Path, lock: &FileLock) -> UpgradeReport {
 #[cfg(test)]
 mod resource_reference_tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn upgrades_selected_live_and_trashed_entries_with_recoverable_writes() {
@@ -2887,7 +2941,9 @@ mod resource_reference_tests {
         let root = directory.path();
         let old = library::LibraryVersion::new(0, 27);
         let target = library::LibraryVersion::new(0, 28);
-        let lock = library::open(root, old).unwrap().unwrap();
+        let lock = library::open(&LibraryLocation::local(root), old)
+            .unwrap()
+            .unwrap();
         let id = crate::util::url_hash12("https://example.org/paper");
         let orphan = crate::util::url_hash12("https://example.org/orphan");
         let trash = library::trash_dir(root);
@@ -2915,7 +2971,14 @@ Exact body
             .lock()
             .unwrap()
             .insert((trashed.clone(), "resource_reference".into()));
-        let failed = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
+        let failed = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert_eq!(failed.errors.len(), 1);
         assert_eq!(
             library::LibraryManifest::read(root)
@@ -2924,7 +2987,14 @@ Exact body
                 .format_version(),
             Some(old)
         );
-        let converted = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
+        let converted = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(converted.errors.is_empty(), "{:?}", converted.errors);
         assert_eq!(converted.converted, 1);
         for path in [live, trashed] {
@@ -2954,6 +3024,7 @@ Exact body
 #[cfg(test)]
 mod smart_folder_criteria_tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn upgrade_to_0_29_removes_retired_smart_folder_criteria() {
@@ -2961,7 +3032,9 @@ mod smart_folder_criteria_tests {
         let root = directory.path();
         let old = library::LibraryVersion::new(0, 28);
         let target = library::LibraryVersion::new(0, 29);
-        let lock = library::open(root, old).unwrap().unwrap();
+        let lock = library::open(&LibraryLocation::local(root), old)
+            .unwrap()
+            .unwrap();
         let path = library::smart_folders_path(root);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
@@ -2974,9 +3047,23 @@ mod smart_folder_criteria_tests {
             .lock()
             .unwrap()
             .insert((path.clone(), "smart_folder_criteria".into()));
-        let failed = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
+        let failed = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert_eq!(failed.errors.len(), 1, "{failed:?}");
-        let upgraded = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
+        let upgraded = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(upgraded.errors.is_empty(), "{upgraded:?}");
         assert_eq!(upgraded.converted, 1);
 
@@ -3004,15 +3091,19 @@ mod smart_folder_criteria_tests {
 #[cfg(test)]
 mod reading_history_tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn upgrade_to_0_32_moves_visits_to_one_file() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path();
         let target = library::LibraryVersion::new(0, 32);
-        let lock = library::open(root, library::LibraryVersion::new(0, 31))
-            .unwrap()
-            .unwrap();
+        let lock = library::open(
+            &LibraryLocation::local(root),
+            library::LibraryVersion::new(0, 31),
+        )
+        .unwrap()
+        .unwrap();
         let history = root.join(library::METADATA_SUBDIR).join("reading-history");
         let folder = history.join("visits");
         for (visit, contents) in [
@@ -3039,10 +3130,24 @@ mod reading_history_tests {
             .lock()
             .unwrap()
             .insert((folder.clone(), "history_converted".into()));
-        let failed = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
+        let failed = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert_eq!(failed.errors.len(), 1, "{failed:?}");
         assert!(folder.is_dir());
-        let upgraded = upgrade_library(root, &lock, target, &async |html| Ok(html), |_| {}).await;
+        let upgraded = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(upgraded.errors.is_empty(), "{upgraded:?}");
         assert_eq!(upgraded.converted, 1);
         assert!(!folder.exists());

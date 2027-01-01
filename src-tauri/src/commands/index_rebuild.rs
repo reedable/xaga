@@ -194,9 +194,9 @@ async fn rebuild(
         if !writer.is_ownership_valid() || state.shutdown_started.load(Ordering::SeqCst) {
             return Err("write access ended".to_owned());
         }
-        let (path, lock) = (library.clone(), writer.lock());
+        let (location, lock) = (state.library_location(), writer.lock());
         tauri::async_runtime::spawn_blocking(move || {
-            EmbeddingsDb::delete_index_directory(&path, &lock)
+            EmbeddingsDb::delete_index_directory(&location, &lock)
         })
         .await
         .map_err(|error| error.to_string())?
@@ -206,7 +206,7 @@ async fn rebuild(
     .await;
 
     // Start the service in either case: on the new index, or again on the existing one.
-    let started = EmbeddingService::start_with_model(library.clone(), writer, model).await;
+    let started = EmbeddingService::start_with_model(writer, model).await;
     let progress = match started {
         Ok(service) => {
             install(&service);
@@ -297,17 +297,23 @@ async fn load_model(state: &AppState) -> Result<std::sync::Arc<Embedder>, AppErr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use xaga_core::library;
+    use xaga_core::library::{self, LibraryLocation};
     use xaga_core::library_writer::LibraryWriter;
 
     /// A writable library with an index that must survive a refused rebuild.
     fn fixture() -> (tempfile::TempDir, AppState) {
         let dir = tempfile::tempdir().unwrap();
         let state = crate::test_app_state::test_state(dir.path().to_path_buf());
-        let lock = library::acquire_lock(dir.path()).unwrap();
-        state.library.write().unwrap().writer =
-            Some(LibraryWriter::start(dir.path().to_path_buf(), lock));
-        std::fs::write(library::index_path(dir.path()), "damaged").unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        state.library.write().unwrap().writer = Some(LibraryWriter::start(
+            LibraryLocation::local(dir.path()),
+            lock,
+        ));
+        std::fs::write(
+            library::index_path(&LibraryLocation::local(dir.path())),
+            "damaged",
+        )
+        .unwrap();
         (dir, state)
     }
 
@@ -363,7 +369,9 @@ mod tests {
         writer.shutdown().await;
 
         assert_eq!(*state.index_rebuild.read().unwrap(), RebuildState::Failed);
-        let index = std::fs::read_to_string(library::index_path(dir.path())).unwrap();
+        let index =
+            std::fs::read_to_string(library::index_path(&LibraryLocation::local(dir.path())))
+                .unwrap();
         assert_eq!(index, "damaged");
     }
 
@@ -426,7 +434,9 @@ mod tests {
         let error = rebuild(&state, |_| {}, |_| {}).await.err().unwrap();
         std::fs::set_permissions(&topics, original).unwrap();
         assert!(matches!(error, AppError::IndexNotDeleted(_)));
-        let index = std::fs::read_to_string(library::index_path(dir.path())).unwrap();
+        let index =
+            std::fs::read_to_string(library::index_path(&LibraryLocation::local(dir.path())))
+                .unwrap();
         assert_eq!(index, "damaged");
         assert_eq!(*state.index_rebuild.read().unwrap(), RebuildState::Idle);
 

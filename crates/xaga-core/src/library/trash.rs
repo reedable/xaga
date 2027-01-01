@@ -1,6 +1,6 @@
 //! Recoverable, collision-safe relocation of an Article's persisted files.
 
-use std::fs::{self, File, Metadata};
+use std::fs::Metadata;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -113,7 +113,7 @@ impl PendingMove {
             move_file(&source, &destination, token)?;
         }
         ensure_owned(token)?;
-        fs::remove_file(journal)?;
+        crate::fs::remove_file(journal)?;
         sync_parent(journal)
     }
 }
@@ -184,13 +184,13 @@ pub(crate) async fn move_article(
 pub(super) fn recover(library: &Path, _lock: &FileLock) -> io::Result<()> {
     let root = trash_journal_dir(library);
     check_parents(library, &root)?;
-    match fs::symlink_metadata(&root) {
+    match crate::fs::symlink_metadata(&root) {
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => return Err(conflict(&root)),
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
-    for entry in fs::read_dir(&root)? {
+    for entry in crate::fs::read_dir(&root)? {
         let entry = entry?;
         let path = entry.path();
         if path.extension().is_none_or(|extension| extension != "json") {
@@ -210,7 +210,7 @@ fn read_pending(path: &Path) -> io::Result<PendingMove> {
     use std::io::Read as _;
     file_metadata(path)?.ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
     let mut raw = Vec::new();
-    File::open(path)?.take(1024).read_to_end(&mut raw)?;
+    crate::fs::open(path)?.take(1024).read_to_end(&mut raw)?;
     let pending: PendingMove = serde_json::from_slice(&raw).map_err(io::Error::other)?;
     if raw.len() == 1024
         || !pending.files.is_sorted_by(|a, b| a < b)
@@ -233,7 +233,7 @@ fn move_file(source: &Path, destination: &Path, token: Option<WriteToken>) -> io
     match (file_metadata(source)?, file_metadata(destination)?) {
         (Some(_), None) => {
             ensure_owned(token)?;
-            fs::hard_link(source, destination)?
+            crate::fs::hard_link(source, destination)?
         }
         (Some(source_meta), Some(destination_meta))
             if same_file(&source_meta, &destination_meta) => {}
@@ -250,7 +250,7 @@ fn move_file(source: &Path, destination: &Path, token: Option<WriteToken>) -> io
     // the same file, which replay recognizes without accepting a collision.
     sync_parent(destination)?;
     ensure_owned(token)?;
-    fs::remove_file(source)?;
+    crate::fs::remove_file(source)?;
     sync_parent(source)
 }
 
@@ -266,7 +266,7 @@ pub(super) fn same_file(_a: &Metadata, _b: &Metadata) -> bool {
 }
 
 fn file_metadata(path: &Path) -> io::Result<Option<Metadata>> {
-    match fs::symlink_metadata(path) {
+    match crate::fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_file() => Ok(Some(metadata)),
         Ok(_) => Err(conflict(path)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
@@ -280,7 +280,7 @@ pub(crate) fn check_parents(library: &Path, path: &Path) -> io::Result<()> {
         .skip(1)
         .take_while(|parent| *parent != library)
     {
-        match fs::symlink_metadata(parent) {
+        match crate::fs::symlink_metadata(parent) {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => return Err(conflict(parent)),
             Err(error) if error.kind() == ErrorKind::NotFound => {}
@@ -293,7 +293,7 @@ pub(crate) fn check_parents(library: &Path, path: &Path) -> io::Result<()> {
 pub(super) fn ensure_parents(library: &Path, path: &Path) -> io::Result<()> {
     check_parents(library, path)?;
     let parent = path.parent().expect("library child has a parent");
-    fs::create_dir_all(parent)?;
+    crate::fs::create_dir_all(parent)?;
     for directory in parent
         .ancestors()
         .take_while(|directory| *directory != library)
@@ -304,7 +304,7 @@ pub(super) fn ensure_parents(library: &Path, path: &Path) -> io::Result<()> {
 }
 
 fn sync_parent(path: &Path) -> io::Result<()> {
-    File::open(path.parent().expect("library child has a parent"))?.sync_all()
+    crate::fs::sync_dir(path.parent().expect("library child has a parent"))
 }
 
 fn conflict(path: &Path) -> io::Error {
@@ -317,6 +317,8 @@ fn conflict(path: &Path) -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
+    use std::fs;
 
     fn save_file(root: &Path, file: ArticleFile) {
         let path = file.path(root, "article");
@@ -329,7 +331,9 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let library = directory.path();
         let version = super::super::LibraryVersion::new(0, 23);
-        let lock = super::super::open(library, version).unwrap().unwrap();
+        let lock = super::super::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
         let files = [ArticleFile::Pdf, ArticleFile::Companion, ArticleFile::Entry];
         for file in files {
             save_file(library, file);
@@ -342,7 +346,9 @@ mod tests {
         fs::hard_link(source, destination).unwrap();
         drop(lock);
 
-        let _lock = super::super::open(library, version).unwrap().unwrap();
+        let _lock = super::super::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
         assert!(!journal.exists());
         let trash = trash_dir(library);
         for file in files {
@@ -437,7 +443,7 @@ pub(crate) async fn finish_deletion(
         }
         if retire {
             token.ensure_owned()?;
-            fs::remove_file(&journal)?;
+            crate::fs::remove_file(&journal)?;
             sync_parent(&journal)?;
             return Ok(());
         }
@@ -447,16 +453,16 @@ pub(crate) async fn finish_deletion(
             check_parents(&library, &path)?;
             if file_metadata(&path)?.is_some() {
                 token.ensure_owned()?;
-                fs::remove_file(&path)?;
+                crate::fs::remove_file(&path)?;
                 sync_parent(&path)?;
             }
         }
         let images = super::entry_images_dir(&library, &id);
         check_parents(&library, &images)?;
-        match fs::symlink_metadata(&images) {
+        match crate::fs::symlink_metadata(&images) {
             Ok(metadata) if metadata.is_dir() => {
                 token.ensure_owned()?;
-                fs::remove_dir_all(&images)?;
+                crate::fs::remove_dir_all(&images)?;
                 sync_parent(&images)?;
             }
             Ok(_) => return Err(conflict(&images).into()),
@@ -472,7 +478,7 @@ pub(crate) async fn finish_deletion(
 pub(crate) fn pending_deletions(library: &Path) -> io::Result<Vec<String>> {
     let root = trash_journal_dir(library);
     check_parents(library, &root.join("root-check"))?;
-    let entries = match fs::read_dir(root) {
+    let entries = match crate::fs::read_dir(root) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),

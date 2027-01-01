@@ -8,14 +8,15 @@ opens read-only.**
 ## The mechanism
 
 The exclusive `flock` on `<library>/.xaga/xaga.lock` is acquired by `acquire_lock`
-(`crates/xaga-core/src/library.rs`). `FileLock` ties it to an open handle, so the
+(`crates/xaga-core/src/library.rs`), which finds the file through the internal directory of a
+[`LibraryLocation`](../library/library_layout.md#library-location). `FileLock` ties it to an open handle, so the
 OS releases it when the handle closes, including after a crash or forced exit.
 A lock file remaining on disk does not require cleanup.
 
 A completed library version matching the app is required before attempting the
 lock. Missing, different, or incomplete metadata selects read-only mode;
 unreadable metadata also reports its error. In read-write mode, `LibraryHandle`
-contains both the library path and a `LibraryWriter` owning the lock. Read-only
+contains both the library location and a `LibraryWriter` owning the lock. Read-only
 mode has no writer. `is_library_read_only()` checks `writer.is_none()`
 (`src-tauri/src/lib.rs`), rather than a separately stored mode flag. The Rust
 accessor, Tauri command, `library:mode-changed` event payload, and frontend hook
@@ -28,7 +29,7 @@ use the same name (`src/hooks/useLibraryReadOnly.tsx`).
   `set_library` saves the new path and restarts. Before starting the successor,
   `drain_and_release_writer` finishes required writes and releases the old writer
   (`src-tauri/src/shutdown.rs`).
-- **`LibraryWriter`:** `LibraryWriter::start(dir, lock)` owns the lock and handles
+- **`LibraryWriter`:** `LibraryWriter::start(location, lock)` owns the lock and handles
   runtime `.md` writes (`crates/xaga-core/src/library_writer/mod.rs`). Restart
   and shutdown drain it before releasing its shared lock hold. Retained command
   handles refuse new writes and do not keep the lock held after shutdown.

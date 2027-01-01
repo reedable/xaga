@@ -168,10 +168,10 @@ impl AppState {
     /// Opens the index for reading while no embedding service can. `waits_for_model` is
     /// whether this window would otherwise finish an unfinished build.
     pub(crate) async fn open_index_reader(&self, waits_for_model: bool) {
-        let library = self.library_path();
-        let opened = EmbeddingsDb::open_readonly(&library).await;
+        let location = self.library_location();
+        let opened = EmbeddingsDb::open_readonly(&location).await;
         let build = match &opened {
-            Ok(db) if waits_for_model => IndexBuild::find_unfinished(&library, db)
+            Ok(db) if waits_for_model => IndexBuild::find_unfinished(&location, db)
                 .await
                 .inspect_err(|error| log::warn!("library index: unfinished build: {error}"))
                 .ok()
@@ -332,7 +332,7 @@ pub(crate) async fn read_feed_state_ids(index: &EmbeddingsDb) -> Result<FeedStat
 mod tests {
     use super::*;
     use xaga_core::embeddings::EmbeddingService;
-    use xaga_core::library;
+    use xaga_core::library::{self, LibraryLocation};
     use xaga_core::library_writer::LibraryWriter;
 
     fn fixture() -> (tempfile::TempDir, AppState) {
@@ -342,8 +342,10 @@ mod tests {
     }
 
     async fn create_index(library: &std::path::Path) {
-        let lock = library::acquire_lock(library).unwrap();
-        EmbeddingsDb::open_writer(library, &lock).await.unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        EmbeddingsDb::open_writer(&LibraryLocation::local(library), &lock)
+            .await
+            .unwrap();
     }
 
     fn save_entry(library: &std::path::Path, id: &str) {
@@ -374,10 +376,10 @@ mod tests {
         state.open_index_reader(false).await;
         assert_eq!(state.index_status(), IndexStatus::NotBuilt);
         assert_eq!(error_code(&state).await, "index:not-built");
-        assert!(!library::index_path(dir.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(dir.path())).exists());
         assert!(state.open_index_if_ready().await.unwrap().is_none());
 
-        let index = library::index_path(dir.path());
+        let index = library::index_path(&LibraryLocation::local(dir.path()));
         std::fs::create_dir_all(index.parent().unwrap()).unwrap();
         std::fs::write(&index, "damaged").unwrap();
         state.open_index_reader(false).await;
@@ -441,7 +443,7 @@ mod tests {
         let (dir, state) = fixture();
         create_index(dir.path()).await;
         state.open_index_reader(false).await;
-        std::fs::remove_dir_all(library::index_path(dir.path())).unwrap();
+        std::fs::remove_dir_all(library::index_path(&LibraryLocation::local(dir.path()))).unwrap();
         for _ in 0..2 {
             assert!(!error_code(&state).await.starts_with("index:"));
             assert_eq!(state.index_status(), READY);
@@ -458,8 +460,10 @@ mod tests {
 
     /// Saves a change through a connection of its own, as another Xaga process does.
     async fn save_change(library: &std::path::Path, id: &str) {
-        let lock = library::acquire_lock(library).unwrap();
-        let db = EmbeddingsDb::open_writer(library, &lock).await.unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(library), &lock)
+            .await
+            .unwrap();
         let topic = xaga_core::types::Topic {
             id: id.into(),
             title: id.into(),
@@ -550,7 +554,7 @@ mod tests {
         state.library.write().unwrap().document_indexing = false;
         assert!(!read().await, "indexing is off");
         state.library.write().unwrap().document_indexing = true;
-        std::fs::remove_dir_all(library::index_path(dir.path())).unwrap();
+        std::fs::remove_dir_all(library::index_path(&LibraryLocation::local(dir.path()))).unwrap();
         assert!(!read().await, "the read fails");
     }
 
@@ -559,13 +563,13 @@ mod tests {
     async fn a_read_only_window_sees_what_another_process_saves() {
         let (dir, state) = fixture();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let model = xaga_core::embeddings::load_default_embedder()
             .await
             .unwrap();
-        let service = EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model)
+        let service = EmbeddingService::start_with_model(writer.clone(), model)
             .await
             .unwrap();
         // Its own connection, as in another process.

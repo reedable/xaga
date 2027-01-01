@@ -2,6 +2,7 @@
 //! Requires the installed embedding model and the Vite server on port 1422.
 #![allow(dead_code, unused_imports)]
 include!("../src/lib.rs");
+use xaga_core::library::LibraryLocation;
 #[path = "support/app_state.rs"]
 mod app_state;
 
@@ -40,8 +41,8 @@ fn main() {
     let path = library.path().to_path_buf();
     let state = app_state::test_state(path.clone());
     let writer = LibraryWriter::start(
-        path.clone(),
-        xaga_core::library::acquire_lock(&path).unwrap(),
+        LibraryLocation::local(path.clone()),
+        xaga_core::library::acquire_lock(&LibraryLocation::local(&path)).unwrap(),
     );
     state.library.write().unwrap().writer = Some(writer.clone());
 
@@ -91,7 +92,7 @@ fn main() {
                     .await
                     .unwrap();
 
-                let service = EmbeddingService::start(path, writer.clone()).await.unwrap();
+                let service = EmbeddingService::start(writer.clone()).await.unwrap();
                 let db = service.read_handle();
                 service.enqueue(
                     Tier::Interactive,

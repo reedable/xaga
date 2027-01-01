@@ -5,6 +5,7 @@
 //! of the measured memory. No column records visits, so the fixture marks visited
 //! articles as favorites and `Way::Column` reads that column in its place.
 
+use crate::library::LibraryLocation;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -100,7 +101,9 @@ impl Scale {
 async fn build_index(dir: &Path, scale: Scale) {
     const BATCH: usize = 50_000;
     std::fs::create_dir_all(dir).unwrap();
-    let db = EmbeddingsDb::open(dir).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     for start in (0..scale.rows).step_by(BATCH) {
         let rows = start..(start + BATCH).min(scale.rows);
         db.create_batch(rows.map(|row| scale.row(row)).collect())
@@ -206,7 +209,9 @@ async fn every_way_counts_the_articles_that_the_unread_list_shows() {
     };
     build_index(dir.path(), scale).await;
     build_history(dir.path(), scale);
-    let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let visited = visited_ids(scale);
 
     let mut listed = Vec::new();
@@ -286,7 +291,9 @@ async fn history_unread_at_design_scale() {
     let visited = visited_ids(scale);
     let mut times = Vec::new();
     if let Some(way) = way {
-        let db = EmbeddingsDb::open_readonly(&index).await.unwrap();
+        let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(&index))
+            .await
+            .unwrap();
         for _ in 0..rounds {
             let started = Instant::now();
             let found = find(&db, way, &visited).await;
@@ -327,7 +334,9 @@ async fn history_unread_at_design_scale() {
         }
         // What the sidebar requests under Unread.
         "count-unread" => {
-            let db = EmbeddingsDb::open_readonly(&index).await.unwrap();
+            let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(&index))
+                .await
+                .unwrap();
             for _ in 0..rounds {
                 let started = Instant::now();
                 let counts = count_unread(&library, &db, PERIODS.to_vec(), AS_OF)
@@ -340,7 +349,9 @@ async fn history_unread_at_design_scale() {
         }
         // Opening a period under Unread, with the query for its unread articles.
         "list-unread" => {
-            let db = EmbeddingsDb::open_readonly(&index).await.unwrap();
+            let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(&index))
+                .await
+                .unwrap();
             for period in [HistoryPeriod::LastThirtyDays, HistoryPeriod::YearToDate] {
                 let mut times = Vec::new();
                 for _ in 0..rounds {
@@ -356,7 +367,9 @@ async fn history_unread_at_design_scale() {
         }
         // Keeping a visited column: one visit, then Clear History, then a rebuild.
         "column-writes" => {
-            let db = EmbeddingsDb::open(&index).await.unwrap();
+            let db = EmbeddingsDb::open(&LibraryLocation::local(&index))
+                .await
+                .unwrap();
             let set = async |rows: Filter, value| {
                 let update = rows::RowUpdate {
                     is_favorite: Some(value),

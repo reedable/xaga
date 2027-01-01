@@ -1,6 +1,7 @@
 //! Runs production close/Quit coordination in child processes with isolated libraries.
 #![allow(dead_code, unused_imports)]
 include!("../src/lib.rs");
+use xaga_core::library::LibraryLocation;
 #[path = "support/app_state.rs"]
 mod app_state;
 
@@ -8,7 +9,8 @@ fn main() {
     if let Ok(directory) = std::env::var("XAGA_SHUTDOWN_FIXTURE") {
         let directory = PathBuf::from(directory);
         if directory.join("predecessor").exists() {
-            let lock = xaga_core::library::acquire_lock(&directory).expect("successor write mode");
+            let lock = xaga_core::library::acquire_lock(&LibraryLocation::local(&directory))
+                .expect("successor write mode");
             assert!(
                 std::fs::read_to_string(xaga_core::library::entry_path(&directory, "abcdef123456"))
                     .unwrap()
@@ -95,7 +97,8 @@ fn main() {
                 );
             }
             assert!(
-                xaga_core::library::acquire_lock(directory.path()).is_some(),
+                xaga_core::library::acquire_lock(&LibraryLocation::local(directory.path()))
+                    .is_some(),
                 "{mode}: the library lock is still held"
             );
         }
@@ -146,8 +149,8 @@ fn fixture(directory: PathBuf) {
     } else {
         state.library.write().unwrap().writer =
             Some(xaga_core::library_writer::LibraryWriter::start(
-                directory.clone(),
-                xaga_core::library::acquire_lock(&directory).unwrap(),
+                LibraryLocation::local(directory.clone()),
+                xaga_core::library::acquire_lock(&LibraryLocation::local(&directory)).unwrap(),
             ));
         Some(commands::require_writer(&state).unwrap())
     };
@@ -211,7 +214,10 @@ fn fixture(directory: PathBuf) {
                     }
                     window.close().unwrap();
                     handle.exit(0);
-                    assert!(xaga_core::library::acquire_lock(&directory).is_none());
+                    assert!(
+                        xaga_core::library::acquire_lock(&LibraryLocation::local(&directory))
+                            .is_none()
+                    );
                     release.send(()).unwrap();
                 }
             });

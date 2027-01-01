@@ -240,6 +240,139 @@ fn unique_tmp_path(path: &Path) -> PathBuf {
     }
 }
 
+// ── Library files ──────────────────────────────────────────────────────────────
+// The rest of the crate reads, lists, checks, moves, and deletes library files only through
+// this module, so that a library kept in a synced folder needs changes in one place.
+// `scripts/library-file-access.test.mjs` enforces it. Each function treats errors and
+// symbolic links as its standard library counterpart does.
+
+pub(crate) fn open(path: impl AsRef<Path>) -> std::io::Result<File> {
+    File::open(path)
+}
+
+/// Opens an existing file to change it in place.
+pub(crate) fn open_read_write(path: impl AsRef<Path>) -> std::io::Result<File> {
+    OpenOptions::new().read(true).write(true).open(path)
+}
+
+/// The metadata of a file that is already open.
+pub(crate) fn open_metadata(file: &File) -> std::io::Result<fs::Metadata> {
+    file.metadata()
+}
+
+pub(crate) fn read(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
+    fs::read(path)
+}
+
+pub(crate) fn read_to_string(path: impl AsRef<Path>) -> std::io::Result<String> {
+    fs::read_to_string(path)
+}
+
+/// Writes a file that can be recreated, without the protections of [`write_library_file`].
+pub(crate) fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::Result<()> {
+    fs::write(path, bytes)
+}
+
+pub(crate) fn read_dir(path: impl AsRef<Path>) -> std::io::Result<fs::ReadDir> {
+    fs::read_dir(path)
+}
+
+/// Whether the path leads to something, following symbolic links. An error counts as no.
+pub(crate) fn exists(path: impl AsRef<Path>) -> bool {
+    path.as_ref().exists()
+}
+
+/// Whether the path leads to a regular file, following symbolic links. An error counts as no.
+pub(crate) fn is_file(path: impl AsRef<Path>) -> bool {
+    path.as_ref().is_file()
+}
+
+/// Follows symbolic links.
+pub(crate) fn metadata(path: impl AsRef<Path>) -> std::io::Result<fs::Metadata> {
+    fs::metadata(path)
+}
+
+/// Does not follow a symbolic link at `path`.
+pub(crate) fn symlink_metadata(path: impl AsRef<Path>) -> std::io::Result<fs::Metadata> {
+    fs::symlink_metadata(path)
+}
+
+pub(crate) fn create_dir_all(path: impl AsRef<Path>) -> std::io::Result<()> {
+    fs::create_dir_all(path)
+}
+
+pub(crate) fn hard_link(from: impl AsRef<Path>, to: impl AsRef<Path>) -> std::io::Result<()> {
+    fs::hard_link(from, to)
+}
+
+pub(crate) fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> std::io::Result<()> {
+    fs::rename(from, to)
+}
+
+pub(crate) fn remove_file(path: impl AsRef<Path>) -> std::io::Result<()> {
+    fs::remove_file(path)
+}
+
+pub(crate) fn remove_dir_all(path: impl AsRef<Path>) -> std::io::Result<()> {
+    fs::remove_dir_all(path)
+}
+
+/// Makes the creations, moves, and deletions in a directory durable.
+pub(crate) fn sync_dir(path: impl AsRef<Path>) -> std::io::Result<()> {
+    File::open(path)?.sync_all()
+}
+
+pub(crate) async fn open_async(path: impl AsRef<Path>) -> std::io::Result<tokio::fs::File> {
+    tokio::fs::File::open(path).await
+}
+
+pub(crate) async fn read_async(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
+    tokio::fs::read(path).await
+}
+
+pub(crate) async fn read_to_string_async(path: impl AsRef<Path>) -> std::io::Result<String> {
+    tokio::fs::read_to_string(path).await
+}
+
+pub(crate) async fn read_dir_async(path: impl AsRef<Path>) -> std::io::Result<tokio::fs::ReadDir> {
+    tokio::fs::read_dir(path).await
+}
+
+/// Whether the path leads to something, following symbolic links.
+pub(crate) async fn try_exists(path: impl AsRef<Path>) -> std::io::Result<bool> {
+    tokio::fs::try_exists(path).await
+}
+
+/// Follows symbolic links.
+pub(crate) async fn metadata_async(path: impl AsRef<Path>) -> std::io::Result<fs::Metadata> {
+    tokio::fs::metadata(path).await
+}
+
+/// Does not follow a symbolic link at `path`.
+pub(crate) async fn symlink_metadata_async(
+    path: impl AsRef<Path>,
+) -> std::io::Result<fs::Metadata> {
+    tokio::fs::symlink_metadata(path).await
+}
+
+pub(crate) async fn create_dir_all_async(path: impl AsRef<Path>) -> std::io::Result<()> {
+    tokio::fs::create_dir_all(path).await
+}
+
+pub(crate) async fn remove_file_async(path: impl AsRef<Path>) -> std::io::Result<()> {
+    tokio::fs::remove_file(path).await
+}
+
+/// Removes an empty directory.
+pub(crate) async fn remove_dir_async(path: impl AsRef<Path>) -> std::io::Result<()> {
+    tokio::fs::remove_dir(path).await
+}
+
+/// Writes a file that the user chose, outside the library.
+pub(crate) async fn write_export(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    tokio::fs::write(path, bytes).await
+}
+
 /// Whether a directory walk reliably observed the directory's contents.
 ///
 /// Distinguishes a *trustworthy* view of the source ("the directory is absent or genuinely holds

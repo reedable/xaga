@@ -21,7 +21,7 @@ type Saved = HashMap<String, Texts>;
 type Escaped = Result<Option<(Texts, bool)>, Error>;
 
 pub(super) async fn escape(
-    dir: &Path,
+    location: &library::LibraryLocation,
     lock: &FileLock,
     source: Option<library::LibraryVersion>,
     target: library::LibraryVersion,
@@ -32,7 +32,7 @@ pub(super) async fn escape(
     if target < version || source.is_some_and(|source| source >= version) {
         return;
     }
-    if let Err(error) = escape_library(dir, lock, report, progress).await {
+    if let Err(error) = escape_library(location, lock, report, progress).await {
         report
             .errors
             .push(format!("titles: {error}; rerun library upgrade"));
@@ -40,14 +40,15 @@ pub(super) async fn escape(
 }
 
 async fn escape_library(
-    dir: &Path,
+    location: &library::LibraryLocation,
     lock: &FileLock,
     report: &mut UpgradeReport,
     progress: &(impl Fn(UpgradeProgress) + Send + Sync),
 ) -> Result<(), Error> {
+    let dir = location.root();
     // An absent index has no rows to correct, and recovery creates them from the files.
-    let db = match library::index_path(dir).is_dir() {
-        true => Some(EmbeddingsDb::open_writer(dir, lock).await?),
+    let db = match library::index_path(location).is_dir() {
+        true => Some(EmbeddingsDb::open_writer(location, lock).await?),
         false => None,
     };
     library::check_trash_entry_roots(dir)?;

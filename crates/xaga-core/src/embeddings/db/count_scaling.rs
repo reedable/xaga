@@ -4,6 +4,7 @@
 //! One process builds the fixture and others measure it, so building it stays out of
 //! the measured memory.
 
+use crate::library::LibraryLocation;
 use std::future::Future;
 use std::time::Instant;
 
@@ -143,7 +144,9 @@ async fn build_fixture(dir: &Path, scale: Scale) {
         let path = crate::library::feed_path(dir, &feed_id(feed));
         std::fs::write(path, feed_xml(feed, scale)).unwrap();
     }
-    let db = EmbeddingsDb::open(dir).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     for start in (0..scale.rows).step_by(BATCH) {
         let batch = (start..(start + BATCH).min(scale.rows)).map(|i| fixture_row(i, scale));
         db.create_batch(batch.collect()).await.unwrap();
@@ -239,7 +242,9 @@ async fn counts_from_row_membership_equal_the_listed_counts() {
         vectors: true,
     };
     build_fixture(dir.path(), scale).await;
-    let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     let feeds = list_feeds_with_writer(dir.path(), &state_ids(&db).await, None)
         .await
@@ -319,8 +324,12 @@ async fn collection_counts_at_design_scale() {
     // The time each app read spends moving its handle to the latest version, without and
     // with a version that another connection committed since the previous read.
     if step == "refresh" {
-        let reader = EmbeddingsDb::open_readonly(dir).await.unwrap();
-        let other = EmbeddingsDb::open_readonly(dir).await.unwrap();
+        let reader = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir))
+            .await
+            .unwrap();
+        let other = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir))
+            .await
+            .unwrap();
         for changed in [false, true] {
             let mut times = Vec::new();
             for round in 0..rounds {
@@ -351,7 +360,9 @@ async fn collection_counts_at_design_scale() {
         return;
     }
 
-    let db = EmbeddingsDb::open_readonly(dir).await.unwrap();
+    let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     let db = &db;
     // How many Feeds or Topics the per-collection queries count.
     let per_collection = setting("XAGA_COUNT_COLLECTIONS", 20);

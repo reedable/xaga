@@ -152,7 +152,7 @@ impl LibraryWriter {
 }
 
 async fn record_ids(dir: &Path, extension: &str) -> Result<Vec<String>, EntryError> {
-    match tokio::fs::symlink_metadata(dir).await {
+    match crate::fs::symlink_metadata_async(dir).await {
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => {
             return Err(
@@ -162,12 +162,13 @@ async fn record_ids(dir: &Path, extension: &str) -> Result<Vec<String>, EntryErr
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error.into()),
     }
-    let mut records = tokio::fs::read_dir(dir).await?;
+    let mut records = crate::fs::read_dir_async(dir).await?;
     let mut ids = Vec::new();
     while let Some(record) = records.next_entry().await? {
         let path = record.path();
         if path.extension().is_some_and(|value| value == extension) {
-            if !record.file_type().await?.is_file() {
+            let file_type = record.file_type().await?;
+            if !file_type.is_file() {
                 return Err(
                     io::Error::new(io::ErrorKind::InvalidData, path.display().to_string()).into(),
                 );
@@ -181,13 +182,14 @@ async fn record_ids(dir: &Path, extension: &str) -> Result<Vec<String>, EntryErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn empty_trash_suppresses_only_matching_saved_feed_entries() {
         let directory = tempfile::tempdir().unwrap();
         let library = directory.path();
-        let lock = crate::library::acquire_lock(library).unwrap();
-        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
         let url = "https://example.org/article";
         let id = crate::util::url_hash12(url);
         let feed_path = crate::library::feed_path(library, "same");
@@ -269,8 +271,8 @@ mod tests {
     async fn an_article_saved_with_an_address_that_is_not_a_web_page_can_be_deleted() {
         let directory = tempfile::tempdir().unwrap();
         let library = directory.path();
-        let lock = crate::library::acquire_lock(library).unwrap();
-        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
         let url = "file:///private/notes.html";
         let id = crate::util::url_hash12(&crate::util::normalize_url(url).unwrap());
         let path = crate::library::entry_path(library, &id);
@@ -303,8 +305,8 @@ mod tests {
         use crate::library;
         let directory = tempfile::tempdir().unwrap();
         let library = directory.path();
-        let lock = library::acquire_lock(library).unwrap();
-        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let lock = library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
         let hash = "0123456789ab";
         let unrelated = "0123456789aa";
         let shared = library::favicon_ref(hash);
@@ -359,8 +361,10 @@ mod tests {
         for (blocker, keeps_history) in blockers {
             let directory = tempfile::tempdir().unwrap();
             let library = directory.path();
-            let lock = library::open(library, version).unwrap().unwrap();
-            let writer = LibraryWriter::start(library.to_owned(), lock);
+            let lock = library::open(&LibraryLocation::local(library), version)
+                .unwrap()
+                .unwrap();
+            let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
             writer.set_reading_history(version, true).await.unwrap();
             let entry = library::entry_path(library, ID);
             std::fs::create_dir_all(entry.parent().unwrap()).unwrap();

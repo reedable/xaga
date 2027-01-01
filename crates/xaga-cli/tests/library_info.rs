@@ -2,7 +2,7 @@ use std::{
     path::Path,
     process::{Command, Output},
 };
-use xaga_core::library::{self, LibraryManifest};
+use xaga_core::library::{self, LibraryLocation, LibraryManifest};
 
 fn cli(dir: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
@@ -24,14 +24,14 @@ fn info_reads_each_library_version_without_modifying_it_or_enforcing_compatibili
             .contains("Library version: unversioned")
     );
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
-    let lock = library::acquire_lock(dir.path()).unwrap();
+    let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
     LibraryManifest::begin_upgrade(dir.path(), "0.9".parse().unwrap(), &lock)
         .unwrap()
         .unwrap()
         .complete()
         .unwrap();
     let second = tempfile::tempdir().unwrap();
-    let second_lock = library::acquire_lock(second.path()).unwrap();
+    let second_lock = library::acquire_lock(&LibraryLocation::local(second.path())).unwrap();
     LibraryManifest::begin_upgrade(second.path(), "999.1".parse().unwrap(), &second_lock)
         .unwrap()
         .unwrap()
@@ -50,7 +50,7 @@ fn info_reads_each_library_version_without_modifying_it_or_enforcing_compatibili
             std::fs::read(path.join("metadata/library.yaml")).unwrap(),
             before
         );
-        assert!(!library::index_path(path).exists());
+        assert!(!library::index_path(&LibraryLocation::local(path)).exists());
     }
     let upgrade = LibraryManifest::begin_upgrade(dir.path(), "0.10".parse().unwrap(), &lock)
         .unwrap()
@@ -106,6 +106,6 @@ fn completed_new_layout_cli_reads_are_not_blocked_by_version_mismatch() {
                 .unwrap()
                 .contains("User content")
         );
-        assert!(!library::index_path(dir.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(dir.path())).exists());
     }
 }

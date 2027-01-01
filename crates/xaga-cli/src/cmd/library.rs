@@ -1,8 +1,8 @@
 use crate::die;
 use clap::{Args, Subcommand};
 use std::path::Path;
-use xaga_core::library;
 use xaga_core::library::upgrade_library;
+use xaga_core::library::{self, LibraryLocation};
 
 #[derive(Args)]
 #[command(arg_required_else_help = true)]
@@ -71,10 +71,11 @@ pub async fn handle(command: LibraryCommand, data_dir: &Path) {
                 }
             };
             check_supported();
-            let lock = library::acquire_lock(data_dir).unwrap_or_else(|| die("Could not acquire the library write lock. Close other Xaga instances and retry."));
+            let location = LibraryLocation::local(data_dir);
+            let lock = library::acquire_lock(&location).unwrap_or_else(|| die("Could not acquire the library write lock. Close other Xaga instances and retry."));
             check_supported();
             let report = upgrade_library(
-                data_dir,
+                &location,
                 &lock,
                 target,
                 &async |_| Err("only the Xaga app can sanitize Feed data".into()),

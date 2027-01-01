@@ -327,23 +327,21 @@ impl EmbeddingService {
     /// discovered by recovery. The service retains the writer and a shared lock
     /// for its lifetime, so it cannot run unlocked.
     pub async fn start(
-        library_dir: PathBuf,
         writer: crate::library_writer::LibraryWriter,
     ) -> Result<Self, EmbeddingsError> {
         let embedder = load_default_embedder().await?;
-        Self::start_with_model(library_dir, writer, embedder).await
+        Self::start_with_model(writer, embedder).await
     }
 
     /// Starts with a query model already loaded and verified by the caller.
     pub async fn start_with_model(
-        library_dir: PathBuf,
         writer: crate::library_writer::LibraryWriter,
         embedder: Arc<Embedder>,
     ) -> Result<Self, EmbeddingsError> {
         let lock = writer.lock();
         let service_embedder = Arc::clone(&embedder);
 
-        let mut db = EmbeddingsDb::open_writer(&library_dir, lock.as_ref()).await?;
+        let mut db = EmbeddingsDb::open_writer(writer.location(), lock.as_ref()).await?;
         db.set_mutation_ownership(writer.ownership());
         // A clone shares the same underlying table state; handed to the app as its read handle so
         // reads see the service's writes (and the post-compaction reload) without a per-read reload.
@@ -466,8 +464,11 @@ impl EmbeddingService {
 
     /// The build of the whole index that has not ended, if there is one: the index is
     /// empty, or Xaga quit before a build finished. Pass it to [`Self::enqueue_recovery`].
-    pub async fn unfinished_build(&self, library_dir: &std::path::Path) -> Option<IndexBuild> {
-        IndexBuild::find_unfinished(library_dir, &self.read_db)
+    pub async fn unfinished_build(
+        &self,
+        location: &crate::library::LibraryLocation,
+    ) -> Option<IndexBuild> {
+        IndexBuild::find_unfinished(location, &self.read_db)
             .await
             .unwrap_or_else(|error| {
                 log::warn!("index build: could not check whether one is unfinished: {error}");
@@ -671,7 +672,7 @@ async fn run_loop(
                     )
                     .await;
                     let fresh = db.count().await.unwrap_or(1) == 0;
-                    let builds = fresh || rebuild.is_some() || vectors.is_some() || BuildStage::read(&dir).is_some();
+                    let builds = fresh || rebuild.is_some() || vectors.is_some() || BuildStage::read(writer.location()).is_some();
                     if !builds {
                         crate::recovery::dispatch::recover_library(&dir, &db, &senders, &writer, reconciled).await;
                         log::info!("embedding service: recovery dispatch complete");
@@ -680,7 +681,7 @@ async fn run_loop(
                     // Recorded before the first row, so that quitting cannot make a partial index
                     // look complete. A build that resumes keeps the stage it had reached.
                     if fresh {
-                        BuildStage::Rows.save(&dir);
+                        BuildStage::Rows.save(writer.location());
                     }
                     vectors = None;
                     let index = Index { db: &db, writer: &writer, events: &events };
@@ -775,7 +776,7 @@ async fn run_loop(
                     if let Some(complete) = starts_vectors {
                         // Rows that are missing make the next start resume the first stage.
                         let stage = if correction_failed { BuildStage::Rows } else { BuildStage::Vectors };
-                        stage.save(writer.library_dir());
+                        stage.save(writer.location());
                         if let Some(rebuild) = &rebuild {
                             rebuild.start_vectors(db.count_pending_records().await.unwrap_or(0));
                         }
@@ -786,8 +787,8 @@ async fn run_loop(
                         let pending = db.count_pending_vectors().await;
                         log::info!("index rebuild: ended, vectors missing: {pending:?}");
                         // Otherwise rows are missing, and the next start resumes the build.
-                        if BuildStage::read(writer.library_dir()) == Some(BuildStage::Vectors) {
-                            BuildStage::clear(writer.library_dir());
+                        if BuildStage::read(writer.location()) == Some(BuildStage::Vectors) {
+                            BuildStage::clear(writer.location());
                         }
                         if let Some(rebuild) = rebuild.take() {
                             rebuild.finish(complete && !correction_failed && matches!(pending, Ok(0)));
@@ -828,7 +829,7 @@ async fn run_loop(
                         if let Err(error) = ended {
                             log::error!("index build: finding rows without a vector failed: {error}");
                             correction_failed = true;
-                            BuildStage::Rows.save(writer.library_dir());
+                            BuildStage::Rows.save(writer.location());
                         }
                         if let Some(stage) = vectors.take() {
                             stage.finish(&senders);
@@ -1902,6 +1903,7 @@ async fn handle_job(
 #[cfg(test)]
 mod pdf_entry_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{library_writer::WriteToken, persistence::pdfs, types::EntityFilter};
 
     #[derive(Default)]
@@ -1940,8 +1942,8 @@ mod pdf_entry_tests {
                 .unwrap();
             }
             let writer = crate::library_writer::LibraryWriter::start(
-                library.into(),
-                crate::library::acquire_lock(library).unwrap(),
+                LibraryLocation::local(library),
+                crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
             );
             writer
                 .save_pdf(url.into(), Some(b"%PDF-original".to_vec()))
@@ -1957,7 +1959,7 @@ mod pdf_entry_tests {
             crate::persistence::entries::set_entry_color(library, &id, Some("blue".into()), token)
                 .await
                 .unwrap();
-            let db = EmbeddingsDb::open_writer(library, &writer.lock())
+            let db = EmbeddingsDb::open_writer(&LibraryLocation::local(library), &writer.lock())
                 .await
                 .unwrap();
             assert!(db.find_entry_by_id(&id).await.unwrap().is_none());
@@ -2091,7 +2093,9 @@ mod pdf_entry_tests {
         pdfs::save(library, url, Some(b"%PDF-original".to_vec()), token)
             .await
             .unwrap();
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let (bookmarked, changes) = flume::unbounded();
         let events = Events {
             unread: flume::unbounded().0,
@@ -2170,7 +2174,9 @@ mod pdf_entry_tests {
         let original = crate::persistence::entries::read_entry(library, &id)
             .await
             .unwrap();
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         assert!(db.find_entry_by_id(&id).await.unwrap().is_none());
 
         let (bookmarked, changes) = flume::unbounded();
@@ -2262,6 +2268,7 @@ mod pdf_entry_tests {
 #[cfg(test)]
 mod tag_deletion_tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn tag_merge_queued_assignments_follow_current_source_after_retirement() {
@@ -2274,13 +2281,13 @@ mod tag_deletion_tests {
         )
         .unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let (_, old_ids) = writer.resolve_entry_tags("a".into()).await.unwrap();
         let source = old_ids[0].clone();
         let destination = writer.create_tag("Work".into()).await.unwrap().tag.id;
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         let article = crate::persistence::articles::read_article(dir.path(), "a")
@@ -2339,13 +2346,13 @@ mod tag_deletion_tests {
         )
         .unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let (store, mut ids) = writer.resolve_entry_tags("a".into()).await.unwrap();
         let deleted = store.tags[0].id.clone();
         let other = store.tags[1].id.clone();
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         writer.delete_tag(deleted.clone()).await.unwrap();
@@ -2373,6 +2380,7 @@ mod tag_deletion_tests {
 #[cfg(test)]
 mod annotation_assignment_queue_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     #[tokio::test]
     async fn annotation_refresh_preserves_indexed_tags_when_registry_is_invalid() {
         let dir = tempfile::tempdir().unwrap();
@@ -2394,11 +2402,11 @@ Body
 ";
         std::fs::write(&path, saved).unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         writer.create_tag("Research".into()).await.unwrap();
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         let mut queued = crate::persistence::articles::read_article(dir.path(), "parent")
@@ -2433,10 +2441,10 @@ Body
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, "---\nsource: https://example.org/a\nannotations:\n- id: old\n  text: [Passage]\n  occurrence: [0]\n  color: blue\n  created_at: today\n---\n\nBody\n").unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         let tag = writer.create_tag("Research".into()).await.unwrap().tag;
@@ -2525,14 +2533,16 @@ mod rebuild_tests;
 #[cfg(all(test, unix))]
 mod recover_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use std::os::unix::fs::PermissionsExt;
 
     #[tokio::test]
     #[ignore = "requires the installed embedding model"]
     async fn recover_reports_whether_every_source_was_reconciled() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = crate::library::acquire_lock(dir.path()).unwrap();
-        let writer = crate::library_writer::LibraryWriter::start(dir.path().to_path_buf(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let writer =
+            crate::library_writer::LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
         writer
             .save_article(
                 crate::library_writer::Tier::Interactive,
@@ -2548,9 +2558,7 @@ mod recover_tests {
             )
             .await
             .unwrap();
-        let service = EmbeddingService::start(dir.path().into(), writer.clone())
-            .await
-            .unwrap();
+        let service = EmbeddingService::start(writer.clone()).await.unwrap();
         assert!(service.recover(dir.path().into()).await, "fresh index");
         assert!(service.recover(dir.path().into()).await, "existing index");
 

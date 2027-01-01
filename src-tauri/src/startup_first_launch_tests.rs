@@ -1,7 +1,7 @@
 //! A first launch in an account that has never run Xaga. EasyPrivacy is installed
 //! before the default library opens, and both use the same directory.
 use super::*;
-use xaga_core::library::{LibraryManifest, LibraryStatus, LibraryVersion};
+use xaga_core::library::{LibraryLocation, LibraryManifest, LibraryStatus, LibraryVersion};
 
 fn version() -> LibraryVersion {
     LibraryVersion::new(0, 37)
@@ -24,7 +24,7 @@ fn launch(
     .unwrap();
     assert!(easyprivacy::installed(account).unwrap());
     let library = select_library_path(account.to_path_buf(), None).unwrap();
-    let (writer, error) = library_writer_for_startup(&library, version());
+    let (writer, error) = library_writer_for_startup(&LibraryLocation::local(&library), version());
     assert!(error.is_none());
     let status = LibraryStatus::read(&library, version(), writer.is_some());
     (writer, status)

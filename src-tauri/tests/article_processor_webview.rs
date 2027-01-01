@@ -2,6 +2,7 @@
 #![allow(dead_code, unused_imports)]
 include!("../src/lib.rs");
 
+use xaga_core::library::LibraryLocation;
 #[cfg(target_os = "macos")]
 #[path = "support/resource_server.rs"]
 mod resource_server;
@@ -350,9 +351,9 @@ async fn verify_library_upgrade(app: &tauri::AppHandle) {
             r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>feed</id><title>Feed</title><updated>2026-01-01T00:00:00Z</updated><entry><id>urn:a</id><title>A</title><updated>2026-01-01T00:00:00Z</updated><author><name>Name{escaped}</name></author><summary>{escaped}</summary><content type="html">{escaped}</content></entry></feed>"#
         ),
     );
-    let lock = library::acquire_lock(dir.path()).unwrap();
+    let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
     let report = library::upgrade_library(
-        dir.path(),
+        &LibraryLocation::local(dir.path()),
         &lock,
         library::LibraryVersion::new(0, 37),
         &|html| article_processor::sanitize_feed(app, html),
