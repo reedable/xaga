@@ -383,7 +383,7 @@ pub async fn get_library_status(
 ) -> Result<xaga_core::library::LibraryStatus, AppError> {
     let library = state.library.read().unwrap();
     Ok(xaga_core::library::LibraryStatus::read(
-        &library.path,
+        library.location.root(),
         application_version(&app),
         library.writer.is_some(),
     ))
@@ -402,7 +402,7 @@ pub async fn continue_library_read_only(
 ) -> Result<(), AppError> {
     let library = state.library.read().unwrap();
     if xaga_core::library::LibraryStatus::read(
-        &library.path,
+        library.location.root(),
         application_version(&app),
         library.writer.is_some(),
     )
@@ -453,7 +453,7 @@ pub async fn start_library_upgrade(
     ) {
         return Ok(snapshot);
     }
-    let dir = selected.path.clone();
+    let location = selected.location.clone();
     let snapshot = operation.clone();
     drop((operation, selected));
     crate::library_index::publish_status(&app);
@@ -462,7 +462,7 @@ pub async fn start_library_upgrade(
     tauri::async_runtime::spawn_blocking(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             tauri::async_runtime::block_on(perform_upgrade(
-                &dir,
+                &location,
                 target,
                 backup_folder.as_deref(),
                 &reader,
@@ -479,7 +479,7 @@ pub async fn start_library_upgrade(
             Err(_) => UpgradeState::Failed {
                 message: "The library upgrade was interrupted. Keep the library read-only and retry the upgrade.".into(),
                 errors: vec![],
-                read_error: tauri::async_runtime::block_on(restore_reader(&dir, &reader)),
+                read_error: tauri::async_runtime::block_on(restore_reader(&location, &reader)),
             },
         };
         *operation.lock().unwrap() = outcome;
@@ -563,17 +563,19 @@ fn reserve_upgrade(
     ) {
         return Err(operation.clone());
     }
-    if selected.path != expected_path || selected.writer.is_some() {
+    if selected.location.root() != expected_path || selected.writer.is_some() {
         return Err(UpgradeState::Failed { message: "The selected library changed or already has write access. Reopen its library options.".into(), errors: vec![], read_error: None });
     }
-    if !xaga_core::library::LibraryStatus::read(&selected.path, target, false).can_upgrade() {
+    if !xaga_core::library::LibraryStatus::read(selected.location.root(), target, false)
+        .can_upgrade()
+    {
         return Err(UpgradeState::Failed { message: "This library cannot be upgraded with this Xaga version. Reopen its library options to check its status.".into(), errors: vec![], read_error: None });
     }
     *operation = UpgradeState::Running { progress: None };
     Ok(())
 }
 async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
-    dir: &std::path::Path,
+    location: &xaga_core::library::LibraryLocation,
     target: xaga_core::library::LibraryVersion,
     backup_folder: Option<&std::path::Path>,
     reader: &std::sync::Mutex<IndexHandle>,
@@ -581,10 +583,10 @@ async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
     progress: impl Fn(xaga_core::library::UpgradeProgress) + Send + Sync,
 ) -> UpgradeState {
     use xaga_core::library;
-    let Some(lock) = library::acquire_lock(dir) else {
+    let Some(lock) = library::acquire_lock(location) else {
         return UpgradeState::Failed { message: "Could not acquire the library write lock. Close other processes using this library and retry.".into(), errors: vec![], read_error: None };
     };
-    if !library::LibraryStatus::read(dir, target, false).can_upgrade() {
+    if !library::LibraryStatus::read(location.root(), target, false).can_upgrade() {
         return UpgradeState::Failed { message: "The library version changed before the upgrade started. Reopen its library options.".into(), errors: vec![], read_error: None };
     }
     if let Some(folder) = backup_folder {
@@ -594,7 +596,7 @@ async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
             unchanged: 0,
             reconciled: 0,
         });
-        if let Err(error) = library::backup_library(dir, folder, &lock) {
+        if let Err(error) = library::backup_library(location, folder, &lock) {
             return UpgradeState::Failed {
                 message: format!("Could not back up the library: {error}"),
                 errors: vec![],
@@ -603,8 +605,8 @@ async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
         }
     }
     *reader.lock().unwrap() = Err(ClosedIndex::Preparing);
-    let report = library::upgrade_library(dir, &lock, target, sanitize, progress).await;
-    let read_error = restore_reader(dir, reader).await;
+    let report = library::upgrade_library(location, &lock, target, sanitize, progress).await;
+    let read_error = restore_reader(location, reader).await;
     if report.errors.is_empty() {
         UpgradeState::Succeeded {
             report,
@@ -618,10 +620,10 @@ async fn perform_upgrade<F: Future<Output = Result<FeedHtml, String>>>(
 
 /// Reopen independently of the model: counts and memberships do not require it.
 async fn restore_reader(
-    dir: &std::path::Path,
+    location: &xaga_core::library::LibraryLocation,
     reader: &std::sync::Mutex<IndexHandle>,
 ) -> Option<String> {
-    let handle = to_handle(xaga_core::embeddings::EmbeddingsDb::open_readonly(dir).await);
+    let handle = to_handle(xaga_core::embeddings::EmbeddingsDb::open_readonly(location).await);
     let failed = handle.is_err();
     *reader.lock().unwrap() = handle;
     failed.then(|| "Counts, saved-state indicators, and Topic memberships are unavailable in this window. Restart Xaga to retry loading them.".into())
@@ -632,18 +634,21 @@ mod tests {
     use super::*;
     use crate::library_index::IndexStatus;
     use std::sync::Mutex;
-    use xaga_core::library::{self, LibraryManifest, LibraryVersion};
+    use xaga_core::library::{self, LibraryLocation, LibraryManifest, LibraryVersion};
     async fn unchanged(html: FeedHtml) -> Result<FeedHtml, String> {
         Ok(html)
     }
     fn fixture() -> (tempfile::TempDir, crate::LibraryHandle) {
         let dir = tempfile::tempdir().unwrap();
-        let _lock = library::open(dir.path(), LibraryVersion::new(0, 18))
-            .unwrap()
-            .unwrap();
+        let _lock = library::open(
+            &LibraryLocation::local(dir.path()),
+            LibraryVersion::new(0, 18),
+        )
+        .unwrap()
+        .unwrap();
         let selected = crate::LibraryHandle {
             document_indexing: true,
-            path: dir.path().into(),
+            location: LibraryLocation::local(dir.path()),
             writer: None,
         };
         (dir, selected)
@@ -689,8 +694,10 @@ mod tests {
         assert!(list(EntityFilter::Unread, "", words("bbbb")).await.is_err());
 
         // An empty index has not yet applied that the articles are unread.
-        let lock = library::acquire_lock(library).unwrap();
-        EmbeddingsDb::open_writer(library, &lock).await.unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        EmbeddingsDb::open_writer(&LibraryLocation::local(library), &lock)
+            .await
+            .unwrap();
         state.open_index_reader(false).await;
         assert_eq!(list(EntityFilter::Unread, "", None).await.unwrap(), 0);
         assert_eq!(list(EntityFilter::All, "", None).await.unwrap(), 2);
@@ -712,14 +719,18 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let source = LibraryVersion::new(0, 18);
         let target = LibraryVersion::new(0, 19);
-        drop(library::open(&dir, source).unwrap().unwrap());
+        drop(
+            library::open(&LibraryLocation::local(&dir), source)
+                .unwrap()
+                .unwrap(),
+        );
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         let phases = Mutex::new(Vec::new());
 
         let permissions = std::fs::metadata(folder.path()).unwrap().permissions();
         std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(0o500)).unwrap();
         let result = perform_upgrade(
-            &dir,
+            &LibraryLocation::local(&dir),
             target,
             Some(folder.path()),
             &reader,
@@ -745,7 +756,7 @@ mod tests {
         );
 
         let result = perform_upgrade(
-            &dir,
+            &LibraryLocation::local(&dir),
             target,
             Some(folder.path()),
             &reader,
@@ -774,15 +785,18 @@ mod tests {
         let (dir, _) = fixture();
         let state = crate::test_app_state::test_state(dir.path().into());
         let target = LibraryVersion::new(0, 19);
-        let lock = library::acquire_lock(dir.path()).unwrap();
-        let db = xaga_core::embeddings::EmbeddingsDb::open_writer(dir.path(), &lock)
-            .await
-            .unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let db = xaga_core::embeddings::EmbeddingsDb::open_writer(
+            &LibraryLocation::local(dir.path()),
+            &lock,
+        )
+        .await
+        .unwrap();
         *state.embeddings_read.lock().unwrap() = Ok(db);
         drop(lock);
         std::fs::write(library::favorites_path(dir.path()), "bad: [").unwrap();
         let failed = perform_upgrade(
-            dir.path(),
+            &LibraryLocation::local(dir.path()),
             target,
             None,
             &state.embeddings_read,
@@ -804,7 +818,7 @@ mod tests {
         drop(index);
         std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
         let success = perform_upgrade(
-            dir.path(),
+            &LibraryLocation::local(dir.path()),
             target,
             None,
             &state.embeddings_read,
@@ -864,10 +878,14 @@ mod tests {
         let (dir, _) = fixture();
         let state = crate::test_app_state::test_state(dir.path().into());
         let target = LibraryVersion::new(0, 19);
-        std::fs::write(library::index_path(dir.path()), "fixture corrupt cache").unwrap();
+        std::fs::write(
+            library::index_path(&LibraryLocation::local(dir.path())),
+            "fixture corrupt cache",
+        )
+        .unwrap();
         std::fs::write(library::favorites_path(dir.path()), "bad: [").unwrap();
         let failed = perform_upgrade(
-            dir.path(),
+            &LibraryLocation::local(dir.path()),
             target,
             None,
             &state.embeddings_read,
@@ -888,17 +906,20 @@ mod tests {
             Some(AppError::IndexUnavailable)
         ));
         assert_eq!(state.index_status(), IndexStatus::Failed);
-        std::fs::remove_file(library::index_path(dir.path())).unwrap();
+        std::fs::remove_file(library::index_path(&LibraryLocation::local(dir.path()))).unwrap();
         std::fs::remove_file(library::favorites_path(dir.path())).unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         drop(
-            xaga_core::embeddings::EmbeddingsDb::open_writer(dir.path(), &lock)
-                .await
-                .unwrap(),
+            xaga_core::embeddings::EmbeddingsDb::open_writer(
+                &LibraryLocation::local(dir.path()),
+                &lock,
+            )
+            .await
+            .unwrap(),
         );
         drop(lock);
         let retry = perform_upgrade(
-            dir.path(),
+            &LibraryLocation::local(dir.path()),
             target,
             None,
             &state.embeddings_read,
@@ -928,8 +949,10 @@ mod tests {
         let settings: crate::UserSettings =
             serde_json::from_slice(&std::fs::read(&settings_path).unwrap()).unwrap();
         let path = PathBuf::from(settings.library.unwrap());
-        let (writer, error) =
-            crate::startup::library_writer_for_startup(&path, LibraryVersion::new(0, 19));
+        let (writer, error) = crate::startup::library_writer_for_startup(
+            &LibraryLocation::local(&path),
+            LibraryVersion::new(0, 19),
+        );
         assert!(error.is_none());
         let result = serde_json::json!({"path": path, "writable": writer.is_some()});
         std::fs::write(
@@ -948,7 +971,7 @@ mod tests {
         let state = crate::test_app_state::test_state(dir.path().into());
         let target = LibraryVersion::new(0, 19);
         *state.library_upgrade.lock().unwrap() = perform_upgrade(
-            dir.path(),
+            &LibraryLocation::local(dir.path()),
             target,
             None,
             &state.embeddings_read,
@@ -961,7 +984,8 @@ mod tests {
         let result_path = account.path().join("successor.json");
         let mut baseline = None;
         for contended in [false, true] {
-            let contender = contended.then(|| library::acquire_lock(dir.path()).unwrap());
+            let contender = contended
+                .then(|| library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap());
             assert!(
                 restart_upgraded_library(
                     &state,
@@ -1018,10 +1042,18 @@ mod tests {
             reserve_upgrade(&mut operation, &selected, dir.path(), target),
             Err(UpgradeState::Running { .. })
         ));
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         assert!(matches!(
-            perform_upgrade(dir.path(), target, None, &reader, &unchanged, |_| {}).await,
+            perform_upgrade(
+                &LibraryLocation::local(dir.path()),
+                target,
+                None,
+                &reader,
+                &unchanged,
+                |_| {}
+            )
+            .await,
             UpgradeState::Failed { .. }
         ));
         assert_eq!(
@@ -1033,13 +1065,21 @@ mod tests {
         );
         drop(lock);
         // An external converter changed the target after submission.
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         drop(
             LibraryManifest::begin_upgrade(dir.path(), LibraryVersion::new(0, 20), &lock).unwrap(),
         );
         drop(lock);
         assert!(matches!(
-            perform_upgrade(dir.path(), target, None, &reader, &unchanged, |_| {}).await,
+            perform_upgrade(
+                &LibraryLocation::local(dir.path()),
+                target,
+                None,
+                &reader,
+                &unchanged,
+                |_| {}
+            )
+            .await,
             UpgradeState::Failed { .. }
         ));
         assert_eq!(
@@ -1058,23 +1098,46 @@ mod tests {
         let reader = Mutex::new(Err(ClosedIndex::Preparing));
         std::fs::write(library::favorites_path(app_dir.path()), "bad: [").unwrap();
         assert!(matches!(
-            perform_upgrade(app_dir.path(), target, None, &reader, &unchanged, |_| {}).await,
+            perform_upgrade(
+                &LibraryLocation::local(app_dir.path()),
+                target,
+                None,
+                &reader,
+                &unchanged,
+                |_| {}
+            )
+            .await,
             UpgradeState::Failed { .. }
         ));
-        assert!(library::open(app_dir.path(), target).unwrap().is_none());
+        assert!(
+            library::open(&LibraryLocation::local(app_dir.path()), target)
+                .unwrap()
+                .is_none()
+        );
         std::fs::remove_file(library::favorites_path(app_dir.path())).unwrap();
         let phases = Mutex::new(Vec::new());
-        let result = perform_upgrade(app_dir.path(), target, None, &reader, &unchanged, |p| {
-            phases.lock().unwrap().push(p.phase)
-        })
+        let result = perform_upgrade(
+            &LibraryLocation::local(app_dir.path()),
+            target,
+            None,
+            &reader,
+            &unchanged,
+            |p| phases.lock().unwrap().push(p.phase),
+        )
         .await;
         let UpgradeState::Succeeded { report, .. } = result else {
             panic!("app retry failed")
         };
         assert!(!phases.lock().unwrap().is_empty());
-        let lock = library::acquire_lock(cli_dir.path()).unwrap();
-        let cli_report =
-            library::upgrade_library(cli_dir.path(), &lock, target, &unchanged, |_| {}).await;
+        let lock = library::acquire_lock(&LibraryLocation::local(cli_dir.path())).unwrap();
+        let cli_report = library::upgrade_library(
+            &LibraryLocation::local(cli_dir.path()),
+            &lock,
+            target,
+            &unchanged,
+            |_| {},
+        )
+        .await;
         assert_eq!(
             serde_json::to_value(report).unwrap(),
             serde_json::to_value(cli_report).unwrap()
@@ -1084,10 +1147,18 @@ mod tests {
             std::fs::read(cli_dir.path().join("metadata/library.yaml")).unwrap()
         );
         // Migration completion cannot bypass another writer on normal reopen.
-        let other_writer = library::acquire_lock(app_dir.path()).unwrap();
-        assert!(library::open(app_dir.path(), target).unwrap().is_none());
+        let other_writer = library::acquire_lock(&LibraryLocation::local(app_dir.path())).unwrap();
+        assert!(
+            library::open(&LibraryLocation::local(app_dir.path()), target)
+                .unwrap()
+                .is_none()
+        );
         drop(other_writer);
-        assert!(library::open(app_dir.path(), target).unwrap().is_some());
+        assert!(
+            library::open(&LibraryLocation::local(app_dir.path()), target)
+                .unwrap()
+                .is_some()
+        );
     }
 }
 

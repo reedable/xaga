@@ -15,7 +15,7 @@ pub(super) fn test_state(path: PathBuf) -> AppState {
         library_upgrade: Arc::new(Mutex::new(Default::default())),
         library: shared(LibraryHandle {
             document_indexing: true,
-            path,
+            location: xaga_core::library::LibraryLocation::local(path),
             writer: None,
         }),
         account_lock: Arc::new(Mutex::new(AccountLock::default())),

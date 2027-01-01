@@ -34,6 +34,15 @@ See [persisted entity identity](persisted_entity_identity.md).
 `.xaga/embeddings.building` exists only while a build of the whole index is unfinished. See
 [unfinished builds](../runtime/crash_consistency.md#unfinished-builds).
 
+## Library location
+
+A `LibraryLocation` holds the library's root directory and its internal directory, which
+contains the lock, the index, the deleted index, and the record of an unfinished build.
+`LibraryLocation::local` puts the internal directory at `.xaga/` in the root, and every
+library uses it. Functions that open, lock, or index a library take the location and find
+those files only through its internal directory. Functions that need only library files
+take the root path.
+
 ## Entry location contract
 
 The `library` API must provide the complete ordered collection of Entry scan

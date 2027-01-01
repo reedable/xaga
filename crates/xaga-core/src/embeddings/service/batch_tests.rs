@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::LibraryLocation;
 use crate::library_writer::{LibraryWriter, Tier as WriteTier};
 
 struct Fixture {
@@ -13,10 +14,10 @@ struct Fixture {
 async fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let writer = LibraryWriter::start(
-        dir.path().into(),
-        crate::library::acquire_lock(dir.path()).unwrap(),
+        LibraryLocation::local(dir.path()),
+        crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
     );
-    let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
         .await
         .unwrap();
     let (unread_tx, unread) = flume::unbounded();
@@ -312,9 +313,7 @@ async fn queued_messages_keep_changes_made_while_they_waited() {
         .create_topic(WriteTier::Interactive, "Topic".into(), String::new(), None)
         .await
         .unwrap();
-    let service = EmbeddingService::start(library.clone(), f.writer.clone())
-        .await
-        .unwrap();
+    let service = EmbeddingService::start(f.writer.clone()).await.unwrap();
     let db = service.read_handle();
     // Everything queued at Maintenance has run once this answers.
     let settle = async || {

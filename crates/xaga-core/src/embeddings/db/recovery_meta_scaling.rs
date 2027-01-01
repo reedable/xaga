@@ -4,6 +4,7 @@
 //! The fixture is built by one process and measured by others, so its cost stays out
 //! of the measured memory.
 
+use crate::library::LibraryLocation;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::queries::EntryMeta;
@@ -192,7 +193,9 @@ fn fixture_row(i: usize) -> EmbeddingEntry {
 
 async fn build_fixture(dir: &Path, rows: usize) {
     const BATCH: usize = 16_384;
-    let db = EmbeddingsDb::open(dir).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     for start in (0..rows).step_by(BATCH) {
         let batch = (start..(start + BATCH).min(rows)).map(fixture_row);
         db.create_batch(batch.collect()).await.unwrap();
@@ -205,7 +208,9 @@ async fn build_fixture(dir: &Path, rows: usize) {
 async fn projected_metadata_equals_the_recovery_map() {
     let dir = tempfile::tempdir().unwrap();
     build_fixture(dir.path(), 1_000).await;
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let expected = db.list_entries_meta().await.unwrap();
     assert_eq!(expected.len(), 1_000);
     assert_eq!(expected.values().filter(|meta| !meta.2).count(), 20);
@@ -226,7 +231,9 @@ async fn projected_metadata_equals_the_recovery_map() {
 async fn a_write_between_the_queries_does_not_change_the_recovery_map() {
     let dir = tempfile::tempdir().unwrap();
     build_fixture(dir.path(), 100).await;
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let expected = build_map(&Read::AllColumns.collect(&db).await);
     let id = |has_vector: bool| {
         let row = expected.iter().find(|(_, meta)| meta.2 == has_vector);
@@ -257,9 +264,14 @@ async fn a_write_between_the_queries_does_not_change_the_recovery_map() {
 async fn a_failed_query_returns_an_error() {
     let dir = tempfile::tempdir().unwrap();
     build_fixture(dir.path(), 100).await;
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let snapshot = super::rows::snapshot(&db.table).await.unwrap();
-    std::fs::remove_dir_all(crate::library::index_path(dir.path())).unwrap();
+    std::fs::remove_dir_all(crate::library::index_path(&LibraryLocation::local(
+        dir.path(),
+    )))
+    .unwrap();
     assert!(EmbeddingsDb::meta_batches(&snapshot).await.is_err());
     assert!(EmbeddingsDb::pending_ids(&snapshot).await.is_err());
     assert!(db.list_entries_meta().await.is_err());
@@ -323,7 +335,9 @@ mod measurement {
             return;
         }
 
-        let db = EmbeddingsDb::open_readonly(&dir).await.unwrap();
+        let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(&dir))
+            .await
+            .unwrap();
         let rows = db.count().await.unwrap();
         let start = Memory::read();
         if step == "production" {

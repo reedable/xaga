@@ -46,8 +46,8 @@ fn pdf_paths(library: &Path, url: &str) -> Result<PdfPaths, EntryError> {
 }
 
 fn check_directory(library: &Path) -> Result<bool, EntryError> {
-    match std::fs::symlink_metadata(crate::library::pdfs_dir(library)) {
-        Ok(m) if m.is_dir() && !m.file_type().is_symlink() => Ok(true),
+    match crate::fs::symlink_metadata(crate::library::pdfs_dir(library)) {
+        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => Ok(true),
         Ok(_) => Err(invalid("PDF directory is not a regular directory")),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e.into()),
@@ -60,7 +60,7 @@ pub(crate) async fn list_stored_stems(
 ) -> std::io::Result<std::collections::HashSet<String>> {
     let directory = crate::library::pdfs_dir(library);
     let mut stems = std::collections::HashSet::new();
-    match tokio::fs::symlink_metadata(&directory).await {
+    match crate::fs::symlink_metadata_async(&directory).await {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(stems),
         Ok(metadata) if metadata.is_dir() => {}
         Ok(_) => {
@@ -71,14 +71,18 @@ pub(crate) async fn list_stored_stems(
         }
         Err(error) => return Err(error),
     }
-    let mut entries = tokio::fs::read_dir(directory).await?;
+    let mut entries = crate::fs::read_dir_async(directory).await?;
     while let Some(entry) = entries.next_entry().await? {
         if let Some(stem) = entry
             .file_name()
             .to_str()
             .and_then(|name| name.strip_suffix(".pdf"))
         {
-            if crate::library::valid_resource_id(stem) && entry.file_type().await?.is_file() {
+            if !crate::library::valid_resource_id(stem) {
+                continue;
+            }
+            let file_type = entry.file_type().await?;
+            if file_type.is_file() {
                 stems.insert(stem.to_owned());
             }
         }
@@ -87,7 +91,7 @@ pub(crate) async fn list_stored_stems(
 }
 
 fn read_capped_regular_file(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8>>, EntryError> {
-    let metadata = match std::fs::symlink_metadata(path) {
+    let metadata = match crate::fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
@@ -96,7 +100,7 @@ fn read_capped_regular_file(path: &Path, max_bytes: u64) -> Result<Option<Vec<u8
         return Err(invalid("stored PDF resource is not a regular file"));
     }
     let mut bytes = Vec::new();
-    std::fs::File::open(path)?
+    crate::fs::open(path)?
         .take(max_bytes + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > max_bytes {
@@ -248,7 +252,7 @@ pub async fn read_trashed_pdf(
 
 fn remove_if_exists(path: &Path, token: WriteToken) -> Result<(), EntryError> {
     token.ensure_owned()?;
-    match std::fs::remove_file(path) {
+    match crate::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
@@ -338,7 +342,7 @@ pub(crate) async fn save(
     if let Some(bytes) = bytes {
         validate(&bytes).map_err(invalid)?;
         if !check_directory(library)? {
-            std::fs::create_dir_all(crate::library::pdfs_dir(library))?;
+            crate::fs::create_dir_all(crate::library::pdfs_dir(library))?;
             check_directory(library)?;
         }
 
@@ -375,7 +379,7 @@ async fn remove_resource(
             crate::md::parse_indexed(&raw, &paths.companion)?;
         }
         remove_if_exists(&paths.pdf, token)?;
-        std::fs::File::open(crate::library::pdfs_dir(library))?.sync_all()?;
+        crate::fs::sync_dir(crate::library::pdfs_dir(library))?;
     }
     if let (Some(path), Some(raw)) = (&selected, document) {
         super::documents::upsert_from_snapshot(
@@ -407,6 +411,7 @@ pub(crate) async fn remove_after_html(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     fn stem(url: &str) -> String {
         crate::util::url_hash12(&crate::util::normalize_url(url).unwrap())
@@ -719,8 +724,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
         let version = crate::library::LibraryVersion::new(0, 24);
-        let lock = crate::library::open(library, version).unwrap().unwrap();
-        let writer = crate::library_writer::LibraryWriter::start(library.to_owned(), lock);
+        let lock = crate::library::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
+        let writer =
+            crate::library_writer::LibraryWriter::start(LibraryLocation::local(library), lock);
         let url = "https://example.org/legacy";
         std::fs::create_dir(crate::library::pdfs_dir(library)).unwrap();
         std::fs::write(pdf_path(library, url), b"%PDF-legacy").unwrap();

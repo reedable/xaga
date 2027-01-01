@@ -4,7 +4,6 @@ use crate::fs::FileLock;
 use noyalib::{ParserConfig, SerializerConfig, policy::DenyAnchors};
 use serde::{Deserialize, Serialize};
 use std::{
-    fs::File,
     io::Read,
     path::{Path, PathBuf},
 };
@@ -189,7 +188,7 @@ impl LibraryManifest {
     pub fn read(dir: &Path) -> Result<Option<Self>, LibraryFormatError> {
         let path = super::manifest_path(dir);
         let exists = |path: &Path| -> Result<bool, LibraryFormatError> {
-            match std::fs::symlink_metadata(path) {
+            match crate::fs::symlink_metadata(path) {
                 Ok(_) => Ok(true),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
                 Err(error) => Err(error.into()),
@@ -201,7 +200,7 @@ impl LibraryManifest {
                 "conflicting library manifests".into(),
             ));
         }
-        match std::fs::symlink_metadata(&path) {
+        match crate::fs::symlink_metadata(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error.into()),
             Ok(metadata) if !metadata.file_type().is_file() => {
@@ -212,7 +211,7 @@ impl LibraryManifest {
             Ok(_) => {}
         }
         let mut bytes = Vec::new();
-        File::open(path)?
+        crate::fs::open(path)?
             .take(MAX_MANIFEST_BYTES + 1)
             .read_to_end(&mut bytes)?;
         if bytes.len() as u64 > MAX_MANIFEST_BYTES {
@@ -344,13 +343,13 @@ impl LibraryUpgrade<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library;
+    use crate::library::{self, LibraryLocation};
 
     fn version(value: &str) -> LibraryVersion {
         value.parse().unwrap()
     }
     fn seed(dir: &Path, value: &str) {
-        let lock = library::acquire_lock(dir).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
         LibraryManifest::begin_upgrade(dir, version(value), &lock)
             .unwrap()
             .unwrap()
@@ -362,7 +361,7 @@ mod tests {
     fn reading_history_defaults_off_and_survives_library_upgrade() {
         let dir = tempfile::tempdir().unwrap();
         seed(dir.path(), "0.23");
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         assert!(
             !LibraryManifest::read(dir.path())
                 .unwrap()
@@ -416,24 +415,24 @@ mod tests {
         seed(second.path(), "0.10");
         let before = std::fs::read(library::manifest_path(first.path())).unwrap();
         assert!(
-            library::open(first.path(), version("0.10"))
+            library::open(&LibraryLocation::local(first.path()), version("0.10"))
                 .unwrap()
                 .is_none()
         );
-        let first_writer = library::open(first.path(), version("0.9"))
+        let first_writer = library::open(&LibraryLocation::local(first.path()), version("0.9"))
             .unwrap()
             .unwrap();
-        let second_writer = library::open(second.path(), version("0.10"))
+        let second_writer = library::open(&LibraryLocation::local(second.path()), version("0.10"))
             .unwrap()
             .unwrap();
         // Even matching versions are read-only while another process holds the right.
         assert!(
-            library::open(second.path(), version("0.10"))
+            library::open(&LibraryLocation::local(second.path()), version("0.10"))
                 .unwrap()
                 .is_none()
         );
         assert!(
-            library::open(second.path(), version("1.0"))
+            library::open(&LibraryLocation::local(second.path()), version("1.0"))
                 .unwrap()
                 .is_none()
         );
@@ -441,14 +440,16 @@ mod tests {
             std::fs::read(library::manifest_path(first.path())).unwrap(),
             before
         );
-        assert!(!library::index_path(first.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(first.path())).exists());
         drop((first_writer, second_writer));
     }
 
     #[test]
     fn empty_library_is_initialized_and_reopens_with_one_writer() {
         let dir = tempfile::tempdir().unwrap();
-        let writer = library::open(dir.path(), version("0.10")).unwrap().unwrap();
+        let writer = library::open(&LibraryLocation::local(dir.path()), version("0.10"))
+            .unwrap()
+            .unwrap();
         assert!(
             LibraryManifest::read(dir.path())
                 .unwrap()
@@ -456,25 +457,25 @@ mod tests {
                 .matches_version(version("0.10"))
         );
         assert!(
-            library::open(dir.path(), version("0.10"))
+            library::open(&LibraryLocation::local(dir.path()), version("0.10"))
                 .unwrap()
                 .is_none()
         );
         drop(writer);
         assert!(
-            library::open(dir.path(), version("0.10"))
+            library::open(&LibraryLocation::local(dir.path()), version("0.10"))
                 .unwrap()
                 .is_some()
         );
-        assert!(!library::index_path(dir.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(dir.path())).exists());
     }
 
     #[test]
     fn empty_library_with_leftover_lock_is_initialized() {
         let dir = tempfile::tempdir().unwrap();
-        drop(library::acquire_lock(dir.path()).unwrap());
+        drop(library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap());
         assert!(
-            library::open(dir.path(), version("0.10"))
+            library::open(&LibraryLocation::local(dir.path()), version("0.10"))
                 .unwrap()
                 .is_some()
         );
@@ -491,15 +492,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("existing.md"), "existing content").unwrap();
         assert!(
-            library::open(dir.path(), version("0.10"))
+            library::open(&LibraryLocation::local(dir.path()), version("0.10"))
                 .unwrap()
                 .is_none()
         );
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
         let missing = dir.path().join("absent");
-        assert!(library::open(&missing, version("0.10")).unwrap().is_none());
+        assert!(
+            library::open(&LibraryLocation::local(&missing), version("0.10"))
+                .unwrap()
+                .is_none()
+        );
         assert!(!missing.exists());
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let upgrade = LibraryManifest::begin_upgrade(dir.path(), version("0.10"), &lock)
             .unwrap()
             .unwrap();
@@ -507,11 +512,11 @@ mod tests {
         assert_eq!(pending.format_version(), None);
         assert_eq!(pending.migration_target(), Some(version("0.10")));
         assert!(
-            library::open(dir.path(), version("0.10"))
+            library::open(&LibraryLocation::local(dir.path()), version("0.10"))
                 .unwrap()
                 .is_none()
         );
-        assert!(!library::index_path(dir.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(dir.path())).exists());
         drop(upgrade);
         assert!(
             !LibraryManifest::read(dir.path())
@@ -541,7 +546,7 @@ mod tests {
     fn newer_app_resumes_from_original_version_without_allowing_downgrades() {
         let dir = tempfile::tempdir().unwrap();
         seed(dir.path(), "0.9");
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let upgrade = LibraryManifest::begin_upgrade(dir.path(), version("0.10"), &lock)
             .unwrap()
             .unwrap();
@@ -582,7 +587,7 @@ mod tests {
     #[test]
     fn malformed_or_changed_metadata_is_reported_without_overwriting_it() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let path = library::manifest_path(dir.path());
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         for raw in [

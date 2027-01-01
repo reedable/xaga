@@ -52,7 +52,7 @@ impl LibraryStatus {
                 status.open_blocked = status
                     .stored_version
                     .is_none_or(|version| version <= LibraryVersion::new(0, 17))
-                    || dir.join(super::MANIFEST_NAME).exists();
+                    || crate::fs::exists(dir.join(super::MANIFEST_NAME));
                 status.pending_target = manifest
                     .as_ref()
                     .and_then(LibraryManifest::migration_target);

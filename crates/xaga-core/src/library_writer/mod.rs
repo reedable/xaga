@@ -29,6 +29,7 @@ use std::collections::HashSet;
 
 use crate::atom::Atom;
 use crate::fs::FileLock;
+use crate::library::LibraryLocation;
 use crate::persistence::entries::EntryError;
 use crate::persistence::feeds::FeedError;
 use crate::persistence::topics::TopicsError;
@@ -253,7 +254,7 @@ pub struct LibraryWriter {
     shutdown_guard: Arc<tokio::sync::Mutex<()>>,
     /// Read-held by multi-file operations whose remaining writes shutdown must accept.
     shutdown_deferrals: Arc<tokio::sync::RwLock<()>>,
-    library_dir: PathBuf,
+    location: LibraryLocation,
     favicon_writes: Arc<FaviconWrites>,
     /// Set once `shutdown()` begins; makes `submit` refuse new work synchronously so
     /// nothing lands in the channel after the dispatcher stops draining it.
@@ -263,17 +264,17 @@ pub struct LibraryWriter {
 }
 
 impl LibraryWriter {
-    /// Starts the writer for `library_dir`, taking ownership of the library lock — the
+    /// Starts the writer for the library at `location`, taking ownership of the library lock — the
     /// writer existing IS the read-write mode; without the lock it cannot be constructed.
     /// Runs its dispatcher on a dedicated thread with its own runtime (the same pattern
     /// as `EmbeddingService`), so it is alive before and independent of the service.
-    pub fn start(library_dir: PathBuf, lock: FileLock) -> Self {
+    pub fn start(location: LibraryLocation, lock: FileLock) -> Self {
         let lock = Arc::new(lock);
         let (tx, rx) = flume::unbounded::<Msg>();
 
         let aborted: &'static AtomicBool = Box::leak(Box::default());
         let token = WriteToken::new(Ownership(aborted));
-        let dir = library_dir.clone();
+        let dir = location.root().to_owned();
         let favicon_writes = Arc::new(FaviconWrites::default());
         let writer_favicons = favicon_writes.clone();
         std::thread::Builder::new()
@@ -300,7 +301,7 @@ impl LibraryWriter {
             lock: Arc::new(std::sync::Mutex::new(Some(lock))),
             shutdown_guard: Default::default(),
             shutdown_deferrals: Default::default(),
-            library_dir,
+            location,
             favicon_writes,
             shutting_down: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             aborted,
@@ -327,7 +328,7 @@ impl LibraryWriter {
             .lock()
             .unwrap()
             .as_ref()
-            .is_some_and(|lock| crate::library::is_lock_current(&self.library_dir, lock))
+            .is_some_and(|lock| crate::library::is_lock_current(&self.location, lock))
     }
 
     /// For consumers that commit under this writer's lock outside its lanes.
@@ -335,8 +336,12 @@ impl LibraryWriter {
         Ownership(self.aborted)
     }
 
+    pub(crate) fn location(&self) -> &LibraryLocation {
+        &self.location
+    }
+
     pub(crate) fn library_dir(&self) -> &std::path::Path {
-        &self.library_dir
+        self.location.root()
     }
 
     pub(crate) fn favicon_scan_generation(&self) -> Option<u64> {

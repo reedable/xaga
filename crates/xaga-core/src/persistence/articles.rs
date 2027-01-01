@@ -67,7 +67,7 @@ pub(crate) async fn save_article(
             }
             // No existing file (e.g. bookmark with no synced entry) — create in entries/.
             let entries_path = crate::library::entry_path(library_dir, id);
-            tokio::fs::create_dir_all(entries_path.parent().unwrap()).await?;
+            crate::fs::create_dir_all_async(entries_path.parent().unwrap()).await?;
             (entries_path, false)
         }
     };
@@ -106,7 +106,8 @@ pub(crate) async fn save_article(
                         Ok(()) => Some(crate::library::favicon_ref(&hash)),
                         Err(error) => {
                             log::warn!("failed to write shared favicon: {error}");
-                            if crate::library::favicon_path(library_dir, &hash).is_file() {
+                            if crate::fs::is_file(crate::library::favicon_path(library_dir, &hash))
+                            {
                                 Some(crate::library::favicon_ref(&hash))
                             } else {
                                 existing_favicon
@@ -115,7 +116,9 @@ pub(crate) async fn save_article(
                     }
                 }
                 None => match shared {
-                    Some(hash) if crate::library::favicon_path(library_dir, &hash).is_file() => {
+                    Some(hash)
+                        if crate::fs::is_file(crate::library::favicon_path(library_dir, &hash)) =>
+                    {
                         Some(crate::library::favicon_ref(&hash))
                     }
                     _ => existing_favicon,
@@ -202,7 +205,7 @@ pub(crate) async fn save_favicon(
     else {
         return Ok(None);
     };
-    let saved = tokio::fs::read(crate::library::favicon_path(library_dir, &hash)).await;
+    let saved = crate::fs::read_async(crate::library::favicon_path(library_dir, &hash)).await;
     let is_same_image = saved.is_ok_and(|saved| saved == bytes);
     crate::persistence::images::write_shared_favicon(library_dir, &hash, bytes, token).await?;
 
@@ -1604,6 +1607,7 @@ pub(super) async fn project_favorite(
 #[cfg(test)]
 mod annotation_tag_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::library_writer::LibraryWriter;
 
     const SOURCE: &str = "---\nsource: https://example.org/a\ncustom: '001' # retain\ntags: [Article]\nannotations:\n  - id: note\n    text: [selection]\n    occurrence: [0]\n    color: yellow\n    comment: Original\n    created_at: yesterday\n    custom: retained # annotation metadata\n  - id: sibling\n    text: [other]\n    occurrence: [0]\n    color: blue\n    created_at: yesterday\n---\n\nExact **body**\n\n";
@@ -1616,7 +1620,7 @@ mod annotation_tag_tests {
         std::fs::write(&path, SOURCE).unwrap();
         let mut registry = crate::tags::Tags::default();
         registry.discover(&["Work".into()]).unwrap();
-        let lock = crate::library::acquire_lock(dir.path()).unwrap();
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         registry.write_upgrade(dir.path(), &lock).await.unwrap();
 
         let article = read_article(dir.path(), "a").await.unwrap();
@@ -1661,8 +1665,8 @@ mod annotation_tag_tests {
         let path = crate::library::entry_path(dir.path(), "a");
         std::fs::write(&path, SOURCE).unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let tag = writer.create_tag("Research".into()).await.unwrap().tag;
         let stale = read_article(dir.path(), "a").await.unwrap().annotations[0].clone();
@@ -1756,8 +1760,8 @@ mod annotation_tag_tests {
         let path = crate::library::entry_path(dir.path(), "a");
         std::fs::write(&path, SOURCE).unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let tag = writer.create_tag("Research".into()).await.unwrap().tag;
         for (parent, annotation, tag_id) in [
@@ -1780,6 +1784,7 @@ mod annotation_tag_tests {
 #[cfg(test)]
 mod annotation_tag_index_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{
         embeddings::{EmbeddingEntry, EmbeddingsDb},
         library_writer::{LibraryWriter, Tier},
@@ -1795,10 +1800,10 @@ mod annotation_tag_index_tests {
         .unwrap();
         std::fs::write(crate::library::entry_path(dir.path(), "parent"), "---\nsource: https://example.org/a\nannotations:\n- id: first\n  text: [First]\n  occurrence: [0]\n  color: blue\n  created_at: yesterday\n- id: second\n  text: [Second]\n  occurrence: [0]\n  color: yellow\n  created_at: yesterday\n---\n\nBody\n").unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         (dir, writer, db)
@@ -2040,6 +2045,7 @@ mod annotation_tag_index_tests {
 #[cfg(test)]
 mod annotation_tag_layout_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     #[tokio::test]
     async fn patches_block_and_flow_annotation_records_without_changing_siblings() {
         let layouts = [
@@ -2062,8 +2068,8 @@ mod annotation_tag_layout_tests {
             );
             std::fs::write(&path, &original).unwrap();
             let writer = crate::library_writer::LibraryWriter::start(
-                dir.path().into(),
-                crate::library::acquire_lock(dir.path()).unwrap(),
+                LibraryLocation::local(dir.path()),
+                crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
             );
             let tag = writer.create_tag("Research".into()).await.unwrap().tag;
             writer

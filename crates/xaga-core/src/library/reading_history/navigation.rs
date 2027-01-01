@@ -1,6 +1,5 @@
 use std::{
     collections::HashSet,
-    fs::{self, File},
     io::{self, ErrorKind},
     path::{Path, PathBuf},
 };
@@ -353,12 +352,12 @@ pub(in crate::library) fn finish_pending(library: &Path) -> io::Result<()> {
         for record in records {
             let record = record?;
             if route_index(&record).is_some_and(|index| index > pending.position.last) {
-                fs::remove_file(record.path())?;
+                crate::fs::remove_file(record.path())?;
             }
         }
     }
-    fs::remove_file(journal)?;
-    File::open(dir)?.sync_all()
+    crate::fs::remove_file(journal)?;
+    crate::fs::sync_dir(dir)
 }
 
 fn save_destination(
@@ -484,7 +483,7 @@ pub async fn find_destination(
             None
         };
         if let Some(id) = &route.opening_feed_id
-            && !crate::library::feed_path(library, id).is_file()
+            && !crate::fs::is_file(crate::library::feed_path(library, id))
         {
             route.opening_feed_id = None;
         }
@@ -523,7 +522,7 @@ fn nearest_route(library: &Path, from: u64, last: u64, forward: bool) -> io::Res
     Ok(closest)
 }
 
-fn route_index(record: &fs::DirEntry) -> Option<u64> {
+fn route_index(record: &std::fs::DirEntry) -> Option<u64> {
     record
         .file_name()
         .to_str()?
@@ -563,10 +562,10 @@ pub(super) fn remove_entries(library: &Path, entry_ids: &HashSet<String>) -> io:
                 .and_then(|route| route.entry_id)
                 .is_some_and(|id| entry_ids.contains(&id))
             {
-                fs::remove_file(path)?;
+                crate::fs::remove_file(path)?;
             }
         }
-        File::open(dir)?.sync_all()?;
+        crate::fs::sync_dir(dir)?;
     }
     Ok(())
 }
@@ -574,6 +573,7 @@ pub(super) fn remove_entries(library: &Path, entry_ids: &HashSet<String>) -> io:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{library, library_writer::LibraryWriter};
 
     fn selected_tag(tag: &str) -> HistoryDestination {
@@ -588,7 +588,9 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
         let version = library::LibraryVersion::new(0, 24);
-        let lock = library::open(library, version).unwrap().unwrap();
+        let lock = library::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
         let journal = navigation_dir(library).join("pending.json");
         let pending = PendingWrite {
             position: NavigationPosition {
@@ -601,7 +603,9 @@ mod tests {
         };
         save(library, &journal, &pending).unwrap();
         drop(lock);
-        let _lock = library::open(library, version).unwrap().unwrap();
+        let _lock = library::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
         assert!(!journal.exists());
         assert_eq!(read_position(library).unwrap().current, 1);
         assert_eq!(
@@ -618,9 +622,12 @@ mod tests {
     fn article_view_round_trips_and_older_records_have_none() {
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
-        let _lock = library::open(library, library::LibraryVersion::new(0, 31))
-            .unwrap()
-            .unwrap();
+        let _lock = library::open(
+            &LibraryLocation::local(library),
+            library::LibraryVersion::new(0, 31),
+        )
+        .unwrap()
+        .unwrap();
         let path = destination_path(&navigation_dir(library), 1);
         let mut record = serde_json::json!({
             "entryId": "0123456789ab", "openedFromHistory": false,
@@ -714,8 +721,10 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
         let version = library::LibraryVersion::new(0, 24);
-        let lock = library::open(library, version).unwrap().unwrap();
-        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let lock = library::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
         writer.set_reading_history(version, true).await.unwrap();
         for tag in ["A", "B", "C"] {
             writer
@@ -732,8 +741,10 @@ mod tests {
             .await
             .unwrap();
         writer.shutdown().await;
-        let lock = library::open(library, version).unwrap().unwrap();
-        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let lock = library::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
         let saved = read_position(library).unwrap();
         let back = find_destination(library, saved.current, false)
             .await

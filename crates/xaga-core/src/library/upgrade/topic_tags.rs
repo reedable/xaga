@@ -250,6 +250,7 @@ fn render_entry_tags(raw: &str, tags: &[String]) -> Result<String, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[test]
     fn entry_tags_follow_a_trailing_sequence_written_at_its_key_column() {
@@ -268,7 +269,7 @@ mod tests {
     async fn topic_tags_resume_and_reuse_existing_tag_identity() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
-        let lock = library::acquire_lock(dir).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
         std::fs::create_dir_all(dir.join("metadata")).unwrap();
         let old = library::LibraryVersion::new(0, 25);
         let new = library::LibraryVersion::new(0, 26);
@@ -309,8 +310,14 @@ mod tests {
             .lock()
             .unwrap()
             .insert((dir.to_owned(), "manifest_complete".into()));
-        let report =
-            super::super::upgrade_library(dir, &lock, new, &async |html| Ok(html), |_| {}).await;
+        let report = super::super::upgrade_library(
+            &LibraryLocation::local(dir),
+            &lock,
+            new,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert_eq!(report.converted, 2, "{report:?}");
         assert_eq!(report.errors.len(), 1, "{report:?}");
         let ad_upgraded = std::fs::read_to_string(&ad).unwrap();
@@ -318,8 +325,14 @@ mod tests {
         let manifest = library::LibraryManifest::read(dir).unwrap().unwrap();
         assert_eq!(manifest.format_version(), Some(old));
 
-        let report =
-            super::super::upgrade_library(dir, &lock, new, &async |html| Ok(html), |_| {}).await;
+        let report = super::super::upgrade_library(
+            &LibraryLocation::local(dir),
+            &lock,
+            new,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(report.errors.is_empty(), "{report:?}");
         assert_eq!(report.converted, 0);
         assert_eq!(std::fs::read_to_string(&ad).unwrap(), ad_upgraded);
@@ -353,7 +366,9 @@ mod tests {
         use crate::embeddings::{EmbeddingsDb, db::EmbeddingEntry};
         use crate::types::{EntityFilter, EntitySort};
 
-        let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &lock)
+            .await
+            .unwrap();
         let mut topic_vector = vec![0.0; 384];
         topic_vector[0] = 1.0;
         let mut ad_vector = vec![0.0; 384];

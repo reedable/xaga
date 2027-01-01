@@ -3,6 +3,7 @@
 #![allow(dead_code, unused_imports)]
 include!("../src/lib.rs");
 
+use xaga_core::library::LibraryLocation;
 #[cfg(target_os = "macos")]
 #[path = "support/resource_server.rs"]
 mod resource_server;
@@ -66,10 +67,11 @@ async fn verify(app: tauri::AppHandle) {
             .with_local_endpoint("localhost".into(), server.address)
             .unwrap(),
     );
-    let library = app.state::<AppState>().library.read().unwrap().path.clone();
+    let location = app.state::<AppState>().library_location();
+    let library = location.root().to_owned();
     let writer = LibraryWriter::start(
-        library.clone(),
-        xaga_core::library::acquire_lock(&library).unwrap(),
+        location.clone(),
+        xaga_core::library::acquire_lock(&location).unwrap(),
     );
     app.state::<AppState>().library.write().unwrap().writer = Some(writer.clone());
     let source = format!("![image]({url})");
@@ -400,7 +402,7 @@ fn main() {
             env!("CARGO_PKG_VERSION_MINOR").parse().unwrap(),
         );
         drop(
-            xaga_core::library::open(library.path(), version)
+            xaga_core::library::open(&LibraryLocation::local(library.path()), version)
                 .unwrap()
                 .unwrap(),
         );

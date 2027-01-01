@@ -511,6 +511,7 @@ async fn scan_feeds(
 mod tests {
     use super::*;
     use crate::embeddings::EmbeddingEntry;
+    use crate::library::LibraryLocation;
     use crate::persistence::articles::{add_annotation, read_article, save_article};
     use crate::types::{Annotation, Topic};
 
@@ -593,14 +594,16 @@ mod tests {
         )
         .unwrap();
 
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
         scan_library(library, &db, &mut sink, None).await.unwrap();
         assert!(icon("orphan").is_file());
 
         let writer = crate::library_writer::LibraryWriter::start(
-            library.into(),
-            library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
         // A skipped companion still makes the reference scan incomplete if it cannot be read.
         fs::write(&shadowed, [0xff]).unwrap();
@@ -702,13 +705,17 @@ mod tests {
         let commented = |id: &str| HashSet::from([id.to_owned()]);
 
         // A rebuilt index has the record.
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         assert_eq!(scan(&db).await, ["commented", "plain"]);
         assert_eq!(db.saved_ids().await.unwrap(), commented("commented"));
 
         // An index from before the record gains it, by correcting only the commented article.
         db.drop_column("has_comment").await;
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         assert_eq!(scan(&db).await, ["commented"]);
         assert_eq!(db.commented_ids().await.unwrap(), commented("commented"));
         assert!(scan(&db).await.is_empty());
@@ -747,7 +754,9 @@ mod tests {
         .unwrap();
         let feed = &feeds[0];
 
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let mut row = EmbeddingEntry::from_feed(feed, Some(vec![0.5; 384]));
         row.created_at.clear();
         row.updated_at.clear();
@@ -770,7 +779,9 @@ mod tests {
         // An upgraded library's table has no details, and an edit made outside Xaga leaves
         // outdated ones. Recovery finds both, and the correction keeps the vector.
         db.drop_column("feed_details").await;
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         for edited in [false, true] {
             if edited {
                 let entry = r#"<entry><id>e</id><title>E</title><updated>2026-01-01T00:00:00Z</updated><link href="https://example.test/e"/></entry></feed>"#;
@@ -834,7 +845,9 @@ mod tests {
             crate::atom::entry_ids(&crate::atom::parse_atom(&xml).unwrap()).remove(0)
         };
 
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
         let residue = scan_library(dir.path(), &db, &mut sink, None)
             .await
@@ -908,7 +921,9 @@ mod tests {
         assert_eq!(feeds.len(), 1);
         assert_eq!(feeds[0].id, "valid");
 
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
         let residue = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert_eq!(sink.articles, ["valid"]);
@@ -983,7 +998,9 @@ mod tests {
                 "---\nid: conflicting\ntitle: Saved\n---\n\nBody\n".into()
             };
             std::fs::write(&path, &raw).unwrap();
-            let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+            let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+                .await
+                .unwrap();
             let row = EmbeddingEntry::from_article(
                 &Article {
                     comment: None,
@@ -1066,10 +1083,12 @@ mod tests {
         listed.push("trashed".into());
 
         let writer = crate::library_writer::LibraryWriter::start(
-            library.into(),
-            library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
         let residue = scan_library_at_startup(library, &db, &mut sink, &writer)
             .await
@@ -1117,10 +1136,12 @@ mod tests {
             }
             std::fs::write(path(ENTRY_READS), rejected).unwrap();
             let writer = crate::library_writer::LibraryWriter::start(
-                library.into(),
-                library::acquire_lock(library).unwrap(),
+                LibraryLocation::local(library),
+                library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
             );
-            let db = EmbeddingsDb::open(library).await.unwrap();
+            let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+                .await
+                .unwrap();
             let mut sink = CollectingSink { articles: vec![] };
             let residue = scan_library_at_startup(library, &db, &mut sink, &writer)
                 .await
@@ -1165,15 +1186,17 @@ mod tests {
         std::fs::create_dir_all(library::favicons_dir(library)).unwrap();
         std::fs::write(&favicon, "orphan").unwrap();
 
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut absent = read_article(library, "entry-0").await.unwrap();
         absent.meta.id = "absent".into();
         db.upsert(EmbeddingEntry::from_article(&absent, None, vec![]))
             .await
             .unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            library.into(),
-            library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
         let saved = std::fs::read(path(ENTRY_READS)).unwrap();
         std::fs::write(path(ENTRY_READS), [0xff]).unwrap();
@@ -1207,7 +1230,9 @@ mod tests {
             "---\nsource: https://example.org/a\ntitle: Saved\n---\n\nBody\n",
         )
         .unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let live = Annotation {
             tag_ids: Default::default(),
             tags: vec![],
@@ -1270,14 +1295,18 @@ mod tests {
         let row = || EmbeddingEntry::from_article(&article, Some(vec![0.1; 384]), Vec::new());
 
         // An index from before the column has no dates, and reads as having none.
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         db.upsert(row()).await.unwrap();
         db.drop_column("imported_at").await;
         assert!(db.import_dates(None).await.unwrap().is_empty());
         let listed = db.list_imported_entries(crate::types::EntityFilter::All);
         assert!(listed.await.unwrap().is_empty());
 
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         // A date missing from the index is restored, and one the file lost is removed.
         for (imported, expected) in [
             (format!("imported: {date}\n"), Some(date)),
@@ -1323,7 +1352,9 @@ mod tests {
             "---\nsource: https://example.org/a\ntitle: Saved\ncolor: blue\n---\n\nBody\n",
         )
         .unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let article = read_article(dir.path(), "entry").await.unwrap();
         db.upsert(EmbeddingEntry::from_article(
             &article,
@@ -1378,7 +1409,9 @@ mod tests {
         )
         .unwrap();
         let article = read_article(dir.path(), "entry").await.unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let mut row = EmbeddingEntry::from_article(&article, Some(vec![0.1; 384]), Vec::new());
         row.is_unread = false;
         db.upsert(row).await.unwrap();
@@ -1450,7 +1483,9 @@ mod tests {
         .unwrap();
         let article = read_article(lib, "abcdef123456").await.unwrap();
 
-        let db = EmbeddingsDb::open(lib).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(lib))
+            .await
+            .unwrap();
         // Entry row fully current: correct checksum, vector present, membership recorded.
         let mut entry_row =
             EmbeddingEntry::from_article(&article, Some(vec![0.5f32; 384]), Vec::new());
@@ -1497,7 +1532,9 @@ mod tests {
         .await
         .unwrap();
         let article = read_article(lib, "abcdef123456").await.unwrap();
-        let db = EmbeddingsDb::open(lib).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(lib))
+            .await
+            .unwrap();
         db.upsert(EmbeddingEntry::from_article(
             &article,
             Some(vec![0.5; 384]),
@@ -1506,8 +1543,8 @@ mod tests {
         .await
         .unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            lib.into(),
-            crate::library::acquire_lock(lib).unwrap(),
+            LibraryLocation::local(lib),
+            crate::library::acquire_lock(&LibraryLocation::local(lib)).unwrap(),
         );
         writer
             .organize_favorites(crate::favorites::FavoriteEdit::CreateGroup {
@@ -1574,7 +1611,7 @@ mod tests {
         }
         let other = tempfile::tempdir().unwrap();
         assert!(
-            EmbeddingsDb::open(other.path())
+            EmbeddingsDb::open(&LibraryLocation::local(other.path()))
                 .await
                 .unwrap()
                 .filter_favorite_entries()
@@ -1600,7 +1637,9 @@ mod tests {
         .await
         .unwrap();
 
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut sink = CollectingSink { articles: vec![] };
         scan_library(library, &db, &mut sink, None).await.unwrap();
         assert_eq!(sink.articles, [id.clone()]);
@@ -1663,7 +1702,9 @@ mod tests {
         .unwrap();
         let article = read_article(lib, "abcdef123456").await.unwrap();
 
-        let db = EmbeddingsDb::open(lib).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(lib))
+            .await
+            .unwrap();
         db.upsert(EmbeddingEntry::from_article(
             &article,
             Some(vec![0.5f32; 384]),
@@ -1702,6 +1743,7 @@ mod tests {
 #[cfg(test)]
 mod tag_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{
         embeddings::{EmbeddingEntry, reconcile_entry},
         library_writer::LibraryWriter,
@@ -1736,10 +1778,10 @@ mod tag_tests {
         };
         tokio::fs::write(&path, document("Research")).await.unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
-        let mut db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let mut db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         let mut sink = Sink::default();
@@ -1828,7 +1870,9 @@ mod tag_tests {
         )
         .await
         .unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         assert!(
             scan_library(dir.path(), &db, &mut Sink::default(), None)
                 .await
@@ -1842,6 +1886,7 @@ mod tag_tests {
 mod trash_recovery_tests {
     use super::*;
     use crate::embeddings::pipeline::reconcile_entry;
+    use crate::library::LibraryLocation;
 
     #[derive(Default)]
     struct Articles(Vec<Article>);
@@ -1867,7 +1912,9 @@ mod trash_recovery_tests {
         )
         .unwrap();
 
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut sink = Articles::default();
         let residue = scan_library(library, &db, &mut sink, None).await.unwrap();
         assert!(residue.complete);

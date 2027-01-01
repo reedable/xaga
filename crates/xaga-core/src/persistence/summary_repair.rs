@@ -147,6 +147,7 @@ pub(crate) async fn repair_summary(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     fn article(summary: &str) -> String {
         format!(
@@ -162,7 +163,10 @@ mod tests {
     }
 
     fn writer(dir: &Path) -> LibraryWriter {
-        LibraryWriter::start(dir.to_owned(), library::acquire_lock(dir).unwrap())
+        LibraryWriter::start(
+            LibraryLocation::local(dir),
+            library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+        )
     }
 
     #[tokio::test]

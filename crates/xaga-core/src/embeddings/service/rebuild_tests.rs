@@ -1,5 +1,6 @@
 //! Rebuilding the index with the installed model, and how long each stage takes.
 
+use crate::library::LibraryLocation;
 use std::path::Path;
 use std::time::Instant;
 
@@ -13,8 +14,8 @@ fn write(path: std::path::PathBuf, text: impl AsRef<[u8]>) {
 
 fn writer(library: &Path) -> LibraryWriter {
     LibraryWriter::start(
-        library.into(),
-        crate::library::acquire_lock(library).unwrap(),
+        LibraryLocation::local(library),
+        crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
     )
 }
 
@@ -73,10 +74,9 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
     let writer = writer(dir.path());
     let listed = library(&writer).await;
     let model = load_default_embedder().await.unwrap();
-    let service =
-        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
-            .await
-            .unwrap();
+    let service = EmbeddingService::start_with_model(writer.clone(), model.clone())
+        .await
+        .unwrap();
     let progress = service.rebuild(dir.path().into(), 6);
     writer
         .set_entry_color(WriteTier::Interactive, listed.clone(), Some("blue".into()))
@@ -104,11 +104,11 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
 
     // Quitting before the vectors are written: the next recovery completes the index.
     service.shutdown().await;
-    EmbeddingsDb::delete_index_directory(dir.path(), &writer.lock()).unwrap();
-    let service =
-        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
-            .await
-            .unwrap();
+    EmbeddingsDb::delete_index_directory(&LibraryLocation::local(dir.path()), &writer.lock())
+        .unwrap();
+    let service = EmbeddingService::start_with_model(writer.clone(), model.clone())
+        .await
+        .unwrap();
     let mut progress = service.rebuild(dir.path().into(), 6);
     progress
         .wait_for(|progress| matches!(progress, RebuildProgress::Vectors { .. }))
@@ -116,10 +116,9 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
         .unwrap();
     service.shutdown().await;
     assert!(progress.changed().await.is_err() || progress.changed().await.is_err());
-    let service =
-        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
-            .await
-            .unwrap();
+    let service = EmbeddingService::start_with_model(writer.clone(), model.clone())
+        .await
+        .unwrap();
     // Then quitting again after rows were lost, as between two batches of them.
     let db = service.read_handle();
     for stage in [BuildStage::Vectors, BuildStage::Rows] {
@@ -127,15 +126,23 @@ async fn a_rebuild_restores_the_index_with_changes_saved_meanwhile() {
             db.delete_by_ids(std::slice::from_ref(&listed))
                 .await
                 .unwrap();
-            stage.save(dir.path());
+            stage.save(writer.location());
         }
-        let build = service.unfinished_build(dir.path()).await.unwrap();
+        let build = service
+            .unfinished_build(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         assert_eq!(build.stage(), stage);
         let recovery = service.enqueue_recovery(dir.path().into(), Some(build));
         let progress = recovery.progress.unwrap();
         assert_eq!(end(progress).await, RebuildProgress::Finished);
         assert_eq!(db.count_pending_vectors().await.unwrap(), 0);
-        assert!(service.unfinished_build(dir.path()).await.is_none());
+        assert!(
+            service
+                .unfinished_build(&LibraryLocation::local(dir.path()))
+                .await
+                .is_none()
+        );
     }
     assert_eq!(
         db.find_entry_by_id(&listed).await.unwrap().unwrap().feeds,
@@ -160,7 +167,7 @@ async fn quitting_during_the_rows_resumes_the_build() {
     let writer = writer(dir.path());
     let model = load_default_embedder().await.unwrap();
     let start = async || {
-        EmbeddingService::start_with_model(dir.path().into(), writer.clone(), model.clone())
+        EmbeddingService::start_with_model(writer.clone(), model.clone())
             .await
             .unwrap()
     };
@@ -179,7 +186,10 @@ async fn quitting_during_the_rows_resumes_the_build() {
 
     let service = start().await;
     let db = service.read_handle();
-    let build = service.unfinished_build(dir.path()).await.unwrap();
+    let build = service
+        .unfinished_build(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert_eq!(build.stage(), BuildStage::Rows);
     let recovery = service.enqueue_recovery(dir.path().into(), Some(build));
     assert!(recovery.reconciled().await);
@@ -187,7 +197,10 @@ async fn quitting_during_the_rows_resumes_the_build() {
     // Counts IDs, so a row that was added twice would make this smaller.
     assert_eq!(db.feed_memberships().await.unwrap().len(), ARTICLES);
     service.shutdown().await;
-    assert_eq!(BuildStage::read(dir.path()), Some(BuildStage::Vectors));
+    assert_eq!(
+        BuildStage::read(&LibraryLocation::local(dir.path())),
+        Some(BuildStage::Vectors)
+    );
     writer.shutdown().await;
 }
 
@@ -216,9 +229,7 @@ async fn index_rebuild_at_design_scale() {
         );
     }
     let writer = writer(dir.path());
-    let service = EmbeddingService::start(dir.path().into(), writer.clone())
-        .await
-        .unwrap();
+    let service = EmbeddingService::start(writer.clone()).await.unwrap();
     let started = Instant::now();
     let mut progress = service.rebuild(dir.path().into(), articles);
     let sender = service.senders.clone();

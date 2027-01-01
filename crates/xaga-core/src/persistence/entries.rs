@@ -373,7 +373,7 @@ pub async fn list_trashed_entries(library_dir: &Path) -> Result<Vec<Entry>, Entr
     crate::library::scan_entry_paths(&root)
         .map_err(EntryError::from)
         .and_then(|path| async move {
-            let metadata = tokio::fs::symlink_metadata(&path).await?;
+            let metadata = crate::fs::symlink_metadata_async(&path).await?;
             if !metadata.is_file() {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::InvalidData,
@@ -657,6 +657,7 @@ pub(crate) async fn set_entry_unread(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn tag_assignment_preserves_document_and_serializes_with_other_entry_writes() {
@@ -667,8 +668,8 @@ mod tests {
         let original = "---\nsource: https://example.org/a\ntitle: Saved\ncustom: retained\ncolor: blue\ntags: [external]\n---\n\nExact **body**\n";
         std::fs::write(&path, original).unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let a = writer.create_tag("Research".into()).await.unwrap().tag;
         let b = writer.create_tag("Work".into()).await.unwrap().tag;

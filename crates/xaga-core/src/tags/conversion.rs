@@ -294,6 +294,7 @@ pub(crate) async fn resume(writer: &LibraryWriter, db: &EmbeddingsDb) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{
         embeddings::EmbeddingEntry,
         library_writer::Tier,
@@ -307,12 +308,18 @@ mod tests {
         std::fs::write(path, format!("---\nsource: https://example.org/{id}\ntitle: Saved\ncustom: retained\nis_unread: true\ncolor: blue\ntags: [{tags}]\n---\n\nExact **body**\n")).unwrap();
     }
     fn writer(dir: &Path) -> LibraryWriter {
-        LibraryWriter::start(dir.into(), crate::library::acquire_lock(dir).unwrap())
+        LibraryWriter::start(
+            LibraryLocation::local(dir),
+            crate::library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+        )
     }
     async fn index(writer: &LibraryWriter, entry: &str) -> EmbeddingsDb {
-        let db = EmbeddingsDb::open_writer(writer.library_dir(), &writer.lock())
-            .await
-            .unwrap();
+        let db = EmbeddingsDb::open_writer(
+            &LibraryLocation::local(writer.library_dir()),
+            &writer.lock(),
+        )
+        .await
+        .unwrap();
         let article = articles::read_article(writer.library_dir(), entry)
             .await
             .unwrap();
@@ -513,7 +520,7 @@ mod tests {
         drop(db);
         drop(original);
         let reopened = writer(dir.path());
-        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &reopened.lock())
             .await
             .unwrap();
         resume(&reopened, &db).await.unwrap();
@@ -556,7 +563,7 @@ mod tests {
         drop(db);
         drop(writer);
         let reopened = self::writer(dir.path());
-        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &reopened.lock())
             .await
             .unwrap();
         recover(&reopened, &db).await;
@@ -740,8 +747,9 @@ mod tests {
         patch_files(&writer).await.unwrap();
         assert_eq!(Tags::read(dir.path()).await.unwrap().transitions.len(), 3);
         drop(db);
-        EmbeddingsDb::delete_index_directory(dir.path(), &writer.lock()).unwrap();
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        EmbeddingsDb::delete_index_directory(&LibraryLocation::local(dir.path()), &writer.lock())
+            .unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         recover(&writer, &db).await;

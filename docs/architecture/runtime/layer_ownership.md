@@ -62,6 +62,10 @@ is explicit and is never part of normal startup. See
 - `commands/loader_capture.rs` owns loader callbacks, diagnostics, and image
   recovery. `commands/annotations.rs` coordinates annotation operations.
   `commands/articles.rs` retains article loading, saving, reading, and PDF access.
+- `crates/xaga-core/src/fs.rs` owns access to library files. The rest of core reads,
+  lists, checks, moves, and deletes them through its functions.
+  `scripts/library-file-access.test.mjs` enforces this and lists the exempt modules with
+  reasons: model files, index files, library backup, and the conversion of older libraries.
 - `embeddings/db/` retains the `EmbeddingsDb` API. Private modules separate
   lifecycle, Arrow schema/encoding/decoding, queries, mutations, and similarity.
   This changes implementation organization, not cache ownership or write paths.

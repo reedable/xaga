@@ -246,6 +246,7 @@ pub async fn enrich_embedded(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::types::Entry;
 
     #[tokio::test]
@@ -294,7 +295,7 @@ mod tests {
 
             let mut registry = crate::tags::Tags::default();
             registry.discover(&["Benchmark".into()]).unwrap();
-            let lock = crate::library::acquire_lock(path).unwrap();
+            let lock = crate::library::acquire_lock(&LibraryLocation::local(path)).unwrap();
             registry.write_upgrade(path, &lock).await.unwrap();
 
             let fixture_start = std::time::Instant::now();
@@ -352,7 +353,7 @@ mod tests {
             "Resolved {FEED_COUNT} feed articles in {:?}",
             start.elapsed()
         );
-        assert!(!crate::library::index_path(path).exists());
+        assert!(!crate::library::index_path(&LibraryLocation::local(path)).exists());
     }
 
     fn embedded_entry(id: &str, kind: Kind, similarity: f32) -> EmbeddedEntry {

@@ -56,6 +56,7 @@ pub async fn list_site_entries(
 mod tests {
     use super::*;
     use crate::embeddings::EmbeddingEntry;
+    use crate::library::LibraryLocation;
     use crate::types::Kind;
 
     fn row(id: &str, url: &str, is_unread: bool, marked: bool) -> EmbeddingEntry {
@@ -92,7 +93,9 @@ mod tests {
     #[tokio::test]
     async fn summaries_and_lists_derive_from_entry_urls() {
         let directory = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(directory.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(directory.path()))
+            .await
+            .unwrap();
         for entry in [
             row("a", "https://www.example.com/a", true, false),
             row("b", "https://example.com./b", false, true),

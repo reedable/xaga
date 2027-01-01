@@ -58,7 +58,7 @@ use xaga_core::embeddings::{
 };
 use xaga_core::network_proxy;
 
-/// The open library and the write right to it, guarded as ONE unit: the path and the writer
+/// The open library and the write right to it, guarded as ONE unit: the location and the writer
 /// change together under one lock (the path is settled at startup, since `set_library`
 /// restarts the process; the writer can change on focus, see `write_ownership`), so a
 /// reader always sees "which library" and "may I write it" as one consistent snapshot.
@@ -70,7 +70,7 @@ use xaga_core::network_proxy;
 /// `EmbeddingService` shares the writer's lock (`writer.lock()`) for its own lifetime.
 pub(crate) struct LibraryHandle {
     pub(crate) document_indexing: bool,
-    pub(crate) path: PathBuf,
+    pub(crate) location: xaga_core::library::LibraryLocation,
     pub(crate) writer: Option<xaga_core::library_writer::LibraryWriter>,
 }
 
@@ -229,7 +229,11 @@ impl AppState {
 
     /// The open library's path.
     pub(crate) fn library_path(&self) -> PathBuf {
-        self.library.read().unwrap().path.clone()
+        self.library.read().unwrap().location.root().to_owned()
+    }
+
+    pub(crate) fn library_location(&self) -> xaga_core::library::LibraryLocation {
+        self.library.read().unwrap().location.clone()
     }
 
     /// Whether this instance is read-only for the open library — true when another xaga

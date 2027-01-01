@@ -192,7 +192,8 @@ async fn acquire(
     version: LibraryVersion,
     install: impl FnOnce(&EmbeddingService, Option<BuildProgress>),
 ) -> Outcome {
-    let path = state.library_path();
+    let location = state.library_location();
+    let path = location.root().to_owned();
     let compatible = LibraryStatus::read(&path, version, false).read_only_cause
         == Some(LibraryReadOnlyCause::LockUnavailable);
     if !compatible {
@@ -207,7 +208,7 @@ async fn acquire(
     }
 
     // One nonblocking attempt; `open` rechecks compatibility under the lock.
-    let lock = match library::open(&path, version) {
+    let lock = match library::open(&location, version) {
         Ok(Some(lock)) => lock,
         Ok(None) => return Outcome::Unchanged,
         Err(error) => {
@@ -215,7 +216,7 @@ async fn acquire(
             return Outcome::Unchanged;
         }
     };
-    let writer = LibraryWriter::start(path.clone(), lock);
+    let writer = LibraryWriter::start(location.clone(), lock);
     // The previous writer may have changed the preference.
     let document_indexing = crate::startup::library_document_indexing(&path);
     if document_indexing && !model_ready {
@@ -235,17 +236,15 @@ async fn acquire(
 
     let service = match model.filter(|_| document_indexing) {
         Some(model) => {
-            let service =
-                match EmbeddingService::start_with_model(path.clone(), writer.clone(), model).await
-                {
-                    Ok(service) => service,
-                    Err(error) => {
-                        log::error!("write ownership: embedding service failed: {error}");
-                        writer.shutdown().await;
-                        return Outcome::Unchanged;
-                    }
-                };
-            let build = service.unfinished_build(&path).await;
+            let service = match EmbeddingService::start_with_model(writer.clone(), model).await {
+                Ok(service) => service,
+                Err(error) => {
+                    log::error!("write ownership: embedding service failed: {error}");
+                    writer.shutdown().await;
+                    return Outcome::Unchanged;
+                }
+            };
+            let build = service.unfinished_build(&location).await;
             let mut recovery = service.enqueue_recovery(path.clone(), build);
             let progress = recovery.progress.take();
             let reconciled = tokio::select! {
@@ -299,6 +298,7 @@ async fn acquire(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use xaga_core::library::LibraryLocation;
 
     fn version() -> LibraryVersion {
         LibraryVersion::new(0, 24)
@@ -306,11 +306,15 @@ mod tests {
 
     /// A started, read-only instance with indexing off, eligible to acquire.
     fn read_only_state(path: &std::path::Path) -> AppState {
-        drop(library::open(path, version()).unwrap().unwrap());
+        drop(
+            library::open(&LibraryLocation::local(path), version())
+                .unwrap()
+                .unwrap(),
+        );
         let state = crate::test_app_state::test_state(path.to_path_buf());
         state.library.write().unwrap().document_indexing = false;
-        let lock = library::acquire_lock(path).unwrap();
-        let writer = LibraryWriter::start(path.to_path_buf(), lock);
+        let lock = library::acquire_lock(&LibraryLocation::local(path)).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(path), lock);
         tauri::async_runtime::block_on(async {
             writer
                 .set_document_indexing(version(), false)
@@ -332,7 +336,7 @@ mod tests {
     fn contention_stays_read_only_until_the_other_writer_exits() {
         let dir = tempfile::tempdir().unwrap();
         let state = read_only_state(dir.path());
-        let other = library::acquire_lock(dir.path()).unwrap();
+        let other = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         assert_eq!(check(&state), Outcome::Unchanged);
         assert!(state.is_library_read_only());
 
@@ -345,7 +349,7 @@ mod tests {
         assert!(!state.is_library_read_only());
         assert!(!journal.exists());
         assert!(state.embeddings_read.lock().unwrap().is_err());
-        assert!(!library::index_path(dir.path()).exists());
+        assert!(!library::index_path(&LibraryLocation::local(dir.path())).exists());
         // Valid ownership is retained across later focus events.
         assert_eq!(check(&state), Outcome::Unchanged);
         assert!(!state.is_library_read_only());
@@ -429,7 +433,7 @@ mod tests {
         // Indexing on without a ready model takes no lock.
         state.library.write().unwrap().document_indexing = true;
         assert_eq!(check(&state), Outcome::Unchanged);
-        assert!(library::acquire_lock(dir.path()).is_some());
+        assert!(library::acquire_lock(&LibraryLocation::local(dir.path())).is_some());
         state.library.write().unwrap().document_indexing = false;
 
         state.shutdown_started.store(true, Ordering::SeqCst);
@@ -444,7 +448,11 @@ mod tests {
     fn indexed_acquisition_waits_for_complete_recovery_and_yields_to_shutdown() {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
-        drop(library::open(dir.path(), version()).unwrap().unwrap());
+        drop(
+            library::open(&LibraryLocation::local(dir.path()), version())
+                .unwrap()
+                .unwrap(),
+        );
         let state = crate::test_app_state::test_state(dir.path().to_path_buf());
         state
             .write_reacquisition_eligible
@@ -457,14 +465,18 @@ mod tests {
         let released = |state: &AppState| {
             assert!(state.is_library_read_only());
             assert!(state.embedding_service.lock().unwrap().is_none());
-            assert!(library::acquire_lock(dir.path()).is_some());
+            assert!(library::acquire_lock(&LibraryLocation::local(dir.path())).is_some());
         };
 
         // A service that cannot start leaves no lock held.
-        std::fs::write(library::index_path(dir.path()), "not a database").unwrap();
+        std::fs::write(
+            library::index_path(&LibraryLocation::local(dir.path())),
+            "not a database",
+        )
+        .unwrap();
         assert_eq!(check(&state), Outcome::Unchanged);
         released(&state);
-        std::fs::remove_file(library::index_path(dir.path())).unwrap();
+        std::fs::remove_file(library::index_path(&LibraryLocation::local(dir.path()))).unwrap();
 
         let topics = library::topics_dir(dir.path());
         std::fs::create_dir_all(&topics).unwrap();

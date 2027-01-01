@@ -1,4 +1,5 @@
 use super::{articles, entries, identity, topics};
+use crate::library::LibraryLocation;
 use crate::{
     atom, library,
     library_writer::{LibraryWriter, Tier, WriteToken},
@@ -11,7 +12,10 @@ fn put(path: &Path, raw: &str) {
     std::fs::write(path, raw).unwrap();
 }
 fn writer(dir: &Path) -> LibraryWriter {
-    LibraryWriter::start(dir.to_owned(), library::acquire_lock(dir).unwrap())
+    LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    )
 }
 fn markdown(id: Option<&str>) -> String {
     format!(
@@ -47,7 +51,12 @@ async fn read_only_infers_missing_identity_without_touching_sources() {
     ] {
         assert_eq!(std::fs::read_to_string(path).unwrap(), markdown(None));
     }
-    assert!(!library::index_path(dir.path()).parent().unwrap().exists());
+    assert!(
+        !library::index_path(&LibraryLocation::local(dir.path()))
+            .parent()
+            .unwrap()
+            .exists()
+    );
 }
 
 #[tokio::test]
