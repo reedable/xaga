@@ -18,11 +18,15 @@ import {
   type LibraryUpgrade,
 } from "../../platform/Platform";
 import { subscribe } from "../../hooks/useEvents";
+import { useSettings } from "../../hooks/useSettings";
 import css from "./Sidebar.module.css";
 
 const releasesUrl = "https://github.com/reedable/xaga/releases";
 
 function explanation(status: LibraryStatus): string {
+  if (status.readOnlyCause === "missing") {
+    return `The library was not found at ${status.path}. The folder may have been moved, renamed, or deleted.`;
+  }
   if (status.openBlocked) {
     if (status.storedVersion) {
       return `Xaga cannot open this library. Its version or directory layout is unsupported (library version ${status.storedVersion}).`;
@@ -53,6 +57,7 @@ export default function LibraryUpgradeControl({
   badgeContainer: HTMLSpanElement | null;
 }) {
   const platform = usePlatform();
+  const { switchLibrary } = useSettings();
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
   const [status, setStatus] = useState<LibraryStatus | null>(null);
   const [open, setOpen] = useState(false);
@@ -370,15 +375,21 @@ export default function LibraryUpgradeControl({
         </DialogContent>
         <DialogActions>
           {!busy && mandatory && (
-            <Button
-              variant={
-                needsNewApp || succeeded || canUpgrade ? "normal" : "primary"
-              }
-              data-testid="quit-xaga"
-              onClick={() => void platform.quitApp()}
-            >
-              Quit
-            </Button>
+            <>
+              <Button
+                data-testid="quit-xaga"
+                onClick={() => void platform.quitApp()}
+              >
+                Quit
+              </Button>
+              <Button
+                variant="primary"
+                data-testid="switch-library"
+                onClick={() => void switchLibrary()}
+              >
+                Switch Library
+              </Button>
+            </>
           )}
           {!busy && !mandatory && (
             <Button

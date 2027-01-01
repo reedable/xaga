@@ -394,27 +394,30 @@ export class MockPlatform implements Platform {
         ? "pending-other"
         : this.scenario?.replace("upgrade-", "");
     const cause: import("../Platform").LibraryReadOnlyCause | null =
-      kind === "newer"
-        ? "newer"
-        : kind === "pending-other"
-          ? "pending_other_version"
-          : kind === "resume" ||
-              kind === "resume-earlier" ||
-              kind === "unversioned-pending"
-            ? "pending_upgrade"
-            : kind === "invalid"
-              ? "invalid_metadata"
-              : kind === "unversioned"
-                ? "unversioned"
-                : this.scenario?.startsWith("upgrade-")
-                  ? "older"
-                  : (await this.isLibraryReadOnly())
-                    ? "lock_unavailable"
-                    : null;
+      kind === "missing"
+        ? "missing"
+        : kind === "newer"
+          ? "newer"
+          : kind === "pending-other"
+            ? "pending_other_version"
+            : kind === "resume" ||
+                kind === "resume-earlier" ||
+                kind === "unversioned-pending"
+              ? "pending_upgrade"
+              : kind === "invalid"
+                ? "invalid_metadata"
+                : kind === "unversioned"
+                  ? "unversioned"
+                  : this.scenario?.startsWith("upgrade-")
+                    ? "older"
+                    : (await this.isLibraryReadOnly())
+                      ? "lock_unavailable"
+                      : null;
     return {
       path: await this.getLibrary(),
       appVersion: "0.20",
       storedVersion:
+        kind === "missing" ||
         kind === "unversioned" ||
         kind === "unversioned-pending" ||
         kind === "invalid"
@@ -438,6 +441,7 @@ export class MockPlatform implements Platform {
               : null,
       readOnlyCause: cause,
       openBlocked:
+        kind === "missing" ||
         kind === "unversioned" ||
         kind === "unversioned-pending" ||
         kind === "invalid" ||

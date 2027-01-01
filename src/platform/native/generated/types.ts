@@ -334,7 +334,7 @@ export type EmbeddingStartupState = "loading" | "awaiting_library_choice" | "mis
 
 export type EmbeddingStartupStatus = { state: "loading" | "awaiting_library_choice" | "missing" | "disabled" | "downloading" | "validating" | "installing" | "download_failed" | "download_busy" | "initializing" | "invalid_removed" | "invalid_busy" | "invalid_retained" | "invalid_replaced" | "available" | "unavailable", filename: string | null, bytesReceived: number, totalBytes: number | null, error: string | null, diagnosticId: string | null, };
 
-export type LibraryReadOnlyCause = "older" | "newer" | "unversioned" | "pending_upgrade" | "pending_other_version" | "invalid_metadata" | "lock_unavailable";
+export type LibraryReadOnlyCause = "missing" | "older" | "newer" | "unversioned" | "pending_upgrade" | "pending_other_version" | "invalid_metadata" | "lock_unavailable";
 
 export type LibraryStatus = { path: string, appVersion: string, storedVersion: string | null, pendingTarget: string | null, readOnlyCause: LibraryReadOnlyCause | null, metadataError: string | null, openBlocked: boolean, };
 

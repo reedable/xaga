@@ -252,7 +252,9 @@ the main webview or starting the writer/service. Empty directories are initializ
 at the app version under the library lock. An empty directory may already hold the lock
 file and the [account files](../library/library_version.md) that startup writes to the
 default library's directory. Existing unversioned content and
-libraries at version 0.17 or earlier are blocked from opening. The existing read-only command check and controls apply
+libraries at version 0.17 or earlier are blocked from opening. So is a configured folder that
+is missing, which the app does not create. While a library is blocked, the user can still switch
+to another one. The existing read-only command check and controls apply
 regardless of whether the cause is a version state or lock contention. An absent
 cache is not created by read-only opening. Explicit app and CLI migrations hold
 the library lock and call the core manifest API before conversion and after

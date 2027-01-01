@@ -17,13 +17,19 @@ pub(crate) fn update_imports<R: Runtime>(
     Ok(())
 }
 
+/// Leaves Open Library available, so that the user can choose another one.
 pub(crate) fn disable_when_library_cannot_open<R: Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> tauri::Result<()> {
+    update_imports(app, false)?;
     if let Some(MenuItemKind::Submenu(file_menu)) =
         app.menu().and_then(|menu| menu.get("file_menu"))
     {
-        file_menu.set_enabled(false)?;
+        for id in ["export_feeds", "export_saved_articles"] {
+            if let Some(MenuItemKind::MenuItem(control)) = file_menu.get(id) {
+                control.set_enabled(false)?;
+            }
+        }
     }
     Ok(())
 }
