@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import { forwardRef, type ElementType, type ReactNode } from "react";
 import { isEntry } from "../../types";
 import cx from "../../utils/cx";
+import { useHideSidebarOnIos } from "./useHideSidebarOnIos";
 import { useRowMotion } from "./useRowMotion";
 import css from "./SidebarEntity.module.css";
 import HighlightedName from "./HighlightedName";
@@ -48,6 +49,7 @@ export default function SidebarEntity<T extends { title: string }>({
   // useRowRearrangement animates those rows instead.
   const Row = component === "li" ? MotionListItem : DivListItem;
   const rowMotion = useRowMotion();
+  const hideSidebar = useHideSidebarOnIos();
   return (
     <Row
       {...(component === "li" ? rowMotion : {})}
@@ -59,7 +61,10 @@ export default function SidebarEntity<T extends { title: string }>({
         className={cx(className)}
         selected={selected}
         aria-current={selected || undefined}
-        onClick={() => onSelectCollection(collection)}
+        onClick={() => {
+          onSelectCollection(collection);
+          hideSidebar();
+        }}
       >
         <ListItemIcon className={css.ListItemIcon}>
           <Icon

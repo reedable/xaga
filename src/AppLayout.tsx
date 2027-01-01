@@ -46,6 +46,7 @@ import { useAppearance } from "./hooks/useAppearance";
 import { useFeeds } from "./hooks/useFeeds";
 import { useLayoutMotion } from "./hooks/useLayoutMotion";
 import useRouter from "./hooks/useRouter";
+import { useSwipe } from "./hooks/useSwipe";
 import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
 import { useCollectionFilter } from "./hooks/useCollectionFilter";
@@ -108,19 +109,26 @@ export function AppLayout({
     setTagsRequest((request) => request + 1);
     setHoldArticle(true);
   }, [setShowSidebar, setExpandedList]);
+  const dismissArticle = useCallback(() => {
+    restoreArticleFocus.current = true;
+    setArticleOpen(false);
+  }, []);
   const readingPane = useMemo(
     () => ({
       activate: activateContent,
       returnFocus: returnArticleFocus,
       showTagsInSidebar,
       drawerActions: articleDrawer ? drawerActions : null,
+      dismiss: articleDrawer ? dismissArticle : undefined,
     }),
-    [activateContent, showTagsInSidebar, articleDrawer, drawerActions]
+    [
+      activateContent,
+      showTagsInSidebar,
+      articleDrawer,
+      drawerActions,
+      dismissArticle,
+    ]
   );
-  const dismissArticle = useCallback(() => {
-    restoreArticleFocus.current = true;
-    setArticleOpen(false);
-  }, []);
   useEffect(() => {
     if (articleOpen || !restoreArticleFocus.current) return;
     restoreArticleFocus.current = false;
@@ -139,6 +147,13 @@ export function AppLayout({
     if (articleDrawer && hasContent && !holdArticle) setArticleOpen(true);
   }
   const articleModalOpen = articleDrawer && articleOpen && hasContent;
+  const swipeSidebar = useSwipe((direction) => {
+    if (direction === "left") setShowSidebar(false);
+  });
+  const swipeList = useSwipe((direction) => {
+    if (direction === "right") setShowSidebar(true);
+    else if (articleDrawer && hasContent) setArticleOpen(true);
+  });
   useEffect(() => {
     if (handledTagsRequest.current === tagsRequest) return;
     if (!showSidebar || articleModalOpen) return;
@@ -359,6 +374,7 @@ export function AppLayout({
               id="sidebar-column"
               className={css.SidebarColumn}
               inert={articleModalOpen || !showSidebar}
+              {...swipeSidebar}
             >
               <Sidebar
                 libraryBadgeRef={libraryBadgeRef}
@@ -389,6 +405,7 @@ export function AppLayout({
             id="entity-list-column"
             className={css.ListColumn}
             inert={articleModalOpen}
+            {...swipeList}
           >
             <SmartFolderDialog />
             <EntityList

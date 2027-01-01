@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { isCaptureMode } from "../../platform/captureMode";
 
+import type { SwipeDirection } from "../../hooks/useSwipe";
 import { useAppearance } from "../../hooks/useAppearance";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useEvents } from "../../hooks/useEvents";
@@ -11,6 +12,7 @@ import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import {
   authorCredit,
   CONTEXT_MENU,
+  SWIPE,
   FIND_CLEAR,
   FIND_IN_PAGE,
   FIND_NAVIGATE,
@@ -72,6 +74,7 @@ interface HtmlReaderProps {
   inspectedAnnotationId?: string;
   /** A secondary click where the system has no menu of its own for the content. */
   onContextMenu?: RowContextMenu["open"];
+  onSwipe?: (direction: SwipeDirection) => void;
   onClickLink?: (url: string) => void; //outgoing links in the html content
   onSaveAnnotation?: (
     annotation: Omit<Annotation, "createdAt" | "updatedAt" | "__kind">
@@ -96,6 +99,7 @@ export function HtmlReader({
   onOpenInspector,
   inspectedAnnotationId,
   onContextMenu,
+  onSwipe,
   onClickLink,
   onSaveAnnotation,
   onReplaceAnnotation,
@@ -540,6 +544,10 @@ export function HtmlReader({
           });
           break;
         }
+        case SWIPE:
+          if (msg.direction === "left" || msg.direction === "right")
+            onSwipe?.(msg.direction);
+          break;
         case FIND_OPEN:
           setFindOpen(true);
           break;
@@ -570,6 +578,7 @@ export function HtmlReader({
   }, [
     onClickLink,
     onContextMenu,
+    onSwipe,
     handleSelectionMade,
     handleClickHighlight,
     handleCloseTooltip,

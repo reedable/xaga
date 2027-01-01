@@ -75,6 +75,9 @@ export const READER_ESCAPE = "reader-escape";
 /** Iframe → parent: open the app's context menu at a point in the iframe. */
 export const CONTEXT_MENU = "context-menu";
 
+/** Iframe → parent: a finger moved left or right across the article. */
+export const SWIPE = "swipe";
+
 /** Parent → iframe: scroll the first mark with the given annotationId into view. */
 export const SCROLL_TO_ANNOTATION = "scroll-to-annotation";
 
@@ -645,6 +648,29 @@ export function buildEntryHtml(
       e.preventDefault();
       window.parent.postMessage({ type: '${CONTEXT_MENU}', x: e.clientX, y: e.clientY }, '*');
     });
+
+    // ── Swipes ─────────────────────────────────────────────────────────────────
+
+    // The same rules as the app's useSwipe. Selecting text, and scrolling a wide
+    // table or code block sideways, are not swipes.
+    var __swipe__ = null;
+    document.addEventListener('touchstart', function(e) {
+      var touch = e.touches[0];
+      __swipe__ = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+      for (var node = e.target; node && node !== document.body; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth && /auto|scroll/.test(getComputedStyle(node).overflowX)) __swipe__ = null;
+      }
+    }, { passive: true });
+    document.addEventListener('touchmove', function(e) {
+      if (!__swipe__) return;
+      var sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      var x = e.touches[0].clientX - __swipe__.x;
+      var y = Math.abs(e.touches[0].clientY - __swipe__.y);
+      if (Math.abs(x) < 50 || Math.abs(x) < 2 * y) return;
+      __swipe__ = null;
+      window.parent.postMessage({ type: '${SWIPE}', direction: x > 0 ? 'right' : 'left' }, '*');
+    }, { passive: true });
 
     // ── Link interception (existing) ───────────────────────────────────────────
 

@@ -25,6 +25,7 @@ import { favoriteIcon } from "../collectionIcons";
 import ExpandableList from "./ExpandableList";
 import type { AddAction } from "./SidebarAddControl";
 import css from "./FavoriteList.module.css";
+import { useHideSidebarOnIos } from "./useHideSidebarOnIos";
 import SidebarEntity from "./SidebarEntity";
 
 import type { FavoriteTarget } from "../../favorites";
@@ -57,6 +58,7 @@ export default function FavoriteList({
   onEditSite,
 }: FavoriteListProps) {
   const { selectCollection, selectFavorite, state } = useRouter();
+  const hideSidebar = useHideSidebarOnIos();
   const { collection, favoriteId } = useOpenCollection();
   const isOpen = (target: ResolvedFavorite) =>
     target.id === favoriteId && isEntry(target) === !!favoriteArticleId(state);
@@ -94,7 +96,10 @@ export default function FavoriteList({
       filter={filter}
       editAction={editAction}
       openFolderId={collection?.__kind === "folder" ? collection.id : undefined}
-      onOpenFolder={selectCollection}
+      onOpenFolder={(folder) => {
+        selectCollection(folder);
+        hideSidebar();
+      }}
       renderSection={(rows, header) => (
         <ExpandableList
           virtualized={false}

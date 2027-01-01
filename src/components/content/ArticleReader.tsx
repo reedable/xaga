@@ -22,6 +22,7 @@ import {
 } from "react";
 import useAbortController from "../../hooks/useAbortController";
 import { useAnnotations } from "../../hooks/useAnnotations";
+import type { SwipeDirection } from "../../hooks/useSwipe";
 import { useAppearance } from "../../hooks/useAppearance";
 import { useArticles } from "../../hooks/useArticles";
 import { useErrorSink } from "../../hooks/useErrorSink";
@@ -63,6 +64,7 @@ interface ArticleReaderProps {
   ) => void;
   inspectedAnnotationId?: string;
   onContextMenu?: RowContextMenu["open"];
+  onSwipe?: (direction: SwipeDirection) => void;
   /** The user stopped the download of the body. */
   loadingStopped?: boolean;
   onArticleOpened?: (entryId: string, shownView: HtmlReaderView) => void;
@@ -78,6 +80,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       onOpenInspector,
       inspectedAnnotationId,
       onContextMenu,
+      onSwipe,
       loadingStopped = false,
       onArticleOpened,
     },
@@ -526,6 +529,7 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
                   onOpenInspector={onOpenInspector}
                   inspectedAnnotationId={inspectedAnnotationId}
                   onContextMenu={onContextMenu}
+                  onSwipe={onSwipe}
                   onSaveAnnotation={saveAnnotation}
                   onReplaceAnnotation={replaceAnnotation}
                   onDeleteAnnotation={deleteAnnotation}

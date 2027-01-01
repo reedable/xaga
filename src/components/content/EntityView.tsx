@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from "react";
 import useAbortController from "../../hooks/useAbortController";
+import { useSwipe, type SwipeDirection } from "../../hooks/useSwipe";
 import { useAppearance } from "../../hooks/useAppearance";
 import { useArticleLoads } from "../../hooks/useArticleLoads";
 import { useContentLoader } from "../../hooks/useContentLoader";
@@ -197,7 +198,8 @@ export function EntityView({
       inspectorReturnFocus.current.focus();
     else containerRef.current?.querySelector("iframe")?.focus();
   }, [inspectorOpen]);
-  const showTagsInSidebar = useReadingPane()?.showTagsInSidebar;
+  const readingPane = useReadingPane();
+  const showTagsInSidebar = readingPane?.showTagsInSidebar;
   const handleShowTags =
     showTagsInSidebar &&
     (() => {
@@ -538,6 +540,22 @@ export function EntityView({
   // Wait for the saved setting, so that a hidden Inspector never shows at launch.
   const hasInspector =
     indexing && !!entryId && !blocked && showInspector !== undefined;
+  const openInspector = () => {
+    if (!narrow) return setShowInspector(true);
+    inspectorReturnFocus.current = inspectorOpener.current;
+    setInspectorOpen(true);
+  };
+  const swipeArticle = (direction: SwipeDirection) => {
+    if (direction === "right") readingPane?.dismiss?.();
+    else if (hasInspector) openInspector();
+  };
+  const swipe = useSwipe((direction, target) => {
+    if (!inspectorPanel.current?.contains(target)) swipeArticle(direction);
+    else if (direction === "right") setShowInspector(false);
+  });
+  const swipeDrawer = useSwipe((direction) => {
+    if (direction === "right") closeInspector();
+  });
   const isPdf = mimeType === "application/pdf" && (!!url || savedArticleOnly);
   // Wait for local lookup or ingestion before mounting a content reader.
   const isResolving = !savedArticleOnly && !!url && resolvedUrl !== url;
@@ -573,7 +591,7 @@ export function EntityView({
 
   return (
     <div ref={containerRef} className={cx(className, css.LayoutContainer)}>
-      <div className={css.Layout}>
+      <div className={css.Layout} {...swipe}>
         <Toolbar
           reload={entryId || url ? handleReload : null}
           stopLoading={stopLoading}
@@ -584,12 +602,8 @@ export function EntityView({
           onOpenInspector={
             hasInspector
               ? () => {
-                  if (!narrow) {
-                    setShowInspector(!showInspector);
-                    return;
-                  }
-                  inspectorReturnFocus.current = inspectorOpener.current;
-                  setInspectorOpen(true);
+                  if (!narrow && showInspector) setShowInspector(false);
+                  else openInspector();
                 }
               : undefined
           }
@@ -641,6 +655,7 @@ export function EntityView({
               onArticleOpened={onArticleOpened}
               onOpenInspector={indexing ? openAnnotationInspector : undefined}
               onContextMenu={contextMenu.open}
+              onSwipe={swipeArticle}
               inspectedAnnotationId={
                 inspectorOpen ? drawerTarget?.annotationId : undefined
               }
@@ -704,6 +719,7 @@ export function EntityView({
                 "aria-label": `${drawerTarget?.annotationId ? "Annotation" : "Article"} details`,
                 className: css.InspectorDrawer,
                 onContextMenu: preventSystemMenu,
+                ...swipeDrawer,
               },
               backdrop: { transitionDuration: animate ? undefined : 0 },
             }}
