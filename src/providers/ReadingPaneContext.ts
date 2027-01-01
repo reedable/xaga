@@ -10,6 +10,11 @@ export const ReadingPaneContext = createContext<{
   drawerActions: HTMLElement | null;
   /** Closes the article while it is a drawer. */
   dismiss?: () => void;
+  /** The drawer has no title bar of its own, so the toolbar holds Close. */
+  closeInToolbar?: boolean;
+  /** The article covers the whole window. */
+  fullscreen?: boolean;
+  toggleFullscreen?: () => void;
 } | null>(null);
 
 export function useReadingPane() {

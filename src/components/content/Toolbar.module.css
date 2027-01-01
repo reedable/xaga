@@ -25,6 +25,16 @@
   flex-shrink: 0;
 }
 
+/* Takes no room, not even the gap before it, until its button shows. */
+.CloseDrawer {
+  flex-shrink: 0;
+  margin-left: -0.5rem;
+
+  [data-toolbar-group] {
+    margin-left: 0.5rem;
+  }
+}
+
 /* Back and Forward are taller than the other toolbar icons, as in Safari. */
 .HistoryIcon.HistoryIcon {
   font-size: 1.8125rem;

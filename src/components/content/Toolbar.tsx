@@ -56,6 +56,7 @@ import { SiteIcon, TrashIcon } from "../collectionIcons";
 import { BookmarkIcon } from "../icons/BookmarkIcon";
 import { CircleIcon } from "../icons/CircleIcon";
 import { CloseIcon } from "../icons/CloseIcon";
+import { FullscreenIcon } from "../icons/FullscreenIcon";
 import { InfoIcon } from "../icons/InfoIcon";
 import { OpenInBrowserIcon } from "../icons/OpenInBrowserIcon";
 import { PageIcon } from "../icons/PageIcons";
@@ -72,6 +73,7 @@ import {
   ToolbarDivider,
 } from "../ToolbarControls";
 import { ToolbarButtonGroup } from "../ToolbarButtonGroup";
+import { isIos } from "../../utils/isIos";
 import { ArticleComment } from "./ArticleComment";
 import { ColorSwatches } from "./ColorSwatches";
 import cx from "../../utils/cx";
@@ -248,7 +250,8 @@ export function Toolbar({
   // In a drawer, the view and the article's actions are beside the window
   // buttons. In a narrow pane, they have a row of their own. Reload stays in the
   // address bar, because it acts on the address.
-  const drawerActions = useReadingPane()?.drawerActions;
+  const readingPane = useReadingPane();
+  const drawerActions = readingPane?.drawerActions;
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [twoRows, setTwoRows] = useState(false);
   useLayoutEffect(() => {
@@ -746,6 +749,19 @@ export function Toolbar({
           <InfoIcon small />
         </IconButton>
       )}
+      {isIos && readingPane?.toggleFullscreen && (
+        <IconButton
+          title="Fullscreen"
+          data-testid="article-fullscreen"
+          size="large"
+          selected={readingPane.fullscreen}
+          aria-label="Fullscreen"
+          aria-pressed={!!readingPane.fullscreen}
+          onClick={readingPane.toggleFullscreen}
+        >
+          <FullscreenIcon small />
+        </IconButton>
+      )}
     </>
   );
 
@@ -869,7 +885,11 @@ export function Toolbar({
   );
 
   return (
-    <div ref={toolbarRef} className={cx(css.Toolbar, twoRows && css.TwoRows)}>
+    <div
+      ref={toolbarRef}
+      data-article-toolbar
+      className={cx(css.Toolbar, twoRows && css.TwoRows)}
+    >
       <ToolbarButtonGroup className={css.History}>
         <IconButton
           title="Back"
@@ -1059,6 +1079,22 @@ export function Toolbar({
             </span>
           </span>
         </Collapse>
+      )}
+
+      {isIos && (
+        <div className={css.CloseDrawer}>
+          <ToolbarButtonGroup show={!!readingPane?.closeInToolbar}>
+            <IconButton
+              size="large"
+              title="Close article"
+              data-testid="close-swiped-article"
+              aria-label="Close article"
+              onClick={() => readingPane?.dismiss?.()}
+            >
+              <CloseIcon small />
+            </IconButton>
+          </ToolbarButtonGroup>
+        </div>
       )}
 
       {articleContextMenu}

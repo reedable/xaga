@@ -4,6 +4,7 @@ import { CloseIcon } from "./components/icons/CloseIcon";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import { useWindowDrag } from "./hooks/useWindowDrag";
 import ExpandedListContext from "./providers/ExpandedListContext";
+import cx from "./utils/cx";
 import { getLayoutWidth } from "./utils/layoutWidth";
 import { Modal, Collapse } from "@mui/material";
 import { IconButton } from "./components/controls/IconButton";
@@ -46,6 +47,7 @@ import { useAppearance } from "./hooks/useAppearance";
 import { useFeeds } from "./hooks/useFeeds";
 import { useLayoutMotion } from "./hooks/useLayoutMotion";
 import useRouter from "./hooks/useRouter";
+import { useSlideArticle } from "./hooks/useSlideArticle";
 import { useSwipe } from "./hooks/useSwipe";
 import { useTopics } from "./hooks/useTopics";
 import { usePlatform } from "./platform/Platform";
@@ -82,7 +84,15 @@ export function AppLayout({
   const sidebarWidth = useRef(0);
   const listWidth = useRef(0);
   const [searchDrawer, setSearchDrawer] = useState(false);
-  const [articleDrawer, setArticleDrawer] = useState(false);
+  const [articleNarrow, setArticleNarrow] = useState(false);
+  // A swipe on the list shows the article in a drawer, selected or not, whether
+  // or not it fits beside the list.
+  const [swipedDrawer, setSwipedDrawer] = useState(false);
+  const articleDrawer = articleNarrow || swipedDrawer;
+  // The drawer over the whole window.
+  const [fullscreen, setFullscreen] = useState(false);
+  // Apart from the drawer, so that the button can leave while it slides out.
+  const [closeInToolbar, setCloseInToolbar] = useState(false);
   const [drawerActions, setDrawerActions] = useState<HTMLElement | null>(null);
   const drag = useWindowDrag();
   const [articleOpen, setArticleOpen] = useState(false);
@@ -104,29 +114,67 @@ export function AppLayout({
   const showTagsInSidebar = useCallback(() => {
     // The article does not cover the Sidebar, and focus goes there instead.
     setArticleOpen(false);
+    setSwipedDrawer(false);
+    setFullscreen(false);
+    setCloseInToolbar(false);
     setShowSidebar(true);
     setExpandedList?.("TAGS");
     setTagsRequest((request) => request + 1);
     setHoldArticle(true);
   }, [setShowSidebar, setExpandedList]);
+  const articlePaneRef = useRef<HTMLDivElement>(null);
+  const slideArticle = useSlideArticle(
+    articlePaneRef,
+    readingSpaceRef,
+    articleNarrow
+  );
   const dismissArticle = useCallback(() => {
-    restoreArticleFocus.current = true;
-    setArticleOpen(false);
-  }, []);
+    setCloseInToolbar(false);
+    slideArticle("out", () => {
+      restoreArticleFocus.current = !fullscreen;
+      setArticleOpen(false);
+      setSwipedDrawer(false);
+      setFullscreen(false);
+      if (fullscreen)
+        requestAnimationFrame(() =>
+          articlePaneRef.current
+            ?.querySelector<HTMLElement>("[data-testid='article-fullscreen']")
+            ?.focus()
+        );
+    });
+  }, [slideArticle, fullscreen]);
+  const toggleFullscreen = useCallback(() => {
+    // A narrow window's drawer stays open. Otherwise the article goes back.
+    if (fullscreen && articleNarrow) return setFullscreen(false);
+    if (fullscreen) return dismissArticle();
+    setFullscreen(true);
+    setArticleOpen(true);
+    if (articleNarrow) return;
+    setSwipedDrawer(true);
+    setCloseInToolbar(true);
+  }, [fullscreen, articleNarrow, dismissArticle]);
   const readingPane = useMemo(
     () => ({
       activate: activateContent,
       returnFocus: returnArticleFocus,
       showTagsInSidebar,
-      drawerActions: articleDrawer ? drawerActions : null,
+      // A swiped drawer keeps the toolbar whole, so nothing in it jumps.
+      drawerActions: articleNarrow ? drawerActions : null,
       dismiss: articleDrawer ? dismissArticle : undefined,
+      closeInToolbar: closeInToolbar && !articleNarrow,
+      fullscreen,
+      toggleFullscreen,
     }),
     [
       activateContent,
       showTagsInSidebar,
       articleDrawer,
+      articleNarrow,
       drawerActions,
       dismissArticle,
+      closeInToolbar,
+      fullscreen,
+      toggleFullscreen,
     ]
   );
   useEffect(() => {
@@ -146,13 +194,21 @@ export function AppLayout({
     setPreviousPresentation({ articleDrawer, hasContent });
     if (articleDrawer && hasContent && !holdArticle) setArticleOpen(true);
   }
-  const articleModalOpen = articleDrawer && articleOpen && hasContent;
+  const articleModalOpen =
+    articleDrawer && articleOpen && (hasContent || swipedDrawer);
+  useLayoutEffect(() => {
+    if (articleModalOpen) slideArticle("in");
+  }, [articleModalOpen, slideArticle]);
   const swipeSidebar = useSwipe((direction) => {
     if (direction === "left") setShowSidebar(false);
   });
   const swipeList = useSwipe((direction) => {
     if (direction === "right") setShowSidebar(true);
-    else if (articleDrawer && hasContent) setArticleOpen(true);
+    else {
+      setArticleOpen(true);
+      setSwipedDrawer(true);
+      setCloseInToolbar(true);
+    }
   });
   useEffect(() => {
     if (handledTagsRequest.current === tagsRequest) return;
@@ -322,7 +378,7 @@ export function AppLayout({
       setSearchDrawer(
         available < getLayoutWidth(element, "--search-inline-min") * rootSize
       );
-      setArticleDrawer(
+      setArticleNarrow(
         available < getLayoutWidth(element, "--reader-width-min") * rootSize
       );
     };
@@ -453,7 +509,11 @@ export function AppLayout({
               }}
             >
               <div
-                className={articleDrawer ? css.ArticleDrawer : css.ArticlePane}
+                ref={articlePaneRef}
+                className={cx(
+                  articleDrawer ? css.ArticleDrawer : css.ArticlePane,
+                  articleDrawer && fullscreen && css.Fullscreen
+                )}
                 data-testid="article-pane"
                 data-presentation={articleDrawer ? "drawer" : "inline"}
                 role={articleDrawer ? "dialog" : undefined}
@@ -465,7 +525,7 @@ export function AppLayout({
                 <div
                   {...drag}
                   className={css.DrawerTitlebar}
-                  hidden={!articleDrawer}
+                  hidden={!articleNarrow}
                 >
                   <div ref={setDrawerActions} className={css.DrawerActions} />
                   <IconButton
