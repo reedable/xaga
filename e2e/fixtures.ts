@@ -6,9 +6,32 @@ import {
   type Page,
 } from "@playwright/test";
 
+/**
+ * When every test starts, in the time zone that `playwright.config.ts` sets. Dates in
+ * the app depend on the current day and year, so the real date must not reach it. Noon
+ * keeps a test away from midnight, and the fixtures' dates are earlier in the same year.
+ */
+export const testStart = new Date("2026-12-30T12:00:00Z");
+
+/**
+ * Moves the page's date by `offset` milliseconds. Playwright's clock would also replace
+ * the timers and animation frames, which the tests of transitions need to be real.
+ */
+function shiftDate(offset: number) {
+  const realNow = Date.now.bind(Date);
+  Date.now = () => realNow() + offset;
+  globalThis.Date = new Proxy(Date, {
+    construct: (target, args, newTarget) =>
+      Reflect.construct(target, args.length ? args : [target.now()], newTarget),
+    apply: (target) => new target(target.now()).toString(),
+  });
+}
+
 export const test = base.extend<{ browserDiagnostics: void }>({
   browserDiagnostics: [
     async ({ page, context, baseURL }, use, testInfo) => {
+      // Time passes normally from here, in every page of the context.
+      await context.addInitScript(shiftDate, testStart.getTime() - Date.now());
       const log: { kind: string; message: string }[] = [];
       const errors: string[] = [];
       const remote: string[] = [];

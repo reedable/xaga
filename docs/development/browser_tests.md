@@ -52,6 +52,14 @@ for visible UI results, including article headings, counts, highlights, and
 collection membership. Tests do not use fixed delays. Viewport, locale, timezone,
 color scheme, and motion preference are fixed in `playwright.config.ts`.
 
+Every test starts at the same date and time, `testStart` in `e2e/fixtures.ts`, so its result
+does not depend on the day it runs. The shared `test` shifts the date in every page of the
+context, and time then passes normally. Timers and animation frames stay real. Import `test`
+from `./fixtures`, not from Playwright. A test that needs another date or must control
+timers calls `page.clock.install` with an explicit `time`; without one, Playwright uses the
+real date. In test code, read the time from the page rather than from Node.
+`e2e/test-date.spec.ts` checks the date.
+
 Run one workflow or check repeated isolation with:
 
 ```sh
