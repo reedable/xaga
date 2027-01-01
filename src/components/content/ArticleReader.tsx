@@ -28,7 +28,6 @@ import { useArticles } from "../../hooks/useArticles";
 import { useErrorSink } from "../../hooks/useErrorSink";
 import { useEvents } from "../../hooks/useEvents";
 import useRouter from "../../hooks/useRouter";
-import { useTextScale } from "../../hooks/useTextScale";
 import { usePlatform } from "../../platform/Platform";
 import {
   buildEntryHtml,
@@ -136,13 +135,12 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
       deleteAnnotation,
     } = useAnnotations(abortControllerRef);
 
-    const textScale = useTextScale();
     const htmlReaderStyle: HtmlReaderStyle = useMemo(
       () => ({
         themeMode,
         palette: { xaga: xagaColors },
         fontFamily: htmlReaderFontFamily,
-        fontSize: htmlReaderFontSize * textScale,
+        fontSize: htmlReaderFontSize,
         lineHeight: htmlReaderLineHeight,
       }),
       [
@@ -151,7 +149,6 @@ const ArticleReader = forwardRef<ArticleReaderHandle, ArticleReaderProps>(
         htmlReaderFontFamily,
         htmlReaderFontSize,
         htmlReaderLineHeight,
-        textScale,
       ]
     );
 
