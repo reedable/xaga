@@ -176,7 +176,7 @@ mod tests {
     fn a_folder_inside_the_library_is_recognized() {
         let fixture = tempfile::tempdir().unwrap();
         let dir = fixture.path().join("Library");
-        let inside = dir.join("entries");
+        let inside = dir.join("nested");
         let beside = fixture.path().join("Library backups");
         fs::create_dir_all(&inside).unwrap();
         fs::create_dir(&beside).unwrap();
