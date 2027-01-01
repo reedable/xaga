@@ -39,7 +39,8 @@ interface supports.
 
 `AppLayout` retains independent Sidebar and EntityList widths in refs, in rem.
 Sidebar starts at `15rem` and ranges from `15rem` to `22.5rem`; EntityList starts
-at `20rem` and ranges from `20rem` to `30rem`. Changing one never changes the
+at `20rem` and ranges from `20rem` to `30rem`. On iOS, where the root size is larger,
+EntityList starts at `17rem`, which is also its minimum. Changing one never changes the
 other. The shared `ColumnResizeHandle` reads defaults and bounds from CSS and
 supports pointer capture, arrow keys in `0.0625rem` steps, Home for minimum, and
 End for maximum. Pointer widths use the same increments. The focusable vertical

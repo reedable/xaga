@@ -20,3 +20,11 @@
   --search-width: 20rem;
   --search-inline-min: 45rem;
 }
+
+/* Only iOS supports this property. Its larger root size widens every column. */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --list-width-default: 17rem;
+    --list-width-min: 17rem;
+  }
+}
