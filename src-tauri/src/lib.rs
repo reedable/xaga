@@ -1,30 +1,28 @@
+mod desktop;
 mod downloaded_images;
 mod easyprivacy;
 #[cfg(target_os = "macos")]
 mod easyprivacy_rules;
-mod menus;
 mod settings;
 mod shutdown;
 mod startup;
 mod theme;
 
-use menus::{set_find_enabled, update_show_sidebar_checkmark, update_view_checkmarks};
+use desktop::menus::{
+    update_show_sidebar_checkmark, update_theme_checkmarks, update_view_checkmarks,
+};
 use settings::{
     AccountLock, DEFAULT_FEED_MAX_BODY_BYTES, DEFAULT_FEED_TIMEOUT_SECS, DEFAULT_IMPORT_MAX_BYTES,
     DEFAULT_INDEXED_DB_ALLOWED, DEFAULT_LOAD_REMOTE_IMAGE, DEFAULT_LOADER_TIMEOUT_SECS,
     DEFAULT_PUBLISHER_JAVASCRIPT_ALLOWED, SettingsOutcome, UserSettings, account_lease,
     load_settings, settings_mtime, settings_path, stale_view_error, update_settings,
 };
-use shutdown::{
-    begin_shutdown, drain_and_release_writer, handle_run_event, install_signal_handler,
-};
+use shutdown::{begin_shutdown, drain_and_release_writer};
 use startup::{EmbeddingStartupState, EmbeddingStartupStatus};
-use theme::{theme_background_color, theme_bootstrap_script, update_theme_checkmarks};
+use theme::{theme_background_color, theme_bootstrap_script};
 
 mod article_diagnostics;
 mod article_loader;
-#[cfg(target_os = "macos")]
-mod article_loader_bridge;
 mod article_processor;
 mod collection_filter;
 mod command_policy;
@@ -32,23 +30,12 @@ mod commands;
 mod error;
 mod error_console;
 mod events;
-mod favorites_menu;
 mod fetch_client;
-#[cfg(target_os = "macos")]
-mod full_screen;
-mod history_navigation;
 mod library_index;
-mod library_menu;
 mod loader_download;
 mod loader_identity;
-#[cfg(target_os = "macos")]
-mod loader_image_policy;
 mod loader_redirects;
-#[cfg(target_os = "macos")]
-mod loader_rule_store;
 mod model_download;
-#[cfg(target_os = "macos")]
-mod model_download_native;
 mod native;
 mod resource_download;
 mod run_log;
@@ -56,21 +43,16 @@ mod run_log;
 mod typescript;
 mod ui_network;
 #[cfg(target_os = "macos")]
-mod website_data;
+mod webkit;
 mod website_data_policy;
-#[cfg(target_os = "macos")]
-mod webview_policy;
-mod window_address;
 mod write_ownership;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::window::Color;
 use tauri::{Manager, Runtime, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-use tauri_plugin_window_state::StateFlags;
 use xaga_core::embeddings::{
     Embedder, EmbeddingService, INDEX_BATCH_SIZE, Message, Payload, ShutdownReason, Tier,
 };
@@ -293,7 +275,7 @@ pub fn run() {
     let gate_library = Arc::clone(&startup.state.library);
     let gate_library_open = Arc::clone(&startup.library_open_gate);
     let setup_gate_library_open = Arc::clone(&startup.library_open_gate);
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(startup.state)
         .manage(article_loader::PendingRequests::default())
         .manage(commands::articles::FaviconRequests::default())
@@ -303,26 +285,8 @@ pub fn run() {
         .manage(startup.proxy_config)
         .manage(ui_network::UiErrors::default())
         .manage(error_console::ErrorConsole::default())
-        .plugin(
-            // Transient article-loader webviews (label "loader-{id}", see
-            // article_loader.rs) are created and closed constantly; persisting
-            // their geometry bloats .window-state.json without ever being
-            // reused. Skip them; "main"/"settings" are still tracked.
-            // (Returns true to save, false to skip.)
-            // VISIBLE is dropped so the plugin does not show() the window on
-            // restore — `setup()` reveals the main window itself, only after
-            // painting it the theme color, to avoid the white startup flash
-            // (A3). Geometry (size/position/maximized) is still restored.
-            tauri_plugin_window_state::Builder::default()
-                .with_state_flags(StateFlags::all().difference(StateFlags::VISIBLE))
-                .with_filter(|label| !label.starts_with("loader-"))
-                .build(),
-        )
-        .plugin(window_address::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .menu(menus::build)
-        .on_menu_event(menus::on_event)
         .setup(move |app| {
             let state = app.state::<AppState>();
             startup::initialize(app, &state, setup_gate_library_open)
@@ -355,7 +319,7 @@ pub fn run() {
                     )
                 };
                 #[cfg(target_os = "macos")]
-                let allowed = allowed && article_loader_bridge::authorizes(&invoke.message);
+                let allowed = allowed && webkit::article_loader_bridge::authorizes(&invoke.message);
                 if !allowed {
                     invoke.resolver.reject(crate::error::AppError::Unauthorized);
                     return true;
@@ -372,13 +336,9 @@ pub fn run() {
                 }
                 app_commands(invoke)
             }
-        })
-        .build(app_context())
-        .expect("error while building tauri application");
+        });
 
-    install_signal_handler(app.handle().clone());
-
-    app.run(handle_run_event);
+    desktop::run(builder);
 }
 
 /// Splits Entries into the batch jobs that write their rows, in order.

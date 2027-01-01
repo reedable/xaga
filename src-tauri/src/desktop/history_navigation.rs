@@ -116,7 +116,7 @@ fn refresh_loader(app: &tauri::AppHandle, label: &str) {
         return set_enabled(app, false, false);
     };
     let report = app.clone();
-    if crate::article_loader_bridge::history_availability(&window, move |back, forward| {
+    if crate::webkit::article_loader_bridge::history_availability(&window, move |back, forward| {
         set_enabled(&report, back, forward)
     })
     .is_err()
@@ -159,7 +159,10 @@ fn navigate_loader(app: &tauri::AppHandle, label: &str, direction: Direction) {
     else {
         return;
     };
-    match crate::article_loader_bridge::navigate_history(&window, direction == Direction::Forward) {
+    match crate::webkit::article_loader_bridge::navigate_history(
+        &window,
+        direction == Direction::Forward,
+    ) {
         Ok(()) => refresh_for(app, Some(label)),
         Err(error) => log::warn!("loader history navigation failed: {error}"),
     }

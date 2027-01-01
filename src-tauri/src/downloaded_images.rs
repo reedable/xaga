@@ -89,9 +89,13 @@ async fn read_archive<R: tauri::Runtime>(
     window: &tauri::WebviewWindow<R>,
 ) -> Result<Vec<u8>, &'static str> {
     let (tx, rx) = tokio::sync::oneshot::channel();
-    crate::article_loader_bridge::read_web_archive(window, MAX_ARCHIVE_BYTES, move |archive| {
-        let _ = tx.send(archive);
-    })
+    crate::webkit::article_loader_bridge::read_web_archive(
+        window,
+        MAX_ARCHIVE_BYTES,
+        move |archive| {
+            let _ = tx.send(archive);
+        },
+    )
     .map_err(|_| "the window is unavailable")?;
     rx.await.map_err(|_| "the window closed")?
 }

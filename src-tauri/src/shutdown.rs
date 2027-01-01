@@ -1,76 +1,7 @@
 use super::*;
 
-pub(super) fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
-    if let tauri::RunEvent::WindowEvent {
-        label,
-        event: tauri::WindowEvent::Focused(true),
-        ..
-    } = &event
-    {
-        // The History menu follows whichever window the person is using.
-        crate::history_navigation::refresh_for(app, Some(label));
-    }
-    #[cfg(target_os = "macos")]
-    if let tauri::RunEvent::WindowEvent {
-        label,
-        event: tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true),
-        ..
-    } = &event
-        && label == "main"
-    {
-        crate::full_screen::watch(app);
-    }
-    match event {
-        tauri::RunEvent::WindowEvent {
-            label,
-            event: tauri::WindowEvent::CloseRequested { api, .. },
-            ..
-        } if label == "main" => {
-            api.prevent_close();
-            if let Some(w) = app.get_webview_window("main") {
-                w.hide().ok();
-            }
-            begin_shutdown(app, false, false);
-        }
-        tauri::RunEvent::WindowEvent {
-            label,
-            event: tauri::WindowEvent::Focused(true),
-            ..
-        } if label == "main" => crate::write_ownership::on_focus(app),
-        tauri::RunEvent::ExitRequested { api, .. } => {
-            api.prevent_exit();
-            begin_shutdown(app, false, true);
-        }
-        _ => {}
-    }
-}
-
-/// The development launcher supplies the status that asks it to restart Tauri.
-pub(super) fn dev_restart_exit_code() -> Option<i32> {
-    if !tauri::is_dev() {
-        return None;
-    }
-    std::env::var("XAGA_DEV_RESTART_CODE")
-        .ok()?
-        .parse::<std::num::NonZeroU8>()
-        .ok()
-        .map(|code| i32::from(code.get()))
-}
-
-/// Reopens the saved library after the old library has shut down.
-fn restart_process() {
-    if let Some(code) = dev_restart_exit_code() {
-        // Let Tauri finish cleaning up the old Vite process before relaunching.
-        std::process::exit(code);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).spawn();
-    }
-    std::process::exit(0);
-}
-
 /// Claims termination once, even after the service has been taken by its owner.
-fn claim_shutdown(started: &std::sync::atomic::AtomicBool) -> bool {
+pub(crate) fn claim_shutdown(started: &std::sync::atomic::AtomicBool) -> bool {
     !started.swap(true, std::sync::atomic::Ordering::SeqCst)
 }
 
@@ -86,13 +17,13 @@ pub(crate) fn begin_shutdown(app: &tauri::AppHandle, restart: bool, overlay: boo
         let reason = shutdown_library(&app.state::<AppState>(), restart).await;
         crate::run_log::finish(&app);
         match reason {
-            ShutdownReason::Restart => restart_process(),
+            ShutdownReason::Restart => crate::desktop::relaunch::restart_process(),
             ShutdownReason::Exit => std::process::exit(0),
         }
     });
 }
 
-async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
+pub(crate) async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
     state.shutdown_requested.notify_one();
     let _transition = state.indexing_transition.lock().await;
     // Startup can hold a writer/lock before installing the service. Join that
@@ -134,36 +65,17 @@ async fn finish_library_shutdown(
 }
 
 /// Drains the library writer (Interactive backlog to disk, Regular dropped — the tier
-/// contract) and releases its hold on the library flock. Must run
-/// before [`restart_process`] initiates relaunch: the successor acquires the lock at ITS
-/// startup, and if the (still-living) predecessor's writer held it, the new instance would
-/// come up read-only. Caller must have already shut the `EmbeddingService` down (its Arc of
-/// the same lock must be gone) so that shutting down the writer releases the flock. No-op in a
-/// read-only instance (no writer).
+/// contract) and releases its hold on the library flock. Must run before
+/// [`crate::desktop::relaunch::restart_process`] initiates relaunch: the successor acquires
+/// the lock at ITS startup, and if the (still-living) predecessor's writer held it, the new
+/// instance would come up read-only. Caller must have already shut the `EmbeddingService`
+/// down (its Arc of the same lock must be gone) so that shutting down the writer releases
+/// the flock. No-op in a read-only instance (no writer).
 pub(crate) async fn drain_and_release_writer(library: &Arc<RwLock<LibraryHandle>>) {
     let writer = library.write().unwrap().writer.take();
     if let Some(writer) = writer {
         writer.shutdown().await;
     }
-}
-
-/// Installs a SIGINT/SIGTERM handler that drains the embedding service before exit.
-pub(super) fn install_signal_handler(app_handle: tauri::AppHandle) {
-    ctrlc::set_handler(move || {
-        let state = app_handle.state::<AppState>();
-        if !claim_shutdown(&state.shutdown_started) {
-            return;
-        }
-        events::emit_domain(
-            &app_handle,
-            xaga_core::events::DomainEvent::EmbeddingShutdown,
-        );
-        // Signals always exit, irrespective of the service's restart outcome.
-        tauri::async_runtime::block_on(shutdown_library(&state, false));
-        crate::run_log::finish(&app_handle);
-        std::process::exit(0);
-    })
-    .expect("failed to install signal handler");
 }
 
 #[cfg(test)]

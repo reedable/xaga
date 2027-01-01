@@ -77,7 +77,9 @@ async fn verify_native_proxy_routing(app: &tauri::AppHandle) {
             &label,
             tauri::WebviewUrl::External("about:blank".parse().unwrap()),
         )
-        .with_webview_configuration(webview_policy::loader_configuration(None, false).unwrap())
+        .with_webview_configuration(
+            webkit::webview_policy::loader_configuration(None, false).unwrap(),
+        )
         .proxy_url(network_proxy::proxy_url(port).parse().unwrap())
         .disable_javascript()
         .visible(false)
@@ -87,12 +89,12 @@ async fn verify_native_proxy_routing(app: &tauri::AppHandle) {
         let cleanup_id = id.clone();
         window.on_window_event(move |event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
-                model_download_native::cancel(&cleanup_id);
+                webkit::model_download_native::cancel(&cleanup_id);
                 cleanup.cancel();
                 pending.lock().unwrap().remove(&cleanup_id);
             }
         });
-        model_download_native::start(&window, id, url, downloads, policy).unwrap();
+        webkit::model_download_native::start(&window, id, url, downloads, policy).unwrap();
         let _ = built_tx.send(window);
     })
     .unwrap();

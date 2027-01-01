@@ -495,9 +495,9 @@ pub(super) fn initialize(
     let font_size = settings.html_reader_font_size.unwrap_or(16.0);
     let line_height = settings.html_reader_line_height.unwrap_or(1.75);
     let show_sidebar = settings.show_sidebar.unwrap_or(true);
-    library_menu::update_imports(app.handle(), service_lock.is_some())?;
+    desktop::library_menu::update_imports(app.handle(), service_lock.is_some())?;
     if status.open_blocked {
-        library_menu::disable_when_library_cannot_open(app.handle())?;
+        desktop::library_menu::disable_when_library_cannot_open(app.handle())?;
     }
     // Announce the mode to any already-loaded frontend; late-loading frontends
     // read it via the `is_library_read_only` command instead. Later changes come
@@ -558,7 +558,7 @@ pub(super) fn initialize(
         let _ = main.show();
     }
 
-    favorites_menu::set_visible(app.handle(), document_indexing)?;
+    desktop::favorites_menu::set_visible(app.handle(), document_indexing)?;
     start_document_indexing(app.handle(), settings_path);
 
     // Logging is installed in every build so recovery and startup diagnostics are captured.

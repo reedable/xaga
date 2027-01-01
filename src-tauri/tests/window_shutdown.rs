@@ -219,7 +219,7 @@ fn fixture(directory: PathBuf) {
         })
         .build(app_context())
         .unwrap()
-        .run(handle_run_event);
+        .run(desktop::handle_run_event);
     // Keep a command handle alive even after startup finishes and shutdown drains the writer.
     drop(retained_command_handle);
 }

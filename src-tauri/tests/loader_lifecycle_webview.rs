@@ -1498,7 +1498,7 @@ fn main() {
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(loader_identity::LoaderSessions::default())
         .invoke_handler(move |invoke| {
-            if !article_loader_bridge::authorizes(&invoke.message) {
+            if !webkit::article_loader_bridge::authorizes(&invoke.message) {
                 invoke.resolver.reject(error::AppError::Unauthorized);
                 return true;
             }

@@ -39,7 +39,7 @@ pub(crate) async fn set_document_indexing(
         .set_document_indexing(application_version(&app), enabled)
         .await?;
     state.library.write().unwrap().document_indexing = enabled;
-    if let Err(error) = crate::favorites_menu::set_visible(&app, enabled) {
+    if let Err(error) = crate::desktop::favorites_menu::set_visible(&app, enabled) {
         log::warn!("update Favorites menu: {error}");
     }
     if enabled {
@@ -312,7 +312,7 @@ pub async fn set_library(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<String, AppError> {
-    if tauri::is_dev() && crate::shutdown::dev_restart_exit_code().is_none() {
+    if tauri::is_dev() && crate::desktop::relaunch::dev_restart_exit_code().is_none() {
         return Err("Start Xaga with npm run dev to switch libraries in development.".into());
     }
     let new_path = PathBuf::from(&path);
@@ -498,7 +498,7 @@ pub async fn restart_after_library_upgrade(
                 }
             }
         },
-        || std::env::current_exe().and_then(|exe| std::process::Command::new(exe).spawn()).map(|_| ()),
+        crate::desktop::relaunch::spawn_successor,
     ).await;
     match result {
         Ok(true) => {

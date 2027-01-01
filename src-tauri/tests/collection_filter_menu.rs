@@ -2,6 +2,9 @@
 #[path = "../src/collection_filter.rs"]
 #[allow(dead_code, unused_imports)]
 mod collection_filter;
+#[path = "../src/desktop/collection_filter_menu.rs"]
+#[allow(dead_code, unused_imports)]
+mod collection_filter_menu;
 
 #[cfg(not(target_os = "macos"))]
 fn main() {}
@@ -22,8 +25,8 @@ fn main() {
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
         .on_menu_event(move |app, event| {
-            if let Some(value) = collection_filter::selection(event.id().as_ref()) {
-                collection_filter::update(app, value);
+            if let Some(value) = collection_filter_menu::selection(event.id().as_ref()) {
+                collection_filter_menu::update(app, value);
                 let MenuItemKind::Submenu(view) = app.menu().unwrap().get("view_menu").unwrap()
                 else {
                     panic!("View menu missing");
@@ -38,7 +41,7 @@ fn main() {
                     };
                     assert_eq!(
                         item.is_checked().unwrap(),
-                        collection_filter::selection(id) == Some(value)
+                        collection_filter_menu::selection(id) == Some(value)
                     );
                     assert!(item.is_enabled().unwrap());
                 }
@@ -50,7 +53,7 @@ fn main() {
             }
         })
         .setup(|app| {
-            let [all, unread, saved] = collection_filter::build(app.handle())?;
+            let [all, unread, saved] = collection_filter_menu::build(app.handle())?;
             assert!(!unread.is_checked()?);
             assert!(!saved.is_checked()?);
             assert!(all.is_checked()?);
@@ -71,7 +74,7 @@ fn main() {
             )?;
             app.set_menu(Menu::with_items(app, &[&view])?)?;
             // The operation behind the command the UI calls when its filter changes.
-            collection_filter::update(app.handle(), CollectionFilter::Saved);
+            collection_filter_menu::update(app.handle(), CollectionFilter::Saved);
             assert!(!unread.is_checked()?);
             assert!(saved.is_checked()?);
             assert!(!all.is_checked()?);

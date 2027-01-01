@@ -208,7 +208,7 @@ pub async fn cancel_article_load(
 /// Keeps failures that have their own explanation distinct so the user gets it.
 pub(super) fn loader_error(error: String) -> AppError {
     #[cfg(target_os = "macos")]
-    if error == crate::webview_policy::INDEXED_DB_POLICY_ERROR {
+    if error == crate::webkit::webview_policy::INDEXED_DB_POLICY_ERROR {
         return AppError::IndexedDbPolicyUnavailable;
     }
     if error == crate::loader_redirects::TOO_MANY_REDIRECTS {

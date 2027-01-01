@@ -2,7 +2,7 @@
 //! Uses the exact configured CSP on custom-protocol fixture documents, not a
 //! claim that the full packaged application or all SVG features were exercised.
 #[cfg(target_os = "macos")]
-#[path = "../src/webview_policy.rs"]
+#[path = "../src/webkit/webview_policy.rs"]
 #[allow(dead_code)]
 mod webview_policy;
 

@@ -1,4 +1,6 @@
-use super::*;
+use super::{collection_filter_menu, error_console_window, favorites_menu, history_navigation};
+use crate::*;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
 
 // ── Menu helpers ───────────────────────────────────────────────────────────────
 
@@ -42,6 +44,32 @@ pub(crate) fn update_show_sidebar_checkmark<R: Runtime>(app: &tauri::AppHandle<R
     }
 }
 
+/// Move the checkmark to `selected` ("auto" | "light" | "dark").
+pub(crate) fn update_theme_checkmarks<R: Runtime>(app: &tauri::AppHandle<R>, selected: &str) {
+    let Some(menu) = app.menu() else { return };
+    // The theme items live inside the "view_menu" submenu, one level down.
+    let view = menu
+        .items()
+        .unwrap_or_default()
+        .into_iter()
+        .find_map(|item| match item {
+            MenuItemKind::Submenu(sub) if sub.id().as_ref() == "view_menu" => Some(sub),
+            _ => None,
+        });
+
+    let Some(view) = view else { return };
+
+    for (entity_id, value) in [
+        ("theme_auto", "auto"),
+        ("theme_light", "light"),
+        ("theme_dark", "dark"),
+    ] {
+        if let Some(MenuItemKind::Check(item)) = view.get(entity_id) {
+            item.set_checked(value == selected).ok();
+        }
+    }
+}
+
 // ── Commands ───────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -51,7 +79,7 @@ pub(crate) fn set_find_enabled(app: tauri::AppHandle, enabled: bool) {
     }
 }
 
-pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+pub(crate) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     // Defaults corrected by setup() once settings are loaded.
     let initial_theme = "auto";
     let initial_html_reader_view = crate::settings::DEFAULT_HTML_READER_VIEW;
@@ -134,7 +162,7 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &MenuItem::with_id(app, "find", "Find\u{2026}", false, Some("cmd+f"))?,
         ],
     )?;
-    let filter_items = collection_filter::build(app)?;
+    let filter_items = collection_filter_menu::build(app)?;
     let view_menu = Submenu::with_id_and_items(
         app,
         "view_menu",
@@ -261,11 +289,11 @@ pub(super) fn build(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     )
 }
 
-pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
+pub(crate) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
     match event.id().as_ref() {
         "open_error_console" => {
             if let Err(error) =
-                crate::error_console::open_error_console(app.clone(), app.state(), None)
+                error_console_window::open_error_console(app.clone(), app.state(), None)
             {
                 log::error!("error console: {error}");
             }
@@ -372,9 +400,9 @@ pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::menu::MenuEvent) {
             app.exit(0);
         }
         id => {
-            if let Some(filter) = collection_filter::selection(id) {
+            if let Some(filter) = collection_filter_menu::selection(id) {
                 // A native check item toggles itself before this handler runs.
-                collection_filter::update(app, filter);
+                collection_filter_menu::update(app, filter);
                 events::emit_app(app, events::AppEvent::MenuCollectionFilter(filter));
             } else if let Some(key) = favorites_menu::selection(id)
                 && app.state::<AppState>().document_indexing()

@@ -221,7 +221,7 @@ fn leave(app: &tauri::AppHandle) {
 }
 
 /// Follows the main window into and out of full screen. Safe to call often.
-pub(super) fn watch(app: &tauri::AppHandle) {
+pub(crate) fn watch(app: &tauri::AppHandle) {
     let Some((window, _)) = main_window(app) else {
         return;
     };
