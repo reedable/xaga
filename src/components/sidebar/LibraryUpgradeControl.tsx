@@ -313,10 +313,10 @@ export default function LibraryUpgradeControl({
                     </DialogContentText>
                     <DialogContentText>
                       Close other Xaga windows before upgrading. Backup and
-                      Upgrade saves an archive beside your library. Index files
-                      are excluded and can be rebuilt. If you choose Upgrade,
-                      back up the library folder yourself first. To undo an
-                      upgrade, restore a backup of the library.
+                      Upgrade saves an archive in a folder you choose. Index
+                      files are excluded and can be rebuilt. If you choose
+                      Upgrade, back up the library folder yourself first. To
+                      undo an upgrade, restore a backup of the library.
                     </DialogContentText>
                   </>
                 )}

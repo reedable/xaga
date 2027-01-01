@@ -11,8 +11,17 @@ use tar::{Builder, EntryType, Header};
 use super::{INTERNAL_SUBDIR, LibraryManifest, is_lock_current};
 use crate::fs::FileLock;
 
-/// Publish a complete backup beside the library while its write lock is held.
-pub fn backup_library(dir: &Path, lock: &FileLock) -> io::Result<()> {
+/// Whether `folder` is the library or is inside it. A backup there would become part of the
+/// library.
+pub fn is_in_library(dir: &Path, folder: &Path) -> bool {
+    match (dir.canonicalize(), folder.canonicalize()) {
+        (Ok(dir), Ok(folder)) => folder.starts_with(dir),
+        _ => false,
+    }
+}
+
+/// Publish a complete backup in `folder` while the library's write lock is held.
+pub fn backup_library(dir: &Path, folder: &Path, lock: &FileLock) -> io::Result<()> {
     if !is_lock_current(dir, lock) {
         return Err(io::Error::other("The library write lock changed."));
     }
@@ -21,24 +30,21 @@ pub fn backup_library(dir: &Path, lock: &FileLock) -> io::Result<()> {
         .and_then(|manifest| manifest.format_version())
         .ok_or_else(|| io::Error::other("The library version is unavailable."))?;
     let dir = dir.canonicalize()?;
-    let parent = dir
-        .parent()
-        .ok_or_else(|| io::Error::other("The library has no parent directory."))?;
     let mut name = dir
         .file_name()
         .ok_or_else(|| io::Error::other("The library has no directory name."))?
         .to_os_string();
     let timestamp = chrono::Local::now().format("%Y%m%d_%H%M%S");
     name.push(format!("-{version}-{timestamp}"));
-    write_archive(&dir, parent, Path::new(&name))
+    write_archive(&dir, folder, Path::new(&name))
 }
 
-fn write_archive(dir: &Path, parent: &Path, name: &Path) -> io::Result<()> {
+fn write_archive(dir: &Path, folder: &Path, name: &Path) -> io::Result<()> {
     let mut archive_name = name.as_os_str().to_os_string();
     archive_name.push(".tgz");
-    let parent_handle = File::open(parent)?;
+    let folder_handle = File::open(folder)?;
     match unix::statat(
-        &parent_handle,
+        &folder_handle,
         &archive_name,
         unix::AtFlags::SYMLINK_NOFOLLOW,
     ) {
@@ -54,7 +60,7 @@ fn write_archive(dir: &Path, parent: &Path, name: &Path) -> io::Result<()> {
     let mut staged_name = archive_name.clone();
     staged_name.push(".wip");
     let file = File::from(unix::openat(
-        &parent_handle,
+        &folder_handle,
         &staged_name,
         OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
         Mode::RUSR | Mode::WUSR,
@@ -65,17 +71,17 @@ fn write_archive(dir: &Path, parent: &Path, name: &Path) -> io::Result<()> {
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?);
-    let mut scratch = tempfile::tempfile_in(parent)?;
+    let mut scratch = tempfile::tempfile_in(folder)?;
     append_directory(&mut tar, &mut scratch, &root, name, true)?;
     tar.into_inner()?.finish()?.sync_all()?;
     unix::renameat_with(
-        &parent_handle,
+        &folder_handle,
         &staged_name,
-        &parent_handle,
+        &folder_handle,
         &archive_name,
         RenameFlags::NOREPLACE,
     )?;
-    parent_handle.sync_all()
+    folder_handle.sync_all()
 }
 
 fn append_directory(
@@ -161,6 +167,23 @@ mod tests {
     use std::os::unix::fs::symlink;
 
     #[test]
+    fn a_folder_inside_the_library_is_recognized() {
+        let fixture = tempfile::tempdir().unwrap();
+        let dir = fixture.path().join("Library");
+        let inside = dir.join("entries");
+        let beside = fixture.path().join("Library backups");
+        fs::create_dir_all(&inside).unwrap();
+        fs::create_dir(&beside).unwrap();
+        symlink(&inside, beside.join("link")).unwrap();
+
+        assert!(is_in_library(&dir, &dir));
+        assert!(is_in_library(&dir, &inside));
+        assert!(is_in_library(&dir, &beside.join("link")));
+        assert!(!is_in_library(&dir, &beside));
+        assert!(!is_in_library(&dir, fixture.path()));
+    }
+
+    #[test]
     fn archive_has_one_root_and_skips_indexes_symlinks_and_special_files() {
         let fixture = tempfile::tempdir().unwrap();
         let dir = fixture.path().join("Library");
@@ -173,9 +196,11 @@ mod tests {
         symlink(INTERNAL_SUBDIR, dir.join("linked-dir")).unwrap();
         let _socket = std::os::unix::net::UnixListener::bind(dir.join("socket")).unwrap();
 
-        backup_library(&dir, &lock).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        backup_library(&dir, folder.path(), &lock).unwrap();
 
-        let archive = fs::read_dir(fixture.path())
+        assert_eq!(fs::read_dir(fixture.path()).unwrap().count(), 1);
+        let archive = fs::read_dir(folder.path())
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .find(|path| path.extension() == Some(OsStr::new("tgz")))
@@ -199,7 +224,7 @@ mod tests {
         assert_eq!(names.len(), 4);
         assert!(names.contains(&Path::new(name).join("article.md")));
         assert!(names.contains(&Path::new(name).join("metadata/library.yaml")));
-        assert!(!fixture.path().join(format!("{name}.tgz.wip")).exists());
+        assert!(!folder.path().join(format!("{name}.tgz.wip")).exists());
     }
 
     #[test]
