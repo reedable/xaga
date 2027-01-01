@@ -13,7 +13,7 @@ export default function formatByline(entity: ManagedEntity) {
   return displayDate;
 }
 
-function formatHost(entity: ManagedEntity) {
+export function formatHost(entity: ManagedEntity) {
   if (isEntry(entity)) {
     return entity.url ? (parse(entity.url).domain ?? null) : null;
   }

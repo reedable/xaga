@@ -6,6 +6,7 @@
   --width: var(--list-width, var(--list-width-default));
 
   box-sizing: border-box;
+  container: entity-list / inline-size;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -60,6 +61,16 @@
         display: flex;
         min-height: var(--toolbar-control-size);
         padding-bottom: var(--strip-end);
+
+        /* On iOS, where the Sidebar has its toggle, so a tap does not move it. */
+        .LeadingToggle {
+          margin-left: -0.5rem;
+
+          /* Keeps the heading in line with the rows. */
+          + .HeadingSpace {
+            padding-left: 0.5rem;
+          }
+        }
 
         /* Sort and Edit share one ToolbarButtonGroup, set apart from what is before it. */
         .CollectionButtons {
@@ -289,6 +300,10 @@
 
           svg {
             font-size: 0.875em;
+          }
+
+          @container entity-list (width <= 20rem) {
+            align-items: flex-start;
           }
         }
       }

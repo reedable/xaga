@@ -137,8 +137,10 @@ and dark themes with selection, unread, hover, and keyboard-focus cues. It attac
 row screenshots for visual review. The capture startup helper accepts a theme
 through the existing capture URL parameter.
 
-`e2e/list-byline-overflow.spec.ts` checks that a long date and site in a ListView row stay on
-one line with an ellipsis, in the live and the restored list, that **In Trash** stays whole
+`e2e/list-byline-overflow.spec.ts` checks that a ListView row puts the site on a line
+below the date when the list is 20rem or narrower, and keeps both on one line when it is
+wider, in the live and the restored list. Text too long for its line gets an ellipsis. It
+also checks that the unread dot is level with the date, that **In Trash** stays whole
 beside them, and that the accessible name keeps the whole text. It replaces the text in the
 page, because the fixtures' sites are short.
 

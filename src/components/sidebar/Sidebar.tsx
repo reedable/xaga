@@ -3,6 +3,7 @@ import SidebarAddControl, { type AddActions } from "./SidebarAddControl";
 import SidebarFilterPanel from "./SidebarFilterPanel";
 import { SidebarProgress } from "./SidebarProgress";
 import SidebarToggle from "./SidebarToggle";
+import { isIos } from "../../utils/isIos";
 import { NameHighlightContext } from "./NameHighlightContext";
 import { AllItemsIcon, ImportedIcon, TrashIcon } from "../collectionIcons";
 import { RefreshLibraryButton } from "../RefreshLibraryButton";
@@ -261,6 +262,13 @@ export function Sidebar({
   return (
     <div className={cx(className, css.Sidebar)}>
       <div className={css.Buttons} data-library-toolbar>
+        {isIos && (
+          <div className={css.LeadingToggle}>
+            <ToolbarButtonGroup className={css.ButtonGroup}>
+              <SidebarToggle className={css.ToolbarButton} />
+            </ToolbarButtonGroup>
+          </div>
+        )}
         {isLibraryReadOnly ? (
           <span
             key="library-options"
@@ -282,7 +290,7 @@ export function Sidebar({
             onClick={() => void handleRefreshAllFeeds()}
           />
 
-          <SidebarToggle className={css.ToolbarButton} />
+          {!isIos && <SidebarToggle className={css.ToolbarButton} />}
         </ToolbarButtonGroup>
       </div>
 

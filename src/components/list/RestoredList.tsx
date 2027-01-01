@@ -4,6 +4,7 @@ import { GroupedVirtuoso, Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useImperativeHandle, useMemo, useRef } from "react";
 import colorCss from "../../colors.module.css";
 import { CircleIcon } from "../icons/CircleIcon";
+import { BylineText } from "../Byline";
 import statusCss from "../EntityStatus.module.css";
 import cx from "../../utils/cx";
 import formatDate from "../../utils/formatDate";
@@ -160,19 +161,18 @@ export function RestoredList({
                 {row.unread && (
                   <CircleIcon filled className={statusCss.UnreadIcon} />
                 )}
-                <span className={statusCss.Byline}>
-                  {[
+                <BylineText
+                  className={statusCss.Byline}
+                  date={
                     row.date &&
-                      formatDate({
-                        id: row.id,
-                        title: row.title,
-                        createdAt: row.date,
-                      }),
-                    row.host,
-                  ]
-                    .filter(Boolean)
-                    .join(" • ")}
-                </span>
+                    formatDate({
+                      id: row.id,
+                      title: row.title,
+                      createdAt: row.date,
+                    })
+                  }
+                  host={row.host}
+                />
               </span>
               {row.trashed && <span className={css.TrashStatus}>In Trash</span>}
             </>

@@ -16,6 +16,7 @@ import { IconButton } from "../controls/IconButton";
 import { ALL_ENTITIES, IMPORTED, TRASH } from "../../collections";
 import { isTopic } from "../../types";
 import cx from "../../utils/cx";
+import { isIos } from "../../utils/isIos";
 import MissingFavoritesButton from "../sidebar/MissingFavoritesButton";
 import SidebarAddControl, {
   type AddActions,
@@ -210,6 +211,16 @@ export function EntityListHeader({
     >
       <div className={cx(css.HeadingWrapper, traveling && css.Traveling)}>
         <div className={css.HeadingRow}>
+          {isIos && (
+            <div className={css.LeadingToggle}>
+              <ToolbarButtonGroup
+                show={isSelectableHeader}
+                className={css.ButtonGroup}
+              >
+                <SidebarToggle className={css.ToggleButton} />
+              </ToolbarButtonGroup>
+            </div>
+          )}
           <div className={css.HeadingSpace}>
             <Fade {...collapse} in={!isSelectableHeader}>
               <Typography
@@ -246,7 +257,7 @@ export function EntityListHeader({
               onClick={() => void handleRefresh()}
             />
 
-            <SidebarToggle className={css.ToggleButton} />
+            {!isIos && <SidebarToggle className={css.ToggleButton} />}
           </ToolbarButtonGroup>
 
           {collectionButtons}

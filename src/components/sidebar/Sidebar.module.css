@@ -19,6 +19,12 @@
     width: 100%;
   }
 
+  /* On iOS the toggle is at the start of the row, apart from the other buttons. */
+  .LeadingToggle {
+    margin-right: auto;
+    padding-left: 0.75rem;
+  }
+
   /* The add, refresh, filter and Sidebar controls share one ToolbarButtonGroup. */
   .ButtonGroup {
     /* Sit above the window title bar's drag surface. */
@@ -119,4 +125,19 @@
   flex: 1;
   justify-content: center;
   margin-inline: var(--traffic-light-width) -0.5rem;
+}
+
+/* iOS has no window buttons to clear, and its lock has a label. */
+.LeadingToggle + .LibraryBadgeSlot {
+  margin-inline: 0;
+
+  .ReadOnlyLock {
+    flex-shrink: 0;
+    gap: 0.25rem;
+    white-space: nowrap;
+  }
+
+  .ReadOnlyLockIcon {
+    font-size: 0.75rem;
+  }
 }

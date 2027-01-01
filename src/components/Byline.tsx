@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { type ManagedEntity } from "../types";
 import cx from "../utils/cx";
-import formatByline from "../utils/formatByline";
-import { DAY, getEntityDate, HOUR, MINUTE } from "../utils/formatDate";
+import { formatHost } from "../utils/formatByline";
+import formatDate, {
+  DAY,
+  getEntityDate,
+  HOUR,
+  MINUTE,
+} from "../utils/formatDate";
 import css from "./Byline.module.css";
 
 interface BylineProps {
@@ -43,6 +48,27 @@ export function Byline({ className, entity }: BylineProps) {
   }, [entity]);
 
   return (
-    <span className={cx(className, css.Byline)}>{formatByline(entity)}</span>
+    <BylineText
+      className={className}
+      date={formatDate(entity)}
+      host={formatHost(entity)}
+    />
+  );
+}
+
+interface BylineTextProps {
+  className?: string;
+  date?: string | null;
+  host?: string | null;
+}
+
+/** A date and site on one line, or on two in a narrow ListView. */
+export function BylineText({ className, date, host }: BylineTextProps) {
+  return (
+    <span className={cx(className, css.Byline)}>
+      {date && <span>{date}</span>}
+      {date && host && <span className={css.Separator}> • </span>}
+      {host && <span>{host}</span>}
+    </span>
   );
 }

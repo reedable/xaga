@@ -10,7 +10,6 @@ import {
 import { Alert } from "../controls/Alert";
 import { AlertDialog } from "../controls/AlertDialog";
 import { Button } from "../controls/Button";
-import { IconButton } from "../controls/IconButton";
 import { LockIcon } from "../icons/LockIcon";
 import {
   usePlatform,
@@ -18,6 +17,7 @@ import {
   type LibraryUpgrade,
 } from "../../platform/Platform";
 import { subscribe } from "../../hooks/useEvents";
+import { isIos } from "../../utils/isIos";
 import css from "./Sidebar.module.css";
 
 const releasesUrl = "https://github.com/reedable/xaga/releases";
@@ -210,8 +210,10 @@ export default function LibraryUpgradeControl({
     <>
       {badgeContainer &&
         createPortal(
-          <IconButton
+          <Button
             data-testid="library-options-trigger"
+            iconOnly={!isIos}
+            capsule={isIos}
             size="small"
             variant="destructive"
             className={css.ReadOnlyLock}
@@ -237,7 +239,8 @@ export default function LibraryUpgradeControl({
             }}
           >
             <LockIcon className={css.ReadOnlyLockIcon} />
-          </IconButton>,
+            {isIos && "Read-Only"}
+          </Button>,
           badgeContainer
         )}
       <AlertDialog

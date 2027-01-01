@@ -23,3 +23,16 @@
     text-overflow: ellipsis;
   }
 }
+
+/* The date and site take two lines here. The dot stays beside the first. */
+@container entity-list (width <= 20rem) {
+  .EntityStatus {
+    align-items: flex-start;
+    /* A length, so that the smaller dot gets the same line height as the text. */
+    line-height: 1lh;
+
+    .UnreadIcon {
+      height: 1lh;
+    }
+  }
+}
