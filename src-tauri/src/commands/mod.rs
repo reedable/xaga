@@ -280,6 +280,11 @@ pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
 #[cfg(test)]
 mod library_open_gate_tests {
     #[test]
+    fn a_library_that_cannot_open_can_be_switched() {
+        assert!(super::is_library_open_gate_allowed("set_library"));
+    }
+
+    #[test]
     fn gate_allows_exit_and_refuses_library_operations() {
         for command in [
             "get_library_status",
@@ -293,7 +298,6 @@ mod library_open_gate_tests {
         for command in [
             "start_library_upgrade",
             "restart_after_library_upgrade",
-            "set_library",
             "continue_library_read_only",
             "read_article",
             "list_feeds",
