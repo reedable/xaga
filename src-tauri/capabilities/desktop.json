@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop",
+  "description": "Saves window positions, which only desktop systems have.",
+  "platforms": ["macOS", "windows", "linux"],
+  "windows": ["main", "settings", "error-console"],
+  "permissions": ["window-state:default"]
+}

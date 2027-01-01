@@ -587,6 +587,7 @@ async fn load_one(
                 if let Some(cap) = &page_cap {
                     cap.stop_counting();
                 }
+                #[cfg(desktop)]
                 if keep_open && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                     // A finished page can change what Back and Forward reach.
                     crate::desktop::history_navigation::refresh(&page_app);
@@ -659,10 +660,9 @@ async fn load_one(
                     .position(100.0, 100.0)
             } else {
                 // Building a focused window brings Xaga to the front, even when it is hidden.
-                builder
-                    .visible(false)
-                    .focused(false)
-                    .position(-10000.0, -10000.0)
+                #[cfg(desktop)]
+                let builder = builder.focused(false);
+                builder.visible(false).position(-10000.0, -10000.0)
             };
             build_attempt.add_started_event("webview_create");
             let window = builder.build().map_err(|e| e.to_string())?;

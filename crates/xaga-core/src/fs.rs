@@ -22,6 +22,16 @@ pub fn data_root() -> Option<PathBuf> {
     dirs::data_dir().map(|d| d.join("xaga"))
 }
 
+/// The library opened when the user has not chosen one. iOS opens the one that the user
+/// copied, with the search model, to the app's Documents folder.
+pub fn default_library() -> Option<PathBuf> {
+    if cfg!(target_os = "ios") {
+        dirs::document_dir().map(|d| d.join("xaga"))
+    } else {
+        data_root()
+    }
+}
+
 pub const SETTINGS_FILE: &str = "settings.json";
 pub const EASYPRIVACY_LIST_FILE: &str = "easyprivacy.txt";
 pub const EASYPRIVACY_METADATA_FILE: &str = "easyprivacy.json";

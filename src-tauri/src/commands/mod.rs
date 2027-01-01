@@ -64,6 +64,17 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "rebuild_index",
 ];
 
+/// Commands that iOS refuses at the same gate: it never upgrades or switches the library,
+/// loads web pages, or downloads the search model.
+pub(crate) const DESKTOP_ONLY_COMMANDS: &[&str] = &[
+    "start_library_upgrade",
+    "restart_after_library_upgrade",
+    "set_library",
+    "load_article",
+    "recover_entry_images",
+    "request_model_download",
+];
+
 /// The library-write gate's decision: refuse `command` iff this instance is read-only AND
 /// the command writes to the library. Enforced once in the global invoke handler.
 pub(crate) fn is_write_refused(command: &str, is_library_read_only: bool) -> bool {

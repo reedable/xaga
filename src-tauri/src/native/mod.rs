@@ -49,9 +49,13 @@ pub(crate) async fn choose_backup_folder(app: &AppHandle, library: &Path) -> Opt
             picker = picker.set_directory(parent);
         }
         let (picked, folder) = tokio::sync::oneshot::channel();
+        #[cfg(desktop)]
         picker.pick_folder(|folder| {
             let _ = picked.send(folder);
         });
+        // iOS refuses the upgrade that asks for a folder.
+        #[cfg(mobile)]
+        drop((picker, picked));
         let folder = picked_path(folder.await.ok()?)?;
         if !xaga_core::library::is_in_library(library, &folder) {
             return Some(folder);

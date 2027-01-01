@@ -265,10 +265,12 @@ async fn run_window<R: Runtime>(
         app: app.clone(),
         label,
     };
-    WebviewWindowBuilder::new(app, &request.label, WebviewUrl::App(PAGE.into()))
+    let builder = WebviewWindowBuilder::new(app, &request.label, WebviewUrl::App(PAGE.into()));
+    // Building a focused window brings Xaga to the front, even when it is hidden.
+    #[cfg(desktop)]
+    let builder = builder.focused(false);
+    builder
         .visible(false)
-        // Building a focused window brings Xaga to the front, even when it is hidden.
-        .focused(false)
         .incognito(true)
         .on_navigation(move |url| *url == page)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)

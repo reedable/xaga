@@ -17,7 +17,10 @@ pub(crate) fn begin_shutdown(app: &tauri::AppHandle, restart: bool, overlay: boo
         let reason = shutdown_library(&app.state::<AppState>(), restart).await;
         crate::run_log::finish(&app);
         match reason {
+            #[cfg(desktop)]
             ShutdownReason::Restart => crate::desktop::relaunch::restart_process(),
+            #[cfg(mobile)]
+            ShutdownReason::Restart => std::process::exit(0),
             ShutdownReason::Exit => std::process::exit(0),
         }
     });

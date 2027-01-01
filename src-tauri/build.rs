@@ -9,6 +9,7 @@ fn main() {
         "unexpected command group"
     );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let mobile = std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "ios");
     let mut names = BTreeSet::new();
     let mut paths = Vec::new();
     let mut permissions = Vec::new();
@@ -32,7 +33,11 @@ fn main() {
                     && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')));
                 let name = path.rsplit("::").next().unwrap();
                 assert!(names.insert(name), "duplicate command: {name}");
-                paths.push(path);
+                paths.push(if mobile && path.starts_with("desktop::") {
+                    format!("mobile::{name}")
+                } else {
+                    path.to_owned()
+                });
                 name
             })
             .collect();

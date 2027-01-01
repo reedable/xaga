@@ -85,6 +85,10 @@ pub(super) fn library_writer_for_startup(
     Option<xaga_core::library_writer::LibraryWriter>,
     Option<xaga_core::library::LibraryFormatError>,
 ) {
+    // iOS only reads a copied library, so it never takes the lock.
+    if cfg!(mobile) {
+        return (None, None);
+    }
     match xaga_core::library::open(location, version) {
         Ok(lock) => (
             lock.map(|lock| {
@@ -383,8 +387,10 @@ pub(super) fn initialize(
     *state.easyprivacy_refresh_days.write().unwrap() = settings.easyprivacy_refresh_days();
     let theme = settings.theme.clone().unwrap_or_else(|| "auto".to_string());
     let default_library =
-        xaga_core::fs::data_root().ok_or("cannot determine platform data directory")?;
-    let lib_path = select_library_path(default_library, settings.library.as_deref())?;
+        xaga_core::fs::default_library().ok_or("cannot determine platform data directory")?;
+    // The iOS app container moves, so a saved path can go stale there.
+    let configured = settings.library.as_deref().filter(|_| cfg!(desktop));
+    let lib_path = select_library_path(default_library, configured)?;
     let location = xaga_core::library::LibraryLocation::local(&lib_path);
     // Acquire the library lock (or learn we are read-only) BEFORE any command can
     // run, and — if we won it — start the LibraryWriter that takes ownership of the
@@ -501,9 +507,12 @@ pub(super) fn initialize(
     let font_size = settings.html_reader_font_size.unwrap_or(16.0);
     let line_height = settings.html_reader_line_height.unwrap_or(1.75);
     let show_sidebar = settings.show_sidebar.unwrap_or(true);
-    desktop::library_menu::update_imports(app.handle(), service_lock.is_some())?;
-    if status.open_blocked {
-        desktop::library_menu::disable_when_library_cannot_open(app.handle())?;
+    #[cfg(desktop)]
+    {
+        desktop::library_menu::update_imports(app.handle(), service_lock.is_some())?;
+        if status.open_blocked {
+            desktop::library_menu::disable_when_library_cannot_open(app.handle())?;
+        }
     }
     // Announce the mode to any already-loaded frontend; late-loading frontends
     // read it via the `is_library_read_only` command instead. Later changes come
@@ -551,9 +560,12 @@ pub(super) fn initialize(
     }
 
     // Correct the menu checkmarks now that we know the persisted values.
-    update_theme_checkmarks(app.handle(), &theme);
-    update_show_sidebar_checkmark(app.handle(), show_sidebar);
-    update_view_checkmarks(app.handle(), html_reader_view_str);
+    #[cfg(desktop)]
+    {
+        update_theme_checkmarks(app.handle(), &theme);
+        update_show_sidebar_checkmark(app.handle(), show_sidebar);
+        update_view_checkmarks(app.handle(), html_reader_view_str);
+    }
 
     // The main window is created hidden ("visible": false in
     // tauri.conf.json). Paint it the theme color, then reveal it, so it
@@ -564,6 +576,7 @@ pub(super) fn initialize(
         let _ = main.show();
     }
 
+    #[cfg(desktop)]
     desktop::favorites_menu::set_visible(app.handle(), document_indexing)?;
     start_document_indexing(app.handle(), settings_path);
 
@@ -757,7 +770,9 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
     let service_writer = state.writer();
     let service_lock = service_writer.as_ref().map(|writer| writer.lock());
     let app_handle = app.clone();
-    if service_lock.is_none() {
+    // iOS is always read-only, so there is no choice to wait for.
+    let awaits_choice = service_lock.is_none() && cfg!(desktop);
+    if awaits_choice {
         emit_embedding_startup(app, EmbeddingStartupState::AwaitingLibraryChoice);
     }
     if let Some(writer) = service_writer.clone().filter(|_| state.document_indexing()) {
@@ -766,7 +781,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
     let read_only_startup = Arc::clone(&state.read_only_startup);
     let embedding_startup_state = Arc::clone(&state.embedding_startup_state);
     let initialization = tauri::async_runtime::spawn(async move {
-        if service_lock.is_none() {
+        if awaits_choice {
             await_library_choice(&read_only_startup, &embedding_startup_state).await;
         }
         let state = app_handle.state::<AppState>();

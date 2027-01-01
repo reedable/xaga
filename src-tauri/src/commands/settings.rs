@@ -2,10 +2,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use crate::error::AppError;
-use crate::{
-    AppState, SettingsOutcome, stale_view_error, update_settings, update_show_sidebar_checkmark,
-    update_theme_checkmarks, update_view_checkmarks,
-};
+use crate::{AppState, SettingsOutcome, stale_view_error, update_settings};
+#[cfg(desktop)]
+use crate::{update_show_sidebar_checkmark, update_theme_checkmarks, update_view_checkmarks};
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -40,7 +39,10 @@ pub async fn get_theme(state: State<'_, AppState>) -> Result<String, AppError> {
 /// color resolves to the default blue), so the interface asks for it here.
 #[tauri::command]
 pub(crate) fn get_system_accent() -> Option<String> {
-    crate::desktop::system_accent()
+    #[cfg(desktop)]
+    return crate::desktop::system_accent();
+    #[cfg(mobile)]
+    None
 }
 
 #[tauri::command]
@@ -53,6 +55,7 @@ pub async fn set_theme(
         SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
         SettingsOutcome::Written(_) => {
             *state.theme.write().unwrap() = theme.clone();
+            #[cfg(desktop)]
             update_theme_checkmarks(&app, &theme);
             if let Some(main) = app.get_webview_window("main") {
                 crate::events::emit_app(
@@ -234,6 +237,7 @@ pub async fn set_html_reader_view(
         SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
         SettingsOutcome::Written(_) => {
             *state.html_reader_view.write().unwrap() = value.clone();
+            #[cfg(desktop)]
             update_view_checkmarks(&app, &value);
             if let Some(main) = app.get_webview_window("main") {
                 crate::events::emit_app(
@@ -303,6 +307,7 @@ pub async fn set_show_sidebar(
         SettingsOutcome::StaleView(fresh) => Err(stale_view_error(&state, &fresh)),
         SettingsOutcome::Written(_) => {
             *state.show_sidebar.write().unwrap() = value;
+            #[cfg(desktop)]
             update_show_sidebar_checkmark(&app, value);
             Ok(())
         }
@@ -483,7 +488,10 @@ pub async fn set_collection_filter_menu(
     value: crate::collection_filter::CollectionFilter,
     app: AppHandle,
 ) -> Result<(), AppError> {
+    #[cfg(desktop)]
     crate::desktop::update_collection_filter(&app, value);
+    #[cfg(mobile)]
+    let _ = (app, value);
     Ok(())
 }
 

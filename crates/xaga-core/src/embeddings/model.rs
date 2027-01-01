@@ -40,7 +40,7 @@ const MODEL_FILES: &[(&str, &str)] = &[
 /// Returns the platform-appropriate directory for storing downloaded models.
 /// e.g. ~/Library/Application Support/xaga/models on macOS.
 fn default_model_dir() -> PathBuf {
-    crate::fs::data_root()
+    crate::fs::default_library()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("models")
         .join(DEFAULT_MODEL_REPO.replace('/', "--"))

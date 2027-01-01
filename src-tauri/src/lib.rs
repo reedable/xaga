@@ -1,3 +1,4 @@
+#[cfg(desktop)]
 mod desktop;
 mod downloaded_images;
 mod easyprivacy;
@@ -8,6 +9,7 @@ mod shutdown;
 mod startup;
 mod theme;
 
+#[cfg(desktop)]
 use desktop::menus::{
     update_show_sidebar_checkmark, update_theme_checkmarks, update_view_checkmarks,
 };
@@ -35,6 +37,8 @@ mod library_index;
 mod loader_download;
 mod loader_identity;
 mod loader_redirects;
+#[cfg(mobile)]
+mod mobile;
 mod model_download;
 mod native;
 mod resource_download;
@@ -45,6 +49,7 @@ mod ui_network;
 #[cfg(target_os = "macos")]
 mod webkit;
 mod website_data_policy;
+#[cfg(desktop)]
 mod write_ownership;
 
 use std::path::{Path, PathBuf};
@@ -317,6 +322,7 @@ pub fn run() {
                     (
                         commands::is_invoke_allowed(label, command),
                         commands::is_write_refused(command, is_library_read_only)
+                            || (cfg!(mobile) && commands::DESKTOP_ONLY_COMMANDS.contains(&command))
                             || (gate_library_open.load(std::sync::atomic::Ordering::SeqCst)
                                 && !commands::is_library_open_gate_allowed(command)),
                         !library.document_indexing && commands::requires_document_indexing(command),
@@ -342,7 +348,12 @@ pub fn run() {
             }
         });
 
+    #[cfg(desktop)]
     desktop::run(builder);
+    #[cfg(mobile)]
+    builder
+        .run(app_context())
+        .expect("error while running tauri application");
 }
 
 /// Splits Entries into the batch jobs that write their rows, in order.

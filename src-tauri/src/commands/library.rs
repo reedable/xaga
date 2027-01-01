@@ -39,6 +39,7 @@ pub(crate) async fn set_document_indexing(
         .set_document_indexing(application_version(&app), enabled)
         .await?;
     state.library.write().unwrap().document_indexing = enabled;
+    #[cfg(desktop)]
     if let Err(error) = crate::desktop::favorites_menu::set_visible(&app, enabled) {
         log::warn!("update Favorites menu: {error}");
     }
@@ -312,6 +313,7 @@ pub async fn set_library(
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<String, AppError> {
+    #[cfg(desktop)]
     if tauri::is_dev() && crate::desktop::relaunch::dev_restart_exit_code().is_none() {
         return Err("Start Xaga with npm run dev to switch libraries in development.".into());
     }
@@ -507,7 +509,10 @@ pub async fn restart_after_library_upgrade(
                 }
             }
         },
+        #[cfg(desktop)]
         crate::desktop::relaunch::spawn_successor,
+        #[cfg(mobile)]
+        || Err(std::io::ErrorKind::Unsupported.into()),
     ).await;
     match result {
         Ok(true) => {
