@@ -12,15 +12,57 @@ use crate::fs::{ACCOUNT_FILES, FileLock};
 
 mod backup;
 mod layout;
+#[cfg(test)]
+mod library_location_tests;
+#[cfg(test)]
+mod local_layout_tests;
 mod manifest;
 pub mod reading_history;
 mod status;
 pub(crate) mod trash;
-pub use backup::backup_library;
+pub use backup::{backup_library, is_in_library};
 pub use status::{LibraryReadOnlyCause, LibraryStatus};
 mod upgrade;
 pub use manifest::{LibraryFormatError, LibraryManifest, LibraryUpgrade, LibraryVersion};
 pub use upgrade::{UpgradePhase, UpgradeProgress, UpgradeReport, upgrade_library};
+
+/// Where a library is: the directory of its files, and the internal directory that holds
+/// its lock and its index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LibraryLocation {
+    root: PathBuf,
+    internal_dir: PathBuf,
+}
+
+impl LibraryLocation {
+    /// A library that keeps its internal directory with its files.
+    pub fn local(root: impl Into<PathBuf>) -> Self {
+        let root = root.into();
+        Self {
+            internal_dir: root.join(INTERNAL_SUBDIR),
+            root,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_internal_dir(
+        root: impl Into<PathBuf>,
+        internal_dir: impl Into<PathBuf>,
+    ) -> Self {
+        Self {
+            root: root.into(),
+            internal_dir: internal_dir.into(),
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(crate) fn internal_dir(&self) -> &Path {
+        &self.internal_dir
+    }
+}
 
 const METADATA_SUBDIR: &str = "metadata";
 const INTERNAL_SUBDIR: &str = ".xaga";
@@ -41,7 +83,7 @@ fn metadata_manifest_path(library_dir: &Path) -> PathBuf {
 const MANIFEST_NAME: &str = "library.yaml";
 fn manifest_path(library_dir: &Path) -> PathBuf {
     let legacy = library_dir.join(MANIFEST_NAME);
-    if std::fs::symlink_metadata(&legacy).is_ok() {
+    if crate::fs::symlink_metadata(&legacy).is_ok() {
         legacy
     } else {
         metadata_manifest_path(library_dir)
@@ -51,8 +93,8 @@ fn manifest_path(library_dir: &Path) -> PathBuf {
 // The completed manifest is already committed when the obsolete lock is retired.
 // Cleanup failure must not turn a completed conversion into an unresumable error.
 fn retire_legacy_lock(dir: &Path) {
-    let result = std::fs::remove_file(dir.join(LOCK_FILE_NAME))
-        .and_then(|_| std::fs::File::open(dir)?.sync_all());
+    let result =
+        crate::fs::remove_file(dir.join(LOCK_FILE_NAME)).and_then(|_| crate::fs::sync_dir(dir));
     if let Err(error) = result {
         if error.kind() != std::io::ErrorKind::NotFound {
             log::warn!("could not retire obsolete library lock: {error}");
@@ -63,25 +105,26 @@ fn retire_legacy_lock(dir: &Path) {
 /// Select write mode, initializing a new empty directory at the app version.
 /// Existing unversioned, mismatched and incomplete libraries remain read-only.
 pub fn open(
-    library_dir: &Path,
+    location: &LibraryLocation,
     app_version: LibraryVersion,
 ) -> Result<Option<FileLock>, LibraryFormatError> {
+    let library_dir = location.root();
     // Only the library lock (including after a previous initialization attempt)
     // and the account files may exist in a new directory. Never infer a format
     // for existing data.
     let is_empty = || -> Result<bool, LibraryFormatError> {
-        let entries = match std::fs::read_dir(library_dir) {
+        let entries = match crate::fs::read_dir(library_dir) {
             Ok(entries) => entries,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
             Err(error) => return Err(error.into()),
         };
         for entry in entries {
             let entry = entry?;
-            if (entry.file_name() == ".xaga" || entry.file_name() == "metadata")
-                && entry.file_type()?.is_dir()
+            let is_internal = entry.path() == location.internal_dir();
+            if (is_internal || entry.file_name() == METADATA_SUBDIR) && entry.file_type()?.is_dir()
             {
-                for internal in std::fs::read_dir(entry.path())? {
-                    if internal?.file_name() != LOCK_FILE_NAME || entry.file_name() == "metadata" {
+                for internal in crate::fs::read_dir(entry.path())? {
+                    if internal?.file_name() != LOCK_FILE_NAME || !is_internal {
                         return Ok(false);
                     }
                 }
@@ -99,7 +142,7 @@ pub fn open(
         None if !is_empty()? => return Ok(None),
         _ => {}
     }
-    let Some(lock) = acquire_lock(library_dir) else {
+    let Some(lock) = acquire_lock(location) else {
         return Ok(None);
     };
     // Recheck inside the write right: another opener or upgrade may have raced us.
@@ -213,7 +256,7 @@ pub(crate) fn resolve_entry_path_sync(
 ) -> std::io::Result<Option<PathBuf>> {
     for dir in entry_scan_dirs(library_dir) {
         let path = dir.join(format!("{id}.md"));
-        match std::fs::symlink_metadata(&path) {
+        match crate::fs::symlink_metadata(&path) {
             Ok(_) => return Ok(Some(path)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
@@ -257,7 +300,7 @@ pub(crate) fn scan_entry_documents(
                     Some(current) => current,
                     None => {
                         let (index, root) = roots.next()?;
-                        match tokio::fs::read_dir(&root).await {
+                        match crate::fs::read_dir_async(&root).await {
                             Ok(entries) => {
                                 current = Some((index, entries));
                                 continue;
@@ -338,20 +381,20 @@ pub fn feeds_dir(library_dir: &Path) -> PathBuf {
 
 /// The LanceDB embeddings index directory.
 #[inline]
-pub fn index_path(library_dir: &Path) -> PathBuf {
-    library_dir.join(INTERNAL_SUBDIR).join(INDEX_NAME)
+pub fn index_path(location: &LibraryLocation) -> PathBuf {
+    location.internal_dir().join(INDEX_NAME)
 }
 
 /// Where a deleted index is moved before its files are removed.
 #[inline]
-pub(crate) fn retired_index_path(library_dir: &Path) -> PathBuf {
-    index_path(library_dir).with_extension("deleted")
+pub(crate) fn retired_index_path(location: &LibraryLocation) -> PathBuf {
+    index_path(location).with_extension("deleted")
 }
 
 /// Records which part of the index an unfinished build still has to add.
 #[inline]
-pub(crate) fn index_build_path(library_dir: &Path) -> PathBuf {
-    index_path(library_dir).with_extension("building")
+pub(crate) fn index_build_path(location: &LibraryLocation) -> PathBuf {
+    index_path(location).with_extension("building")
 }
 
 /// Path to a single entry's `.md` file (`<library>/entries/<hash12>.md`).
@@ -498,41 +541,43 @@ pub(crate) fn resolve_resource_path(root: &Path, id: &str, reference: &str) -> O
 
 // ── Single-writer lock ──────────────────────────────────────────────────────────
 
-/// Filename of the single-writer advisory lock inside a library's `.xaga/` directory. Private and
+/// Filename of the single-writer advisory lock inside a library's internal directory. Private and
 /// single-sourced: it is the shared agreement that makes the GUI and CLI exclude
 /// each other on the same library, so it must never be duplicated into a caller.
 const LOCK_FILE_NAME: &str = "xaga.lock";
 
 /// Whether `lock` is still held on the library's current lock file.
-pub(crate) fn is_lock_current(library_dir: &Path, lock: &FileLock) -> bool {
-    lock.is_current(&library_dir.join(INTERNAL_SUBDIR).join(LOCK_FILE_NAME))
+pub(crate) fn is_lock_current(location: &LibraryLocation, lock: &FileLock) -> bool {
+    lock.is_current(&location.internal_dir().join(LOCK_FILE_NAME))
 }
 
-/// Acquires the single-writer lock for the library rooted at `library_dir`.
+/// Acquires the single-writer lock for the library at `location`.
 ///
 /// Returns `None` if another live process already holds it. The lock is released
 /// automatically when the returned [`FileLock`] is dropped.
-pub fn acquire_lock(library_dir: &Path) -> Option<FileLock> {
+pub fn acquire_lock(location: &LibraryLocation) -> Option<FileLock> {
+    let library_dir = location.root();
     let legacy_path = library_dir.join(LOCK_FILE_NAME);
-    let legacy = if legacy_path.exists()
-        || library_dir.join(MANIFEST_NAME).exists()
-        || (!metadata_manifest_path(library_dir).exists()
-            && std::fs::read_dir(library_dir)
+    let legacy = if crate::fs::exists(&legacy_path)
+        || crate::fs::exists(library_dir.join(MANIFEST_NAME))
+        || (!crate::fs::exists(metadata_manifest_path(library_dir))
+            && crate::fs::read_dir(library_dir)
                 .ok()?
-                .any(|entry| entry.is_ok_and(|entry| entry.file_name() != ".xaga")))
+                .any(|entry| entry.is_ok_and(|entry| entry.path() != location.internal_dir())))
     {
         Some(FileLock::try_acquire(legacy_path)?)
     } else {
         None
     };
-    std::fs::create_dir_all(library_dir.join(INTERNAL_SUBDIR)).ok()?;
-    let mut lock = FileLock::try_acquire(library_dir.join(INTERNAL_SUBDIR).join(LOCK_FILE_NAME))?;
+    crate::fs::create_dir_all(location.internal_dir()).ok()?;
+    let mut lock = FileLock::try_acquire(location.internal_dir().join(LOCK_FILE_NAME))?;
     lock.retain(legacy);
     Some(lock)
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::library::LibraryLocation;
     #[tokio::test]
     async fn entry_discovery_matches_lookup_and_excludes_pdf_bytes() {
         use futures::StreamExt;
@@ -593,12 +638,13 @@ mod tests {
     #[test]
     fn concurrent_app_and_cli_writers_are_refused() {
         let dir = tempfile::tempdir().unwrap();
-        let app_lock = acquire_lock(dir.path()).expect("first writer acquires lock");
+        let app_lock =
+            acquire_lock(&LibraryLocation::local(dir.path())).expect("first writer acquires lock");
 
-        assert!(acquire_lock(dir.path()).is_none());
+        assert!(acquire_lock(&LibraryLocation::local(dir.path())).is_none());
 
         drop(app_lock);
-        assert!(acquire_lock(dir.path()).is_some());
+        assert!(acquire_lock(&LibraryLocation::local(dir.path())).is_some());
     }
 
     #[test]

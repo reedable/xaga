@@ -3,7 +3,7 @@
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
-    fs::{self, ReadDir},
+    fs::ReadDir,
     io::{self, ErrorKind, Read},
     ops::Range,
     path::{Path, PathBuf},
@@ -124,8 +124,8 @@ fn retired_dir(library: &Path) -> PathBuf {
 pub(super) fn finish_clear(library: &Path) -> io::Result<()> {
     let retired = retired_dir(library);
     if read_dir(library, &retired)?.is_some() {
-        fs::remove_dir_all(&retired)?;
-        fs::File::open(library.join(METADATA_SUBDIR))?.sync_all()?;
+        crate::fs::remove_dir_all(&retired)?;
+        crate::fs::sync_dir(library.join(METADATA_SUBDIR))?;
     }
     Ok(())
 }
@@ -136,9 +136,9 @@ pub(crate) fn clear(library: &Path, _token: WriteToken) -> io::Result<()> {
     if read_dir(library, &history)?.is_none() {
         return Ok(());
     }
-    fs::rename(history, retired_dir(library))?;
+    crate::fs::rename(history, retired_dir(library))?;
     visits::forget(library);
-    fs::File::open(library.join(METADATA_SUBDIR))?.sync_all()?;
+    crate::fs::sync_dir(library.join(METADATA_SUBDIR))?;
     finish_clear(library)
 }
 
@@ -150,7 +150,7 @@ pub fn has_saved_history(library: &Path) -> io::Result<bool> {
 
 fn read_dir(library: &Path, directory: &Path) -> io::Result<Option<ReadDir>> {
     check_parents(library, &directory.join("visit"))?;
-    match fs::read_dir(directory) {
+    match crate::fs::read_dir(directory) {
         Ok(records) => Ok(Some(records)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
@@ -191,10 +191,8 @@ pub(crate) fn record_visit(
         return Ok(None);
     };
     check_parents(library, &entry).map_err(EntryError::from)?;
-    if !fs::symlink_metadata(&entry)
-        .map_err(EntryError::from)?
-        .is_file()
-    {
+    let metadata = crate::fs::symlink_metadata(&entry).map_err(EntryError::from)?;
+    if !metadata.is_file() {
         return Err(EntryError::NotFound.into());
     }
     append_visit(library, entry_id, visited_at, article_view, Some(token))
@@ -226,14 +224,14 @@ fn append_visit(
 /// Read a bounded regular file, or `None` when it does not exist.
 fn read_record(library: &Path, path: &Path) -> io::Result<Option<Vec<u8>>> {
     check_parents(library, path)?;
-    match fs::symlink_metadata(path) {
+    match crate::fs::symlink_metadata(path) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
         Ok(metadata) if !metadata.is_file() => return Err(io::Error::from(ErrorKind::InvalidData)),
         Ok(_) => {}
     }
     let mut data = Vec::new();
-    fs::File::open(path)?
+    crate::fs::open(path)?
         .take(MAX_RECORD_BYTES + 1)
         .read_to_end(&mut data)?;
     if data.len() as u64 > MAX_RECORD_BYTES {
@@ -439,6 +437,7 @@ pub(crate) async fn visited_articles(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{
         embeddings::{EmbeddingEntry, EmbeddingsDb},
         library,
@@ -447,6 +446,7 @@ mod tests {
         types::Kind,
     };
     use chrono::TimeZone;
+    use std::fs;
 
     #[test]
     fn local_and_elapsed_periods_diverge_on_a_clock_change() {
@@ -516,8 +516,10 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         let version = library::LibraryVersion::new(0, 32);
-        let lock = library::open(dir, version).unwrap().unwrap();
-        let writer = LibraryWriter::start(dir.to_owned(), lock);
+        let lock = library::open(&LibraryLocation::local(dir), version)
+            .unwrap()
+            .unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(dir), lock);
         let id = article_id("visited");
         write_article(dir, &id, true, "blue");
         writer
@@ -596,8 +598,10 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let library = temp.path();
         let version = library::LibraryVersion::new(0, 32);
-        let lock = library::open(library, version).unwrap().unwrap();
-        let writer = LibraryWriter::start(library.to_owned(), lock);
+        let lock = library::open(&LibraryLocation::local(library), version)
+            .unwrap()
+            .unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
         writer.set_reading_history(version, true).await.unwrap();
         let [id, older] = ["article", "older"].map(article_id);
         for id in [&id, &older] {
@@ -757,7 +761,9 @@ mod tests {
             year: now.with_timezone(&Local).year() - 1,
         };
         let earlier = last_year.local_bounds(now).unwrap().start + Duration::days(40);
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let articles = [
             ("saved", "blue", false, false),
             ("also saved", "red", true, false),
@@ -872,7 +878,9 @@ mod tests {
         fs::write(visits::path(library), &history).unwrap();
         let records = visited * 6;
 
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         for base in (0..ROWS).step_by(25_000) {
             db.create_batch(
                 (base..base + 25_000)

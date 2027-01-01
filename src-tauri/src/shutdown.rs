@@ -1,76 +1,7 @@
 use super::*;
 
-pub(super) fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
-    if let tauri::RunEvent::WindowEvent {
-        label,
-        event: tauri::WindowEvent::Focused(true),
-        ..
-    } = &event
-    {
-        // The History menu follows whichever window the person is using.
-        crate::history_navigation::refresh_for(app, Some(label));
-    }
-    #[cfg(target_os = "macos")]
-    if let tauri::RunEvent::WindowEvent {
-        label,
-        event: tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true),
-        ..
-    } = &event
-        && label == "main"
-    {
-        crate::full_screen::watch(app);
-    }
-    match event {
-        tauri::RunEvent::WindowEvent {
-            label,
-            event: tauri::WindowEvent::CloseRequested { api, .. },
-            ..
-        } if label == "main" => {
-            api.prevent_close();
-            if let Some(w) = app.get_webview_window("main") {
-                w.hide().ok();
-            }
-            begin_shutdown(app, false, false);
-        }
-        tauri::RunEvent::WindowEvent {
-            label,
-            event: tauri::WindowEvent::Focused(true),
-            ..
-        } if label == "main" => crate::write_ownership::on_focus(app),
-        tauri::RunEvent::ExitRequested { api, .. } => {
-            api.prevent_exit();
-            begin_shutdown(app, false, true);
-        }
-        _ => {}
-    }
-}
-
-/// The development launcher supplies the status that asks it to restart Tauri.
-pub(super) fn dev_restart_exit_code() -> Option<i32> {
-    if !tauri::is_dev() {
-        return None;
-    }
-    std::env::var("XAGA_DEV_RESTART_CODE")
-        .ok()?
-        .parse::<std::num::NonZeroU8>()
-        .ok()
-        .map(|code| i32::from(code.get()))
-}
-
-/// Reopens the saved library after the old library has shut down.
-fn restart_process() {
-    if let Some(code) = dev_restart_exit_code() {
-        // Let Tauri finish cleaning up the old Vite process before relaunching.
-        std::process::exit(code);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let _ = std::process::Command::new(exe).spawn();
-    }
-    std::process::exit(0);
-}
-
 /// Claims termination once, even after the service has been taken by its owner.
-fn claim_shutdown(started: &std::sync::atomic::AtomicBool) -> bool {
+pub(crate) fn claim_shutdown(started: &std::sync::atomic::AtomicBool) -> bool {
     !started.swap(true, std::sync::atomic::Ordering::SeqCst)
 }
 
@@ -86,13 +17,13 @@ pub(crate) fn begin_shutdown(app: &tauri::AppHandle, restart: bool, overlay: boo
         let reason = shutdown_library(&app.state::<AppState>(), restart).await;
         crate::run_log::finish(&app);
         match reason {
-            ShutdownReason::Restart => restart_process(),
+            ShutdownReason::Restart => crate::desktop::relaunch::restart_process(),
             ShutdownReason::Exit => std::process::exit(0),
         }
     });
 }
 
-async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
+pub(crate) async fn shutdown_library(state: &AppState, restart: bool) -> ShutdownReason {
     state.shutdown_requested.notify_one();
     let _transition = state.indexing_transition.lock().await;
     // Startup can hold a writer/lock before installing the service. Join that
@@ -134,12 +65,12 @@ async fn finish_library_shutdown(
 }
 
 /// Drains the library writer (Interactive backlog to disk, Regular dropped — the tier
-/// contract) and releases its hold on the library flock. Must run
-/// before [`restart_process`] initiates relaunch: the successor acquires the lock at ITS
-/// startup, and if the (still-living) predecessor's writer held it, the new instance would
-/// come up read-only. Caller must have already shut the `EmbeddingService` down (its Arc of
-/// the same lock must be gone) so that shutting down the writer releases the flock. No-op in a
-/// read-only instance (no writer).
+/// contract) and releases its hold on the library flock. Must run before
+/// [`crate::desktop::relaunch::restart_process`] initiates relaunch: the successor acquires
+/// the lock at ITS startup, and if the (still-living) predecessor's writer held it, the new
+/// instance would come up read-only. Caller must have already shut the `EmbeddingService`
+/// down (its Arc of the same lock must be gone) so that shutting down the writer releases
+/// the flock. No-op in a read-only instance (no writer).
 pub(crate) async fn drain_and_release_writer(library: &Arc<RwLock<LibraryHandle>>) {
     let writer = library.write().unwrap().writer.take();
     if let Some(writer) = writer {
@@ -147,37 +78,21 @@ pub(crate) async fn drain_and_release_writer(library: &Arc<RwLock<LibraryHandle>
     }
 }
 
-/// Installs a SIGINT/SIGTERM handler that drains the embedding service before exit.
-pub(super) fn install_signal_handler(app_handle: tauri::AppHandle) {
-    ctrlc::set_handler(move || {
-        let state = app_handle.state::<AppState>();
-        if !claim_shutdown(&state.shutdown_started) {
-            return;
-        }
-        events::emit_domain(
-            &app_handle,
-            xaga_core::events::DomainEvent::EmbeddingShutdown,
-        );
-        // Signals always exit, irrespective of the service's restart outcome.
-        tauri::async_runtime::block_on(shutdown_library(&state, false));
-        crate::run_log::finish(&app_handle);
-        std::process::exit(0);
-    })
-    .expect("failed to install signal handler");
-}
-
 #[cfg(test)]
 mod library_mode_tests {
     use super::*;
     use crate::startup::library_writer_for_startup;
+    use xaga_core::library::LibraryLocation;
 
     #[tokio::test]
     async fn close_waits_for_startup_then_drains_without_a_service() {
         let dir = tempfile::tempdir().unwrap();
         let state = crate::test_app_state::test_state(dir.path().to_path_buf());
-        let lock = xaga_core::library::acquire_lock(dir.path()).unwrap();
-        let writer =
-            xaga_core::library_writer::LibraryWriter::start(dir.path().to_path_buf(), lock);
+        let lock = xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let writer = xaga_core::library_writer::LibraryWriter::start(
+            LibraryLocation::local(dir.path()),
+            lock,
+        );
         state.library.write().unwrap().writer = Some(writer.clone());
         let (release, pending) = tokio::sync::oneshot::channel();
         *state.embedding_initialization.lock().unwrap() =
@@ -210,7 +125,7 @@ mod library_mode_tests {
         // Close and Quit cannot take over a termination already in progress.
         assert!(!claim_shutdown(&state.shutdown_started));
         assert!(!claim_shutdown(&state.shutdown_started));
-        assert!(xaga_core::library::acquire_lock(dir.path()).is_none());
+        assert!(xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).is_none());
         release.send(()).unwrap();
         assert!(matches!(closing.await, ShutdownReason::Exit));
         assert!(
@@ -218,7 +133,7 @@ mod library_mode_tests {
                 .unwrap()
                 .contains("saved before close")
         );
-        assert!(xaga_core::library::acquire_lock(dir.path()).is_some());
+        assert!(xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).is_some());
     }
 
     #[tokio::test]
@@ -230,13 +145,15 @@ mod library_mode_tests {
             let restart = matches!(reason, ShutdownReason::Restart);
             let path = dir.path().to_path_buf();
             let outcome = finish_library_shutdown(&library, async move {
-                assert!(xaga_core::library::acquire_lock(&path).is_none());
+                assert!(xaga_core::library::acquire_lock(&LibraryLocation::local(&path)).is_none());
                 drop(hold);
                 reason
             })
             .await;
             assert_eq!(matches!(outcome, ShutdownReason::Restart), restart);
-            assert!(xaga_core::library::acquire_lock(dir.path()).is_some());
+            assert!(
+                xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).is_some()
+            );
         }
     }
 
@@ -257,7 +174,7 @@ mod library_mode_tests {
     }
 
     fn seed_version(dir: &std::path::Path, version: &str) {
-        let lock = xaga_core::library::acquire_lock(dir).unwrap();
+        let lock = xaga_core::library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
         xaga_core::library::LibraryManifest::begin_upgrade(dir, version.parse().unwrap(), &lock)
             .unwrap()
             .unwrap()
@@ -266,10 +183,11 @@ mod library_mode_tests {
     }
 
     fn handle_for(dir: &std::path::Path) -> Arc<RwLock<LibraryHandle>> {
-        let (writer, _) = library_writer_for_startup(dir, "0.10".parse().unwrap());
+        let (writer, _) =
+            library_writer_for_startup(&LibraryLocation::local(dir), "0.10".parse().unwrap());
         Arc::new(RwLock::new(LibraryHandle {
             document_indexing: true,
-            path: dir.to_path_buf(),
+            location: LibraryLocation::local(dir),
             writer,
         }))
     }
@@ -299,7 +217,10 @@ mod library_mode_tests {
     #[test]
     fn empty_library_starts_a_writer() {
         let dir = tempfile::tempdir().unwrap();
-        let (writer, error) = library_writer_for_startup(dir.path(), "0.10".parse().unwrap());
+        let (writer, error) = library_writer_for_startup(
+            &LibraryLocation::local(dir.path()),
+            "0.10".parse().unwrap(),
+        );
         assert!(error.is_none());
         assert!(writer.is_some());
         assert!(
@@ -330,14 +251,17 @@ mod library_mode_tests {
             std::fs::read(older.path().join("metadata/library.yaml")).unwrap(),
             before
         );
-        assert!(!xaga_core::library::index_path(older.path()).exists());
+        assert!(!xaga_core::library::index_path(&LibraryLocation::local(older.path())).exists());
     }
 
     #[test]
     fn malformed_metadata_opens_readonly_and_is_returned_for_reporting() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("library.yaml"), "format_version: [broken").unwrap();
-        let (writer, error) = library_writer_for_startup(dir.path(), "0.10".parse().unwrap());
+        let (writer, error) = library_writer_for_startup(
+            &LibraryLocation::local(dir.path()),
+            "0.10".parse().unwrap(),
+        );
         assert!(writer.is_none());
         assert!(error.is_some());
         assert_eq!(
@@ -366,13 +290,13 @@ mod library_mode_tests {
             "writer removed (mode is now read-only)"
         );
         assert!(
-            xaga_core::library::acquire_lock(dir.path()).is_none(),
+            xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).is_none(),
             "flock must remain held while the service still holds its Arc"
         );
 
         drop(service_hold);
         assert!(
-            xaga_core::library::acquire_lock(dir.path()).is_some(),
+            xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).is_some(),
             "successor must win the lock once every holder is gone"
         );
     }
@@ -381,6 +305,7 @@ mod library_mode_tests {
 #[cfg(test)]
 mod retained_command_lock_probe {
     use super::*;
+    use xaga_core::library::LibraryLocation;
 
     #[tokio::test]
     async fn draining_releases_lock_with_a_retained_command_handle() {
@@ -388,8 +313,8 @@ mod retained_command_lock_probe {
         let state = crate::test_app_state::test_state(dir.path().to_path_buf());
         state.library.write().unwrap().writer =
             Some(xaga_core::library_writer::LibraryWriter::start(
-                dir.path().to_path_buf(),
-                xaga_core::library::acquire_lock(dir.path()).unwrap(),
+                LibraryLocation::local(dir.path()),
+                xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
             ));
         let command_handle = crate::commands::require_writer(&state).unwrap();
         shutdown_library(&state, false).await;
@@ -400,7 +325,7 @@ mod retained_command_lock_probe {
             Err(xaga_core::library_writer::WriterError::ShuttingDown)
         ));
         assert!(
-            xaga_core::library::acquire_lock(dir.path()).is_some(),
+            xaga_core::library::acquire_lock(&LibraryLocation::local(dir.path())).is_some(),
             "a successor must acquire the lock after shutdown, even while a command retains its refused writer handle"
         );
         drop(command_handle);

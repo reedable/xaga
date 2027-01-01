@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::atom::FeedHtml;
-use crate::library;
+use crate::library::{self, LibraryLocation};
 use crate::library_writer::LibraryWriter;
 use crate::persistence::feeds::{FeedStateIds, refresh_all_feeds, refresh_saved_feed};
 
@@ -113,7 +113,10 @@ fn save_feed(dir: &Path, bodies: Vec<String>) -> LibraryWriter {
         ),
     )
     .unwrap();
-    LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap())
+    LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    )
 }
 
 fn saved_feed(dir: &Path) -> atom_syndication::Feed {
@@ -308,10 +311,17 @@ async fn a_refresh_after_the_upgrade_adds_no_article_twice() {
     let saved = articles(saved_feed(dir));
     assert_eq!(saved.len(), 2);
 
-    let lock = library::acquire_lock(dir).unwrap();
+    let lock = library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
     let target = library::LibraryVersion::new(0, 37);
     let sanitize = async |feed: FeedHtml| StandIn::Replaces.sanitize_feed(feed);
-    let report = library::upgrade_library(dir, &lock, target, &sanitize, |_| {}).await;
+    let report = library::upgrade_library(
+        &LibraryLocation::local(dir),
+        &lock,
+        target,
+        &sanitize,
+        |_| {},
+    )
+    .await;
     assert!(report.errors.is_empty(), "{report:?}");
     let content = |feed: atom_syndication::Feed| {
         let content = feed.entries()[0].content().unwrap();
@@ -319,7 +329,7 @@ async fn a_refresh_after_the_upgrade_adds_no_article_twice() {
     };
     assert_eq!(content(saved_feed(dir)), "<p>Content safe</p>");
 
-    let writer = LibraryWriter::start(dir.into(), lock);
+    let writer = LibraryWriter::start(LibraryLocation::local(dir), lock);
     refresh(dir, &writer, Refresh::One, StandIn::Replaces)
         .await
         .unwrap();

@@ -7,10 +7,11 @@ include!("../src/lib.rs");
 fn main() {}
 #[cfg(target_os = "macos")]
 fn main() {
+    use tauri::menu::MenuItemKind;
     let mut context = app_context();
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
-        .menu(menus::build)
+        .menu(desktop::menus::build)
         .setup(|app| {
             let ids = [
                 "import_feeds",
@@ -54,7 +55,7 @@ fn main() {
                 assert!(!item.is_enabled()?, "{id} starts unavailable");
             }
             for writable in [false, true, false] {
-                library_menu::update_imports(app.handle(), writable)?;
+                desktop::library_menu::update_imports(app.handle(), writable)?;
                 for (index, id) in ids.iter().enumerate() {
                     let Some(MenuItemKind::MenuItem(control)) = file_menu.get(*id) else {
                         panic!("File menu item missing: {id}");

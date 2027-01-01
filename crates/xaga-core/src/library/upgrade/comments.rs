@@ -258,6 +258,7 @@ fn empty_key(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     fn renamed(raw: &str) -> String {
         match rename_comments(raw).unwrap() {
@@ -383,9 +384,12 @@ mod tests {
         for minor in [18, 20, 27, 34] {
             let dir = tempfile::tempdir().unwrap();
             let root = dir.path();
-            let lock = library::open(root, library::LibraryVersion::new(0, minor))
-                .unwrap()
-                .unwrap();
+            let lock = library::open(
+                &LibraryLocation::local(root),
+                library::LibraryVersion::new(0, minor),
+            )
+            .unwrap()
+            .unwrap();
             let trash = library::trash_dir(root);
             let paper = crate::util::url_hash12("https://example.org/paper");
             std::fs::create_dir_all(library::pdfs_dir(root)).unwrap();
@@ -399,7 +403,7 @@ mod tests {
                 write(path, &article("note: Mine\n", "    note: Passage\n"));
             }
             let report = super::super::upgrade_library(
-                root,
+                &LibraryLocation::local(root),
                 &lock,
                 target(),
                 &async |html| Ok(html),
@@ -424,9 +428,12 @@ mod tests {
     async fn a_skipped_file_is_listed_and_does_not_hold_up_the_upgrade() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let lock = library::open(root, library::LibraryVersion::new(0, 34))
-            .unwrap()
-            .unwrap();
+        let lock = library::open(
+            &LibraryLocation::local(root),
+            library::LibraryVersion::new(0, 34),
+        )
+        .unwrap()
+        .unwrap();
         let conflicting = library::entry_path(root, "conflicting");
         let trashed = library::entry_path(&library::trash_dir(root), "conflicting");
         let other = library::entry_path(root, "other");
@@ -436,9 +443,14 @@ mod tests {
         write(&trashed, &on_annotation);
         write(&other, &article("note: Mine\n", ""));
 
-        let report =
-            super::super::upgrade_library(root, &lock, target(), &async |html| Ok(html), |_| {})
-                .await;
+        let report = super::super::upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target(),
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(report.errors.is_empty(), "{report:?}");
         let mut expected = [&conflicting, &trashed]
             .map(|path| path.strip_prefix(root).unwrap().display().to_string());
@@ -459,7 +471,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let old = library::LibraryVersion::new(0, 34);
-        let lock = library::open(root, old).unwrap().unwrap();
+        let lock = library::open(&LibraryLocation::local(root), old)
+            .unwrap()
+            .unwrap();
         let raw = article("note: Mine\n", "    note: Passage\n");
         let conflicting = article("note: Mine\ncomment: Theirs\n", "");
         let paths = ["first", "second"].map(|id| library::entry_path(root, id));
@@ -472,18 +486,28 @@ mod tests {
             .unwrap()
             .insert((paths[1].clone(), "comment_rename".into()));
 
-        let failed =
-            super::super::upgrade_library(root, &lock, target(), &async |html| Ok(html), |_| {})
-                .await;
+        let failed = super::super::upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target(),
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert_eq!(failed.errors.len(), 1, "{failed:?}");
         assert_eq!(version(root), Some(old));
         assert_eq!(std::fs::read_to_string(&paths[1]).unwrap(), raw);
         let first = std::fs::read_to_string(&paths[0]).unwrap();
         assert!(first.contains("comment: Mine\n") && first.contains("comment: Passage\n"));
 
-        let finished =
-            super::super::upgrade_library(root, &lock, target(), &async |html| Ok(html), |_| {})
-                .await;
+        let finished = super::super::upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            target(),
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(finished.errors.is_empty(), "{finished:?}");
         assert_eq!((finished.converted, finished.skipped.len()), (1, 1));
         for path in &paths {

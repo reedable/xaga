@@ -22,7 +22,7 @@ mod first_launch_tests;
 #[cfg(test)]
 mod library_path_tests {
     use super::*;
-    use xaga_core::library::{self, LibraryManifest, LibraryVersion};
+    use xaga_core::library::{self, LibraryLocation, LibraryManifest, LibraryVersion};
 
     #[test]
     fn first_launch_initializes_a_missing_default_library() {
@@ -33,7 +33,9 @@ mod library_path_tests {
         let path = select_library_path(default.clone(), None).unwrap();
         assert_eq!(path, default);
         let version = LibraryVersion::new(0, 18);
-        let _lock = library::open(&path, version).unwrap().unwrap();
+        let _lock = library::open(&LibraryLocation::local(&path), version)
+            .unwrap()
+            .unwrap();
         let manifest = LibraryManifest::read(&path).unwrap().unwrap();
         assert!(manifest.matches_version(version));
     }
@@ -56,7 +58,8 @@ mod library_path_tests {
         let first = tempfile::tempdir().unwrap();
         let second = tempfile::tempdir().unwrap();
         let version = LibraryVersion::new(0, 21);
-        let (writer, error) = library_writer_for_startup(first.path(), version);
+        let (writer, error) =
+            library_writer_for_startup(&LibraryLocation::local(first.path()), version);
         assert!(error.is_none());
         let writer = writer.unwrap();
         writer.set_document_indexing(version, false).await.unwrap();
@@ -64,7 +67,9 @@ mod library_path_tests {
 
         let default = first.path().to_path_buf();
         let other = select_library_path(default.clone(), second.path().to_str()).unwrap();
-        let _other_lock = library::open(&other, version).unwrap().unwrap();
+        let _other_lock = library::open(&LibraryLocation::local(&other), version)
+            .unwrap()
+            .unwrap();
         assert!(library_document_indexing(&other));
         let previous = select_library_path(default, first.path().to_str()).unwrap();
         assert!(!library_document_indexing(&previous));
@@ -74,16 +79,16 @@ mod library_path_tests {
 /// Library mode is decided independently for each runtime path. Metadata errors
 /// select read-only mode and are returned for the startup UI to report.
 pub(super) fn library_writer_for_startup(
-    path: &Path,
+    location: &xaga_core::library::LibraryLocation,
     version: xaga_core::library::LibraryVersion,
 ) -> (
     Option<xaga_core::library_writer::LibraryWriter>,
     Option<xaga_core::library::LibraryFormatError>,
 ) {
-    match xaga_core::library::open(path, version) {
+    match xaga_core::library::open(location, version) {
         Ok(lock) => (
             lock.map(|lock| {
-                xaga_core::library_writer::LibraryWriter::start(path.to_path_buf(), lock)
+                xaga_core::library_writer::LibraryWriter::start(location.clone(), lock)
             }),
             None,
         ),
@@ -210,7 +215,7 @@ pub(super) fn prepare() -> Startup {
     // Pre-created Arcs shared between .manage() and the .setup() closure.
     let library: Arc<RwLock<LibraryHandle>> = Arc::new(RwLock::new(LibraryHandle {
         document_indexing: true,
-        path: PathBuf::new(),
+        location: xaga_core::library::LibraryLocation::local(PathBuf::new()),
         writer: None,
     }));
     let account_lock: Arc<Mutex<AccountLock>> = Arc::new(Mutex::new(AccountLock::default()));
@@ -380,6 +385,7 @@ pub(super) fn initialize(
     let default_library =
         xaga_core::fs::data_root().ok_or("cannot determine platform data directory")?;
     let lib_path = select_library_path(default_library, settings.library.as_deref())?;
+    let location = xaga_core::library::LibraryLocation::local(&lib_path);
     // Acquire the library lock (or learn we are read-only) BEFORE any command can
     // run, and — if we won it — start the LibraryWriter that takes ownership of the
     // lock. The writer's presence is the single source of truth for the runtime
@@ -387,7 +393,7 @@ pub(super) fn initialize(
     // or remove the writer (`write_ownership`). The restart path drops it
     // (releasing the lock) before spawning the successor.
     let (mut writer, mut metadata_error) = library_writer_for_startup(
-        &lib_path,
+        &location,
         xaga_core::library::LibraryVersion::new(
             app.package_info().version.major,
             app.package_info().version.minor,
@@ -446,7 +452,7 @@ pub(super) fn initialize(
     }
     *setup_library.write().unwrap() = LibraryHandle {
         document_indexing,
-        path: lib_path.clone(),
+        location,
         writer,
     };
 
@@ -495,9 +501,9 @@ pub(super) fn initialize(
     let font_size = settings.html_reader_font_size.unwrap_or(16.0);
     let line_height = settings.html_reader_line_height.unwrap_or(1.75);
     let show_sidebar = settings.show_sidebar.unwrap_or(true);
-    library_menu::update_imports(app.handle(), service_lock.is_some())?;
+    desktop::library_menu::update_imports(app.handle(), service_lock.is_some())?;
     if status.open_blocked {
-        library_menu::disable_when_library_cannot_open(app.handle())?;
+        desktop::library_menu::disable_when_library_cannot_open(app.handle())?;
     }
     // Announce the mode to any already-loaded frontend; late-loading frontends
     // read it via the `is_library_read_only` command instead. Later changes come
@@ -558,7 +564,7 @@ pub(super) fn initialize(
         let _ = main.show();
     }
 
-    favorites_menu::set_visible(app.handle(), document_indexing)?;
+    desktop::favorites_menu::set_visible(app.handle(), document_indexing)?;
     start_document_indexing(app.handle(), settings_path);
 
     // Logging is installed in every build so recovery and startup diagnostics are captured.
@@ -906,11 +912,9 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
             return;
         };
 
-        match EmbeddingService::start_with_model(lib_path.clone(), service_writer.unwrap(), model)
-            .await
-        {
+        match EmbeddingService::start_with_model(service_writer.unwrap(), model).await {
             Ok(svc) => {
-                let build = svc.unfinished_build(&lib_path).await;
+                let build = svc.unfinished_build(&state.library_location()).await;
                 *state.embedding_query_model.lock().unwrap() = Some(svc.embedder());
                 forward_service_events(&app_handle, &svc);
                 let recovery = svc.enqueue_recovery(lib_path.clone(), build);

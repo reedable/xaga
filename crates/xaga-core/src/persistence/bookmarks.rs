@@ -483,7 +483,7 @@ pub async fn export_articles(
             std::io::Error::other("article files could not be read").into()
         });
     }
-    tokio::fs::write(dest_path, render(&bookmarks).as_bytes()).await?;
+    crate::fs::write_export(dest_path, render(&bookmarks).as_bytes()).await?;
     if complete {
         Ok(())
     } else {
@@ -494,13 +494,14 @@ pub async fn export_articles(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn a_failed_import_logs_the_failure_without_naming_the_bookmark() {
         crate::test_log::record();
         let dir = tempfile::tempdir().unwrap();
-        let lock = crate::library::acquire_lock(dir.path()).unwrap();
-        let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
         // A file in place of the folder makes the write fail.
         let folder = crate::library::entry_path(dir.path(), "0123456789ab");
         std::fs::write(folder.parent().unwrap(), "").unwrap();
@@ -528,8 +529,8 @@ mod tests {
     #[tokio::test]
     async fn skips_addresses_that_are_not_web_pages() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = crate::library::acquire_lock(dir.path()).unwrap();
-        let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
         let result = import_bookmarks(
             &writer,
             "<DL>
@@ -551,8 +552,8 @@ mod tests {
     #[tokio::test]
     async fn imports_only_the_colors_in_the_file() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = crate::library::acquire_lock(dir.path()).unwrap();
-        let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
         let html = "<DL><DT><A HREF='https://example.org/plain'>Plain</A><DT><A HREF='https://example.org/green' COLOR='green'>Green</A></DL>";
         let result = import_bookmarks(&writer, html).await.unwrap();
         assert_eq!(result.added.len(), 2);
@@ -588,8 +589,8 @@ mod tests {
         std::fs::write(&path, original).unwrap();
         let before = read_article(dir.path(), &id).await.unwrap();
         assert_eq!(before.annotations.len(), 1);
-        let lock = crate::library::acquire_lock(dir.path()).unwrap();
-        let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
 
         let result = import_bookmarks(
             &writer,
@@ -630,8 +631,8 @@ mod tests {
     impl Library {
         fn open() -> Self {
             let dir = tempfile::tempdir().unwrap();
-            let lock = crate::library::acquire_lock(dir.path()).unwrap();
-            let writer = LibraryWriter::start(dir.path().to_owned(), lock);
+            let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+            let writer = LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
             Self { dir, writer }
         }
 
@@ -690,9 +691,10 @@ mod tests {
         /// Indexes the article with these Tags, which is how a rename or merge finds it.
         async fn index(&self, url: &str, tag_ids: &[&String]) -> crate::embeddings::EmbeddingsDb {
             let entry = self.entry(url).await;
-            let db = crate::embeddings::EmbeddingsDb::open(self.dir.path())
-                .await
-                .unwrap();
+            let db =
+                crate::embeddings::EmbeddingsDb::open(&LibraryLocation::local(self.dir.path()))
+                    .await
+                    .unwrap();
             let ids = tag_ids.iter().map(|id| (*id).clone()).collect();
             let row = crate::embeddings::EmbeddingEntry::from_entry(&entry, "", None, ids);
             db.upsert(row).await.unwrap();
@@ -1318,7 +1320,9 @@ mod tests {
         assert_eq!(first.added[1].imported_at, date);
 
         // The index gets the dates from new rows, and from the saved files for old ones.
-        let db = EmbeddingsDb::open(dir).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+            .await
+            .unwrap();
         let index = async |entries: &[Entry]| {
             for entry in entries {
                 let row = crate::embeddings::EmbeddingEntry::from_entry(entry, "", None, vec![]);

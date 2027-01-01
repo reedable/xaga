@@ -188,7 +188,7 @@ impl Drop for ModelLoaderLifetime {
         let label = self.label.clone();
         let _ = self.app.run_on_main_thread(move || {
             #[cfg(target_os = "macos")]
-            crate::model_download_native::cancel(&id);
+            crate::webkit::model_download_native::cancel(&id);
             if let Some(window) = app.get_webview_window(&label) {
                 let _ = window.destroy();
             }
@@ -589,7 +589,7 @@ async fn load_one(
                 }
                 if keep_open && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                     // A finished page can change what Back and Forward reach.
-                    crate::history_navigation::refresh(&page_app);
+                    crate::desktop::history_navigation::refresh(&page_app);
                 }
                 if !is_model && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                     let url = serde_json::to_string(payload.url().as_str()).unwrap_or_default();
@@ -627,7 +627,7 @@ async fn load_one(
                     builder = builder.disable_javascript();
                 }
                 if !is_model {
-                    crate::article_loader_bridge::install(
+                    crate::webkit::article_loader_bridge::install(
                         &configuration,
                         build_app.clone(),
                         build_label.clone(),
@@ -677,7 +677,7 @@ async fn load_one(
                     sessions.remove(&build_label);
                     #[cfg(target_os = "macos")]
                     if is_model {
-                        crate::model_download_native::cancel(&destroyed_native_id);
+                        crate::webkit::model_download_native::cancel(&destroyed_native_id);
                     }
                     download_cleanup.cancel();
                     if identifier.is_some() {
@@ -692,7 +692,7 @@ async fn load_one(
             });
             if is_model {
                 #[cfg(target_os = "macos")]
-                crate::model_download_native::start(
+                crate::webkit::model_download_native::start(
                     &window,
                     native_id.clone(),
                     native_url,
@@ -715,7 +715,7 @@ async fn load_one(
             Err(error) => return build(Err(error)),
         };
         #[cfg(target_os = "macos")]
-        crate::loader_image_policy::configure_article_loader(
+        crate::webkit::loader_image_policy::configure_article_loader(
             identifier,
             remote_images_allowed,
             indexed_db_allowed || is_model,
@@ -904,7 +904,7 @@ async fn wait_for_refused_redirect(cap: Option<&RedirectCap>) {
 
 fn evaluate_capture_script(window: &tauri::WebviewWindow, script: &str) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
-    return crate::article_loader_bridge::evaluate(window, script);
+    return crate::webkit::article_loader_bridge::evaluate(window, script);
     #[cfg(not(target_os = "macos"))]
     window.eval(script)
 }

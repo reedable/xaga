@@ -34,6 +34,15 @@ See [persisted entity identity](persisted_entity_identity.md).
 `.xaga/embeddings.building` exists only while a build of the whole index is unfinished. See
 [unfinished builds](../runtime/crash_consistency.md#unfinished-builds).
 
+## Library location
+
+A `LibraryLocation` holds the library's root directory and its internal directory, which
+contains the lock, the index, the deleted index, and the record of an unfinished build.
+`LibraryLocation::local` puts the internal directory at `.xaga/` in the root, and every
+library uses it. Functions that open, lock, or index a library take the location and find
+those files only through its internal directory. Functions that need only library files
+take the root path.
+
 ## Entry location contract
 
 The `library` API must provide the complete ordered collection of Entry scan
@@ -185,7 +194,7 @@ ordering and recovery.
 
 ## Backup and upgrade
 
-The app creates the compressed archive beside the library under the exclusive
+The app creates the compressed archive in the folder that the user chooses, under the exclusive
 library lock before conversion. It preserves the directory structure under one
 root named for the library, its recorded version, and the local timestamp.
 It excludes `.xaga/`, symbolic links, special files, and unreadable files.
@@ -193,7 +202,7 @@ A temporary file buffers one source file at a time so a read failure can be
 skipped before its tar entry is written.
 
 The writer creates a new `.tgz.wip` file, syncs the completed contents, renames
-it without replacing an existing `.tgz`, and syncs the parent directory.
+it without replacing an existing `.tgz`, and syncs the chosen folder.
 On failure or interruption, any remaining work file stays in place. Backup
 failure prevents conversion from starting.
 

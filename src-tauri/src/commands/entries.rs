@@ -394,6 +394,7 @@ pub async fn read_article_authors(
 #[cfg(test)]
 mod mark_read_tests {
     use std::sync::Mutex;
+    use xaga_core::library::LibraryLocation;
 
     use super::*;
 
@@ -416,8 +417,8 @@ mod mark_read_tests {
         let mut handle = state.library.write().unwrap();
         handle.document_indexing = false;
         handle.writer = Some(xaga_core::library_writer::LibraryWriter::start(
-            library.into(),
-            xaga_core::library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            xaga_core::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         ));
         drop(handle);
         state

@@ -51,8 +51,8 @@ leaves the error summary available, and the dialog reports that no recent
 record is available. Read responses carry a revision so an earlier response
 cannot replace newer history or selection.
 
-The native window uses the shared UI proxy and WebKit configuration before
-construction. The trusted command policy permits the local console alongside
+`src-tauri/src/desktop/error_console_window.rs` opens the window. It applies the
+shared UI proxy and WebKit configuration before construction. The trusted command policy permits the local console alongside
 Main and Settings; remote loader windows cannot retain, read, or open console
 history. Session diagnostics remain available when library compatibility
 blocks ordinary library commands. Network enforcement limits remain those

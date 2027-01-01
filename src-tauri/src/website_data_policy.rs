@@ -19,8 +19,9 @@ mod native {
 
     use super::MainStoreOpen;
     use crate::{
-        article_loader::domain_store_id, error::AppError, website_data,
-        webview_policy::MAIN_STORE_ID,
+        article_loader::domain_store_id,
+        error::AppError,
+        webkit::{website_data, webview_policy::MAIN_STORE_ID},
     };
 
     const CLEAR_TIMEOUT: Duration = Duration::from_secs(30);
@@ -135,7 +136,9 @@ pub(crate) async fn clear(_app: &AppHandle) -> Result<(), AppError> {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use crate::website_data::{finish_clear_at_launch, finish_removing, request_clear_at_launch};
+    use crate::webkit::website_data::{
+        finish_clear_at_launch, finish_removing, request_clear_at_launch,
+    };
 
     #[test]
     fn a_requested_clear_keeps_other_folders_and_retries_after_a_failure() {
@@ -152,7 +155,8 @@ mod tests {
             std::fs::create_dir_all(directory).unwrap();
             std::fs::write(directory.join("record"), "example.org").unwrap();
         }
-        let finish = || finish_clear_at_launch(&webkit, crate::webview_policy::MAIN_STORE_ID);
+        let finish =
+            || finish_clear_at_launch(&webkit, crate::webkit::webview_policy::MAIN_STORE_ID);
 
         // An ordinary launch keeps every store.
         finish().unwrap();

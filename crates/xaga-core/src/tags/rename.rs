@@ -118,12 +118,12 @@ async fn batch(
 
 async fn run(writer: &LibraryWriter, id: &str) -> Result<(), WriterError> {
     // Missing index assignments are outside the rename; recovery may register their old labels anew.
-    let db = if tokio::fs::try_exists(crate::library::index_path(writer.library_dir()))
+    let db = if crate::fs::try_exists(crate::library::index_path(writer.location()))
         .await
         .map_err(TagsError::from)?
     {
         Some(
-            crate::embeddings::EmbeddingsDb::open_readonly(writer.library_dir())
+            crate::embeddings::EmbeddingsDb::open_readonly(writer.location())
                 .await
                 .map_err(|error| TagsError::Invalid(error.to_string()))?,
         )
@@ -204,6 +204,7 @@ async fn run(writer: &LibraryWriter, id: &str) -> Result<(), WriterError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::library_writer::Tier;
     use crate::persistence::entries;
     use std::{path::Path, time::Instant};
@@ -214,7 +215,10 @@ mod tests {
         std::fs::write(path, format!("---\nsource: https://example.org/{id}\ntitle: Saved\ncustom: retained\ncolor: blue\ntags: [{names}]\n---\n\nExact **body**\n")).unwrap();
     }
     fn writer(dir: &Path) -> LibraryWriter {
-        LibraryWriter::start(dir.into(), crate::library::acquire_lock(dir).unwrap())
+        LibraryWriter::start(
+            LibraryLocation::local(dir),
+            crate::library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+        )
     }
     async fn finish(
         writer: &LibraryWriter,
@@ -266,9 +270,12 @@ mod tests {
             .await
             .unwrap();
         let id = registry.tags[0].id.clone();
-        let db = crate::embeddings::EmbeddingsDb::open_writer(dir.path(), &writer.lock())
-            .await
-            .unwrap();
+        let db = crate::embeddings::EmbeddingsDb::open_writer(
+            &LibraryLocation::local(dir.path()),
+            &writer.lock(),
+        )
+        .await
+        .unwrap();
         let article = crate::persistence::articles::read_article(dir.path(), "article")
             .await
             .unwrap();
@@ -389,9 +396,12 @@ mod tests {
         reopened.resume_tag_renames().await.unwrap();
         reopened.resume_tag_renames().await.unwrap();
         finish(&reopened, &updates).await;
-        let db = crate::embeddings::EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
-            .await
-            .unwrap();
+        let db = crate::embeddings::EmbeddingsDb::open_writer(
+            &LibraryLocation::local(dir.path()),
+            &reopened.lock(),
+        )
+        .await
+        .unwrap();
         recover(&reopened, &db).await;
         assert_eq!(
             entries::read_entry_tags(dir.path(), "a").await.unwrap(),
@@ -410,9 +420,12 @@ mod tests {
         entry(dir.path(), "good", "Old");
         let writer = writer(dir.path());
         let tag = writer.create_tag("Old".into()).await.unwrap().tag;
-        let db = crate::embeddings::EmbeddingsDb::open_writer(dir.path(), &writer.lock())
-            .await
-            .unwrap();
+        let db = crate::embeddings::EmbeddingsDb::open_writer(
+            &LibraryLocation::local(dir.path()),
+            &writer.lock(),
+        )
+        .await
+        .unwrap();
         let mut article = crate::persistence::articles::read_article(dir.path(), "good")
             .await
             .unwrap();
@@ -477,9 +490,12 @@ mod tests {
             .await
             .unwrap();
         let id = registry.tags[0].id.clone();
-        let db = crate::embeddings::EmbeddingsDb::open_writer(dir.path(), &writer.lock())
-            .await
-            .unwrap();
+        let db = crate::embeddings::EmbeddingsDb::open_writer(
+            &LibraryLocation::local(dir.path()),
+            &writer.lock(),
+        )
+        .await
+        .unwrap();
         let mut article = crate::persistence::articles::read_article(dir.path(), "known-0")
             .await
             .unwrap();
@@ -568,9 +584,12 @@ mod tests {
         entry(dir.path(), "article", "First");
         let writer = writer(dir.path());
         let tag = writer.create_tag("First".into()).await.unwrap().tag;
-        let db = crate::embeddings::EmbeddingsDb::open_writer(dir.path(), &writer.lock())
-            .await
-            .unwrap();
+        let db = crate::embeddings::EmbeddingsDb::open_writer(
+            &LibraryLocation::local(dir.path()),
+            &writer.lock(),
+        )
+        .await
+        .unwrap();
         let article = crate::persistence::articles::read_article(dir.path(), "article")
             .await
             .unwrap();
@@ -630,9 +649,12 @@ mod tests {
                 .iter()
                 .find(|tag| tag.name == "Other")
                 .unwrap();
-            let db = crate::embeddings::EmbeddingsDb::open_writer(dir.path(), &writer.lock())
-                .await
-                .unwrap();
+            let db = crate::embeddings::EmbeddingsDb::open_writer(
+                &LibraryLocation::local(dir.path()),
+                &writer.lock(),
+            )
+            .await
+            .unwrap();
             let mut article =
                 crate::persistence::articles::read_article(dir.path(), "entry-000000")
                     .await

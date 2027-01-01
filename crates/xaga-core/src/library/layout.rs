@@ -48,12 +48,16 @@ fn relocate(dir: &Path, old: &str, new: &Path) -> Result<(), super::upgrade::Err
     Ok(())
 }
 
-pub(super) fn convert(dir: &Path, _lock: &FileLock) -> Result<(), super::upgrade::Error> {
+pub(super) fn convert(
+    location: &super::LibraryLocation,
+    _lock: &FileLock,
+) -> Result<(), super::upgrade::Error> {
+    let dir = location.root();
     relocate(dir, "feeds", &super::feeds_dir(dir))?;
     relocate(dir, "favicons", &super::favicons_dir(dir))?;
     relocate(dir, "tags.yaml", &super::tags_path(dir))?;
     relocate(dir, "pins.yaml", &super::legacy_favorites_path(dir))?;
-    relocate(dir, "embeddings.lance", &super::index_path(dir))?;
+    relocate(dir, "embeddings.lance", &super::index_path(location))?;
     // Relocate the journal last. Both locations are recognized on retry, but
     // simultaneous manifests are refused by LibraryManifest::read.
     relocate(dir, "library.yaml", &super::metadata_manifest_path(dir))?;
@@ -138,7 +142,7 @@ fn rewrite_favicon(path: &Path, lock: &FileLock) -> Result<bool, super::upgrade:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::{self, LibraryManifest, LibraryVersion};
+    use crate::library::{self, LibraryLocation, LibraryManifest, LibraryVersion};
 
     fn legacy(dir: &Path) {
         fs::write(dir.join("library.yaml"), "format_version: '0.16'\n").unwrap();
@@ -161,9 +165,9 @@ mod tests {
         let original = fs::read_to_string(library::entry_path(dir.path(), "e")).unwrap();
         let favorites = fs::read(dir.path().join("pins.yaml")).unwrap();
         let tags = fs::read(dir.path().join("tags.yaml")).unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let report = library::upgrade_library(
-            dir.path(),
+            &LibraryLocation::local(dir.path()),
             &lock,
             LibraryVersion::new(0, 17),
             &async |html| Ok(html),
@@ -181,7 +185,10 @@ mod tests {
         assert!(!dir.path().join("pins.yaml").exists());
         assert!(!dir.path().join("tags.yaml").exists());
         assert_eq!(
-            fs::read_to_string(library::index_path(dir.path()).join("retained")).unwrap(),
+            fs::read_to_string(
+                library::index_path(&LibraryLocation::local(dir.path())).join("retained")
+            )
+            .unwrap(),
             "database bytes"
         );
         assert_eq!(
@@ -199,11 +206,14 @@ mod tests {
         assert_eq!(unrelated(&saved), unrelated(&original));
         drop(lock);
         fs::remove_dir_all(dir.path().join(".xaga")).unwrap();
-        let reopened = library::open(dir.path(), LibraryVersion::new(0, 17))
-            .unwrap()
-            .unwrap();
+        let reopened = library::open(
+            &LibraryLocation::local(dir.path()),
+            LibraryVersion::new(0, 17),
+        )
+        .unwrap()
+        .unwrap();
         assert!(
-            library::index_path(dir.path())
+            library::index_path(&LibraryLocation::local(dir.path()))
                 .try_exists()
                 .is_ok_and(|exists| !exists)
         );
@@ -213,12 +223,15 @@ mod tests {
                 .unwrap()
                 .matches_version(LibraryVersion::new(0, 17))
         );
-        assert!(library::acquire_lock(dir.path()).is_none());
-        let db = crate::embeddings::EmbeddingsDb::open_writer(dir.path(), &reopened)
-            .await
-            .unwrap();
+        assert!(library::acquire_lock(&LibraryLocation::local(dir.path())).is_none());
+        let db = crate::embeddings::EmbeddingsDb::open_writer(
+            &LibraryLocation::local(dir.path()),
+            &reopened,
+        )
+        .await
+        .unwrap();
         assert_eq!(db.count().await.unwrap(), 0);
-        assert!(library::index_path(dir.path()).is_dir());
+        assert!(library::index_path(&LibraryLocation::local(dir.path())).is_dir());
         assert_eq!(
             fs::read_to_string(library::entry_path(dir.path(), "e")).unwrap(),
             saved
@@ -231,16 +244,21 @@ mod tests {
     async fn partial_move_retries_and_conflicts_preserve_both_copies() {
         let dir = tempfile::tempdir().unwrap();
         legacy(dir.path());
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let target = LibraryVersion::new(0, 17);
         let moved = library::feeds_dir(dir.path());
         super::super::upgrade::faults()
             .lock()
             .unwrap()
             .insert((moved, "layout_relocated".into()));
-        let report =
-            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
-                .await;
+        let report = library::upgrade_library(
+            &LibraryLocation::local(dir.path()),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(!report.errors.is_empty());
         assert!(upgrade_required(dir.path()));
         assert_eq!(
@@ -252,9 +270,14 @@ mod tests {
         );
         fs::create_dir_all(library::favicons_dir(dir.path())).unwrap();
         fs::write(library::favicon_path(dir.path(), "conflict"), "retain").unwrap();
-        let report =
-            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
-                .await;
+        let report = library::upgrade_library(
+            &LibraryLocation::local(dir.path()),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(!report.errors.is_empty());
         assert_eq!(
             fs::read_to_string(dir.path().join("favicons/icon")).unwrap(),
@@ -265,9 +288,14 @@ mod tests {
             "retain"
         );
         fs::remove_dir_all(library::favicons_dir(dir.path())).unwrap();
-        let report =
-            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
-                .await;
+        let report = library::upgrade_library(
+            &LibraryLocation::local(dir.path()),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
     }
 
@@ -277,20 +305,21 @@ mod tests {
         legacy(dir.path());
         let root = dir.path().join("xaga.lock");
         let old = FileLock::try_acquire(root.clone()).unwrap();
-        assert!(library::acquire_lock(dir.path()).is_none());
+        assert!(library::acquire_lock(&LibraryLocation::local(dir.path())).is_none());
         assert!(!dir.path().join(".xaga").exists());
         drop(old);
-        let transition = library::acquire_lock(dir.path()).unwrap();
+        let transition = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         assert!(FileLock::try_acquire(root).is_none());
         assert!(FileLock::try_acquire(dir.path().join(".xaga/xaga.lock")).is_none());
         drop(transition);
-        assert!(library::acquire_lock(dir.path()).is_some());
+        assert!(library::acquire_lock(&LibraryLocation::local(dir.path())).is_some());
     }
 }
 
 #[cfg(test)]
 mod database_tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{
         embeddings::{EmbeddingsDb, db::EmbeddingEntry},
         library::{self, LibraryVersion},
@@ -300,8 +329,10 @@ mod database_tests {
     async fn relocating_a_real_database_preserves_vectors_and_rows() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("library.yaml"), "format_version: '0.16'\n").unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
-        let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &lock)
+            .await
+            .unwrap();
         let (fm, body) = crate::md::parse_document(
             "---\nsource: https://example.com/\ntitle: Saved article\n---\n\nSaved body.\n",
         )
@@ -318,12 +349,12 @@ mod database_tests {
         let before = db.find_entry_by_id("e").await.unwrap().unwrap();
         drop(db);
         fs::rename(
-            library::index_path(dir.path()),
+            library::index_path(&LibraryLocation::local(dir.path())),
             dir.path().join("embeddings.lance"),
         )
         .unwrap();
         let report = library::upgrade_library(
-            dir.path(),
+            &LibraryLocation::local(dir.path()),
             &lock,
             LibraryVersion::new(0, 17),
             &async |html| Ok(html),
@@ -331,7 +362,9 @@ mod database_tests {
         )
         .await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
-        let db = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let after = db.find_entry_by_id("e").await.unwrap().unwrap();
         assert_eq!(after.title, before.title);
         assert_eq!(after.checksum, before.checksum);
@@ -342,23 +375,33 @@ mod database_tests {
     async fn interruption_after_manifest_relocation_retains_source_and_resumes() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("library.yaml"), "format_version: '0.16'\n").unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let target = LibraryVersion::new(0, 17);
         super::super::upgrade::faults().lock().unwrap().insert((
             library::metadata_manifest_path(dir.path()),
             "layout_relocated".into(),
         ));
-        let report =
-            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
-                .await;
+        let report = library::upgrade_library(
+            &LibraryLocation::local(dir.path()),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(!report.errors.is_empty());
         let manifest = library::LibraryManifest::read(dir.path()).unwrap().unwrap();
         assert_eq!(manifest.format_version(), Some(LibraryVersion::new(0, 16)));
         assert_eq!(manifest.migration_target(), Some(target));
         assert!(upgrade_required(dir.path()));
-        let report =
-            library::upgrade_library(dir.path(), &lock, target, &async |html| Ok(html), |_| {})
-                .await;
+        let report = library::upgrade_library(
+            &LibraryLocation::local(dir.path()),
+            &lock,
+            target,
+            &async |html| Ok(html),
+            |_| {},
+        )
+        .await;
         assert!(report.errors.is_empty(), "{:?}", report.errors);
         assert!(!upgrade_required(dir.path()));
     }

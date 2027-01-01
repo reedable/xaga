@@ -2,6 +2,7 @@
 //! Uses only temporary library data and a controlled fixture proxy.
 #![allow(dead_code, unused_imports)]
 include!("../src/lib.rs");
+use xaga_core::library::LibraryLocation;
 #[path = "support/app_state.rs"]
 mod app_state;
 
@@ -54,8 +55,8 @@ fn main() {
     let mut state = app_state::test_state(library.path().into());
     state.network_proxy_port = port;
     state.library.write().unwrap().writer = Some(xaga_core::library_writer::LibraryWriter::start(
-        library.path().into(),
-        xaga_core::library::acquire_lock(library.path()).unwrap(),
+        LibraryLocation::local(library.path()),
+        xaga_core::library::acquire_lock(&LibraryLocation::local(library.path())).unwrap(),
     ));
     let settings_only = std::env::var_os("XAGA_TEST_FEED_SETTINGS_ONLY").is_some();
     let mut context = app_context();

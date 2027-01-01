@@ -95,6 +95,7 @@ fn index_error(error: crate::embeddings::EmbeddingsError) -> WriterError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{
         embeddings::EmbeddingEntry,
         persistence::{articles, entries},
@@ -109,7 +110,10 @@ mod tests {
         std::fs::write(path, format!("---\nsource: https://example.org/{id}\ntitle: Saved\ncustom: retained\nis_unread: true\ncolor: blue\ntags: [{names}]\n---\n\nExact **body**\n")).unwrap();
     }
     fn writer(dir: &Path) -> LibraryWriter {
-        LibraryWriter::start(dir.into(), crate::library::acquire_lock(dir).unwrap())
+        LibraryWriter::start(
+            LibraryLocation::local(dir),
+            crate::library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+        )
     }
     async fn fixture(
         source_wins: bool,
@@ -125,7 +129,7 @@ mod tests {
         let source = writer.create_tag("Research".into()).await.unwrap().tag.id;
         let destination = writer.create_tag("Work".into()).await.unwrap().tag.id;
         writer.create_tag("Other".into()).await.unwrap();
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         let mut rows = Vec::new();
@@ -383,7 +387,7 @@ mod tests {
         drop(db);
         drop(writer);
         let reopened = self::writer(dir.path());
-        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &reopened.lock())
             .await
             .unwrap();
         recover(&reopened, &db).await;
@@ -594,7 +598,7 @@ mod tests {
         drop(db);
         drop(original);
         let reopened = writer(dir.path());
-        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &reopened.lock())
             .await
             .unwrap();
         conversion::resume(&reopened, &db).await.unwrap();
@@ -626,7 +630,7 @@ mod tests {
         drop(db);
         drop(original);
         let reopened = writer(dir.path());
-        let db = EmbeddingsDb::open_writer(dir.path(), &reopened.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &reopened.lock())
             .await
             .unwrap();
         conversion::resume(&reopened, &db).await.unwrap();
@@ -760,7 +764,7 @@ mod tests {
         let writer = writer(dir.path());
         let source = writer.create_tag("Research".into()).await.unwrap().tag.id;
         let destination = writer.create_tag("Work".into()).await.unwrap().tag.id;
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         entry(dir.path(), "template", "Research");

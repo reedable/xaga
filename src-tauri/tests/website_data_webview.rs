@@ -6,11 +6,11 @@
 //! are touched.
 
 #[cfg(target_os = "macos")]
-#[path = "../src/website_data.rs"]
+#[path = "../src/webkit/website_data.rs"]
 mod website_data;
 #[cfg(target_os = "macos")]
 #[allow(dead_code)]
-#[path = "../src/webview_policy.rs"]
+#[path = "../src/webkit/webview_policy.rs"]
 mod webview_policy;
 
 #[cfg(not(target_os = "macos"))]

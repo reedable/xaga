@@ -128,6 +128,7 @@ pub(crate) async fn export_feeds(state: &AppState, file_path: &Path) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use xaga_core::library::LibraryLocation;
     use xaga_core::{library, library_writer::LibraryWriter};
 
     /// The test state's proxy refuses connections, so a feed with a valid address is
@@ -137,7 +138,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path();
         let state = crate::test_app_state::test_state(path.into());
-        let writer = LibraryWriter::start(path.into(), library::acquire_lock(path).unwrap());
+        let writer = LibraryWriter::start(
+            LibraryLocation::local(path),
+            library::acquire_lock(&LibraryLocation::local(path)).unwrap(),
+        );
         state.library.write().unwrap().writer = Some(writer.clone());
         let file = path.join("feeds.opml");
         std::fs::write(
@@ -177,7 +181,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path();
         let state = crate::test_app_state::test_state(path.into());
-        let writer = LibraryWriter::start(path.into(), library::acquire_lock(path).unwrap());
+        let writer = LibraryWriter::start(
+            LibraryLocation::local(path),
+            library::acquire_lock(&LibraryLocation::local(path)).unwrap(),
+        );
         state.library.write().unwrap().writer = Some(writer.clone());
         let file = path.join("feeds.opml");
         std::fs::write(

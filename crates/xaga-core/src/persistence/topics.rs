@@ -171,7 +171,7 @@ pub async fn read_topic_with_writer(
 ) -> Result<Topic, TopicsError> {
     validate_lookup(id)?;
     let path = crate::library::topic_path(library_dir, id);
-    if !tokio::fs::try_exists(&path).await? {
+    if !crate::fs::try_exists(&path).await? {
         return Err(TopicsError::NotFound);
     }
     let raw = super::identity::read_markdown(&path, writer, super::identity::Record::Topic)
@@ -198,7 +198,7 @@ pub(crate) async fn read_topic_entities(
 ) -> Result<Vec<crate::types::Reference>, TopicsError> {
     validate_lookup(id)?;
     let path = crate::library::topic_path(library_dir, id);
-    if !tokio::fs::try_exists(&path).await? {
+    if !crate::fs::try_exists(&path).await? {
         return Err(TopicsError::NotFound);
     }
     let raw = crate::fs::read_md_capped(&path).await?;
@@ -214,13 +214,13 @@ pub(crate) async fn delete_topic(
 ) -> Result<(), TopicsError> {
     validate_lookup(id)?;
     let path = crate::library::topic_path(library_dir, id);
-    if !tokio::fs::try_exists(&path).await? {
+    if !crate::fs::try_exists(&path).await? {
         return Err(TopicsError::NotFound);
     }
     let raw = crate::fs::read_md_capped(&path).await?;
     crate::md::parse_indexed(&raw, &path)?;
     token.ensure_owned()?;
-    tokio::fs::remove_file(&path).await?;
+    crate::fs::remove_file_async(&path).await?;
     Ok(())
 }
 

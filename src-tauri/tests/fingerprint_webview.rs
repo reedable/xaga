@@ -1,7 +1,7 @@
 //! Compare page-visible values before and after capture isolation, with Safari
 //! as a reference. No public endpoints or user data.
 #[cfg(target_os = "macos")]
-#[path = "../src/article_loader_bridge.rs"]
+#[path = "../src/webkit/article_loader_bridge.rs"]
 #[allow(dead_code)]
 mod article_loader_bridge;
 #[cfg(target_os = "macos")]
@@ -9,7 +9,7 @@ mod article_loader_bridge;
 #[allow(dead_code)]
 mod command_policy;
 #[cfg(target_os = "macos")]
-#[path = "../src/webview_policy.rs"]
+#[path = "../src/webkit/webview_policy.rs"]
 #[allow(dead_code)]
 mod webview_policy;
 #[cfg(not(target_os = "macos"))]

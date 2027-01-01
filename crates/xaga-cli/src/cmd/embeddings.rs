@@ -5,7 +5,7 @@ use std::time::Instant;
 use clap::{Args, Subcommand};
 use xaga_core::embeddings::{EmbeddingsDb, load_default_embedder};
 use xaga_core::fs::FileLock;
-use xaga_core::library;
+use xaga_core::library::{self, LibraryLocation};
 use xaga_core::recovery;
 
 use crate::die;
@@ -60,8 +60,8 @@ pub enum EmbeddingsCommand {
 ///
 /// The returned `FileLock` must be kept alive for the duration of the write
 /// operation — dropping it releases the lock.
-fn require_write_lock(data_dir: &Path) -> FileLock {
-    library::acquire_lock(data_dir).unwrap_or_else(|| {
+fn require_write_lock(location: &LibraryLocation) -> FileLock {
+    library::acquire_lock(location).unwrap_or_else(|| {
         eprintln!("error: the Xaga UI is running against this library.");
         eprintln!("       Stop the UI before running write commands.");
         std::process::exit(1);
@@ -69,8 +69,9 @@ fn require_write_lock(data_dir: &Path) -> FileLock {
 }
 
 pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
+    let location = LibraryLocation::local(data_dir);
     match cmd {
-        EmbeddingsCommand::Status => match EmbeddingsDb::open_readonly(data_dir).await {
+        EmbeddingsCommand::Status => match EmbeddingsDb::open_readonly(&location).await {
             Ok(db) => match db.get_embedding_status().await {
                 Ok(rows) => {
                     let total: usize = rows.iter().map(|r| r.total).sum();
@@ -94,7 +95,7 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
             Err(e) => die(e),
         },
 
-        EmbeddingsCommand::List => match EmbeddingsDb::open_readonly(data_dir).await {
+        EmbeddingsCommand::List => match EmbeddingsDb::open_readonly(&location).await {
             Ok(db) => match db.list().await {
                 Ok(docs) if docs.is_empty() => println!("No documents embedded yet."),
                 Ok(docs) => {
@@ -109,7 +110,7 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
         },
 
         EmbeddingsCommand::Embed { path } => {
-            let _lock = require_write_lock(data_dir);
+            let _lock = require_write_lock(&location);
             let t0 = Instant::now();
             let embedder = make_embedder().await;
             println!("device:       {}", embedder.device_label());
@@ -136,15 +137,15 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
         }
 
         EmbeddingsCommand::Recover => {
-            let _lock = require_write_lock(data_dir);
+            let _lock = require_write_lock(&location);
 
-            let db = match EmbeddingsDb::open_writer(data_dir, &_lock).await {
+            let db = match EmbeddingsDb::open_writer(&location, &_lock).await {
                 Ok(db) => db,
                 Err(e) => die(e),
             };
 
             let embedder = make_embedder().await;
-            let writer = xaga_core::library_writer::LibraryWriter::start(data_dir.into(), _lock);
+            let writer = xaga_core::library_writer::LibraryWriter::start(location, _lock);
             let report = recovery::inline::recover_library(data_dir, &embedder, &db, &writer).await;
             writer.shutdown().await;
 
@@ -159,27 +160,27 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
         }
 
         EmbeddingsCommand::Reset => {
-            let _lock = require_write_lock(data_dir);
-            EmbeddingsDb::delete_index_directory(data_dir, &_lock).unwrap_or_else(|e| die(e));
+            let _lock = require_write_lock(&location);
+            EmbeddingsDb::delete_index_directory(&location, &_lock).unwrap_or_else(|e| die(e));
 
-            match EmbeddingsDb::open_writer(data_dir, &_lock).await {
+            match EmbeddingsDb::open_writer(&location, &_lock).await {
                 Ok(_) => println!("Embeddings index cleared."),
                 Err(e) => die(e),
             }
         }
 
         EmbeddingsCommand::Reindex => {
-            let _lock = require_write_lock(data_dir);
+            let _lock = require_write_lock(&location);
 
-            EmbeddingsDb::delete_index_directory(data_dir, &_lock).unwrap_or_else(|e| die(e));
+            EmbeddingsDb::delete_index_directory(&location, &_lock).unwrap_or_else(|e| die(e));
 
-            let db = match EmbeddingsDb::open_writer(data_dir, &_lock).await {
+            let db = match EmbeddingsDb::open_writer(&location, &_lock).await {
                 Ok(db) => db,
                 Err(e) => die(e),
             };
 
             let embedder = make_embedder().await;
-            let writer = xaga_core::library_writer::LibraryWriter::start(data_dir.into(), _lock);
+            let writer = xaga_core::library_writer::LibraryWriter::start(location, _lock);
             let report = recovery::inline::recover_library(data_dir, &embedder, &db, &writer).await;
             writer.shutdown().await;
 
@@ -194,7 +195,7 @@ pub async fn handle(cmd: EmbeddingsCommand, data_dir: &Path) {
         }
 
         EmbeddingsCommand::Calibrate { sample, min } => {
-            let db = match EmbeddingsDb::open_readonly(data_dir).await {
+            let db = match EmbeddingsDb::open_readonly(&location).await {
                 Ok(db) => db,
                 Err(e) => die(e),
             };

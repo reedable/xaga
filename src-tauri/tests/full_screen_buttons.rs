@@ -52,7 +52,7 @@ fn main() {
             } = &event
                 && label == "main"
             {
-                full_screen::watch(app);
+                desktop::full_screen::watch(app);
             }
         });
     assert!(passed.load(Ordering::SeqCst));

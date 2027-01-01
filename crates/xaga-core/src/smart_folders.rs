@@ -209,14 +209,14 @@ impl SmartFolder {
 
 pub async fn list(library_dir: &Path) -> Result<Vec<SmartFolder>, SmartFolderError> {
     let path = library::smart_folders_path(library_dir);
-    match tokio::fs::symlink_metadata(&path).await {
+    match crate::fs::symlink_metadata_async(&path).await {
         Ok(metadata) if metadata.is_file() && metadata.len() <= MAX_STORE_BYTES => {}
         Ok(_) => return Err(SmartFolderError::Invalid),
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error.into()),
     }
     let mut bytes = Vec::new();
-    tokio::fs::File::open(path)
+    crate::fs::open_async(path)
         .await?
         .take(MAX_STORE_BYTES + 1)
         .read_to_end(&mut bytes)
@@ -287,7 +287,7 @@ pub(crate) async fn edit(
 /// Finish a recorded creation or removal. Each step is safe to repeat.
 pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), SmartFolderError> {
     let journal = library::smart_folder_journal_path(library_dir);
-    let bytes = match tokio::fs::read(&journal).await {
+    let bytes = match crate::fs::read_async(&journal).await {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error.into()),
@@ -317,7 +317,7 @@ pub(crate) async fn resume(library_dir: &Path, token: WriteToken) -> Result<(), 
         }
     }
     token.ensure_owned()?;
-    tokio::fs::remove_file(journal).await?;
+    crate::fs::remove_file_async(journal).await?;
     Ok(())
 }
 
@@ -404,7 +404,7 @@ pub(crate) async fn with_escaped_names(
     }
     // A creation that was interrupted is finished when the library opens again.
     let journal = library::smart_folder_journal_path(library_dir);
-    match tokio::fs::read(&journal).await {
+    match crate::fs::read_async(&journal).await {
         Ok(bytes) => {
             if let Pending::Create { mut folder } = serde_json::from_slice(&bytes)?
                 && escape(&mut folder)

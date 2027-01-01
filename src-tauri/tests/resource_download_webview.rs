@@ -15,7 +15,7 @@ mod pdf_fixture;
 #[allow(dead_code)]
 mod resource_download;
 #[cfg(target_os = "macos")]
-#[path = "../src/webview_policy.rs"]
+#[path = "../src/webkit/webview_policy.rs"]
 #[allow(dead_code)]
 mod webview_policy;
 #[cfg(not(target_os = "macos"))]

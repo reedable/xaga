@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::LibraryLocation;
 use crate::persistence::images;
 use base64::Engine;
 use std::collections::HashMap;
@@ -7,7 +8,10 @@ const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC
 const ICON: &str = "https://example.org/icon.png";
 
 fn start(dir: &std::path::Path) -> LibraryWriter {
-    LibraryWriter::start(dir.into(), crate::library::acquire_lock(dir).unwrap())
+    LibraryWriter::start(
+        LibraryLocation::local(dir),
+        crate::library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    )
 }
 
 async fn save(writer: &LibraryWriter, id: &str, icon: &str, bytes: Option<&str>) -> Article {

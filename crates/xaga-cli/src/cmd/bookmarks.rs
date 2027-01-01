@@ -2,6 +2,7 @@ use std::path::Path;
 
 use clap::{Args, Subcommand};
 use xaga_core::embeddings::EmbeddingsDb;
+use xaga_core::library::LibraryLocation;
 
 use crate::die;
 
@@ -21,7 +22,7 @@ pub enum BookmarksCommand {
 pub async fn handle(cmd: BookmarksCommand, data_dir: &Path) {
     match cmd {
         BookmarksCommand::List => {
-            let db = match EmbeddingsDb::open_readonly(data_dir).await {
+            let db = match EmbeddingsDb::open_readonly(&LibraryLocation::local(data_dir)).await {
                 Ok(db) => db,
                 Err(e) => die(e),
             };

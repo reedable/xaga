@@ -103,7 +103,7 @@ pub(super) async fn read_atom_with(
     parse: impl Fn(&str) -> Result<crate::atom::Atom, String>,
 ) -> Result<crate::atom::Atom, super::feeds::FeedError> {
     use super::feeds::FeedError;
-    let raw = tokio::fs::read_to_string(path).await?;
+    let raw = crate::fs::read_to_string_async(path).await?;
     let mut atom = parse(&raw).map_err(FeedError::AtomParse)?;
     let missing = crate::atom::ensure_local_id(&mut atom, path).map_err(FeedError::AtomParse)?;
     if missing {
@@ -112,7 +112,7 @@ pub(super) async fn read_atom_with(
                 log::warn!("identity repair not saved: {}", error.code());
             }
             // Observe any concurrent rename/refresh without restoring the old snapshot.
-            if let Ok(raw) = tokio::fs::read_to_string(path).await {
+            if let Ok(raw) = crate::fs::read_to_string_async(path).await {
                 atom = parse(&raw).map_err(FeedError::AtomParse)?;
                 crate::atom::ensure_local_id(&mut atom, path).map_err(FeedError::AtomParse)?;
             }
@@ -147,7 +147,7 @@ pub(crate) async fn repair(
             .await
             .map_err(Into::into),
         Record::Feed => {
-            let raw = tokio::fs::read_to_string(path)
+            let raw = crate::fs::read_to_string_async(path)
                 .await
                 .map_err(super::feeds::FeedError::from)?;
             let mut atom =

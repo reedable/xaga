@@ -41,13 +41,13 @@ fn main() {
         commands::loader_capture::loader_page_loaded,
     ]);
     tauri::Builder::default()
-        .plugin(window_address::plugin())
+        .plugin(desktop::window_address::plugin())
         .manage(article_loader::PendingRequests::default())
         .manage(loader_identity::LoaderSessions::default())
         .manage(article_processor::PendingProcessors::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .invoke_handler(move |invoke| {
-            if !article_loader_bridge::authorizes(&invoke.message) {
+            if !webkit::article_loader_bridge::authorizes(&invoke.message) {
                 invoke.resolver.reject(error::AppError::Unauthorized);
                 return true;
             }

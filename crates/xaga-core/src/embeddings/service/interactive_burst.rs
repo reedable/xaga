@@ -1,3 +1,4 @@
+use crate::library::LibraryLocation;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -204,10 +205,10 @@ async fn interactive_burst_responsiveness() {
     assert!(row_count >= BURST + PROBES + 2 * EMBEDS);
     let dir = tempfile::tempdir().unwrap();
     let writer = LibraryWriter::start(
-        dir.path().into(),
-        crate::library::acquire_lock(dir.path()).unwrap(),
+        LibraryLocation::local(dir.path()),
+        crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
     );
-    let seed = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+    let seed = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
         .await
         .unwrap();
     let mut articles = Vec::new();
@@ -240,9 +241,7 @@ async fn interactive_burst_responsiveness() {
     seed.compact().await.unwrap();
     drop(seed);
 
-    let service = EmbeddingService::start(dir.path().into(), writer.clone())
-        .await
-        .unwrap();
+    let service = EmbeddingService::start(writer.clone()).await.unwrap();
     let events = service.subscribe_to_unread_changed();
     let db = service.read_handle();
     let interactive = &service.senders.interactive;

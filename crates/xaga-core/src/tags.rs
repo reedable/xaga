@@ -376,7 +376,7 @@ impl Tags {
     pub async fn read(dir: &Path) -> Result<Self, TagsError> {
         use tokio::io::AsyncReadExt;
         let path = crate::library::tags_path(dir);
-        match tokio::fs::symlink_metadata(&path).await {
+        match crate::fs::symlink_metadata_async(&path).await {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(e) => return Err(e.into()),
             Ok(m) if !m.file_type().is_file() => {
@@ -385,7 +385,7 @@ impl Tags {
             _ => {}
         }
         let mut raw = Vec::new();
-        tokio::fs::File::open(path)
+        crate::fs::open_async(path)
             .await?
             .take((MAX_STORE_BYTES + 1) as u64)
             .read_to_end(&mut raw)
@@ -868,24 +868,24 @@ impl CachedResolver {
         apply: impl FnOnce(&TagResolver) -> Result<T, TagsError>,
     ) -> Result<T, TagsError> {
         let mut state = self.state.lock().await;
-        let identity = match tokio::fs::symlink_metadata(crate::library::tags_path(&self.dir)).await
-        {
-            Ok(metadata) => {
-                if !metadata.file_type().is_file() {
-                    return Err(invalid("expected a regular tag store"));
-                }
-                #[cfg(unix)]
-                use std::os::unix::fs::MetadataExt;
-                Some(FileIdentity {
-                    modified: metadata.modified().ok(),
-                    len: metadata.len(),
+        let identity =
+            match crate::fs::symlink_metadata_async(crate::library::tags_path(&self.dir)).await {
+                Ok(metadata) => {
+                    if !metadata.file_type().is_file() {
+                        return Err(invalid("expected a regular tag store"));
+                    }
                     #[cfg(unix)]
-                    inode: metadata.ino(),
-                })
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-            Err(e) => return Err(e.into()),
-        };
+                    use std::os::unix::fs::MetadataExt;
+                    Some(FileIdentity {
+                        modified: metadata.modified().ok(),
+                        len: metadata.len(),
+                        #[cfg(unix)]
+                        inode: metadata.ino(),
+                    })
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(e.into()),
+            };
         match identity {
             None => {
                 *state = None;
@@ -1256,6 +1256,7 @@ impl Tags {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use crate::{library, library_writer::LibraryWriter};
 
     fn complete() -> Progress {
@@ -1267,8 +1268,8 @@ mod tests {
     async fn fixture(names: &[&str]) -> (tempfile::TempDir, LibraryWriter, Tags) {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let store = writer
             .discover_tags(names.iter().map(|s| s.to_string()).collect())
@@ -1719,8 +1720,8 @@ mod tests {
     async fn tag_registry_round_trips_more_than_strict_default_sequence_limit() {
         let dir = tempfile::tempdir().unwrap();
         let writer = LibraryWriter::start(
-            dir.path().into(),
-            library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let names = (0..1025).map(|i| format!("tag-{i}")).collect();
         let stored = writer.discover_tags(names).await.unwrap();
@@ -1733,7 +1734,7 @@ mod tests {
     async fn tag_registry_snapshot_costs() {
         use std::time::Instant;
         let dir = tempfile::tempdir().unwrap();
-        let lock = library::acquire_lock(dir.path()).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
         let mut store = Tags::default();
         let names: Vec<String> = (0..10_000).map(|i| format!("tag-{i}")).collect();
         let started = Instant::now();

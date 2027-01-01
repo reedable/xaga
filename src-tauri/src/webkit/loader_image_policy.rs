@@ -1,7 +1,7 @@
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_web_kit::WKWebViewConfiguration;
 
-use crate::webview_policy::loader_configuration;
+use crate::webkit::webview_policy::loader_configuration;
 
 fn configure_remote_images(
     mtm: MainThreadMarker,
@@ -12,7 +12,7 @@ fn configure_remote_images(
     if remote_images_allowed {
         return complete(Ok(config));
     }
-    crate::loader_rule_store::load(
+    crate::webkit::loader_rule_store::load(
         mtm,
         "xaga-block-remote-images-v1".into(),
         || {
@@ -55,7 +55,7 @@ pub(crate) fn configure_article_loader(
         let Some((identifier, rules)) = easyprivacy else {
             return complete(Ok(config));
         };
-        crate::loader_rule_store::load(mtm, identifier, rules, move |result| {
+        crate::webkit::loader_rule_store::load(mtm, identifier, rules, move |result| {
             complete(
                 result
                     .map(|rule| {

@@ -1,6 +1,7 @@
 use std::sync::atomic::Ordering;
 
 use super::*;
+use crate::library::LibraryLocation;
 
 impl EmbeddingsDb {
     /// Refuses every later mutation through this handle and its clones once write
@@ -34,8 +35,8 @@ impl EmbeddingsDb {
 
     /// Opens an existing embeddings table without creating or migrating it. The error is
     /// an I/O `NotFound` when there is no index.
-    pub async fn open_readonly(library_dir: &Path) -> Result<Self, EmbeddingsError> {
-        let db_path = crate::library::index_path(library_dir);
+    pub async fn open_readonly(location: &LibraryLocation) -> Result<Self, EmbeddingsError> {
+        let db_path = crate::library::index_path(location);
         // Connecting to a missing local database may create its directory.
         // Read-only startup must not initialize a cache for an older library.
         if !tokio::fs::metadata(&db_path).await?.is_dir() {
@@ -64,7 +65,7 @@ impl EmbeddingsDb {
         let keep_from = Arc::new(table.version().await?.into());
 
         Ok(Self {
-            tag_resolver: crate::tags::CachedResolver::new(library_dir),
+            tag_resolver: crate::tags::CachedResolver::new(location.root()),
             _connection: connection,
             table,
             schema,
@@ -78,20 +79,20 @@ impl EmbeddingsDb {
     /// Opens the embeddings table for mutation. Possession of the library lock is required for
     /// creation and schema migration as well as subsequent writes through the returned handle.
     pub async fn open_writer(
-        library_dir: &Path,
+        location: &LibraryLocation,
         _lock: &FileLock,
     ) -> Result<Self, EmbeddingsError> {
-        let retired = crate::library::retired_index_path(library_dir);
+        let retired = crate::library::retired_index_path(location);
         if let Ok(Err(error)) = tokio::task::spawn_blocking(move || remove_index(&retired)).await {
             log::warn!("EmbeddingsDb: files of a deleted index remain: {error}");
         }
-        Self::open_mutating(library_dir).await
+        Self::open_mutating(location).await
     }
 
     /// Test databases are isolated and do not participate in the process-level library lock.
     #[cfg(test)]
-    pub(crate) async fn open(library_dir: &Path) -> Result<Self, EmbeddingsError> {
-        Self::open_mutating(library_dir).await
+    pub(crate) async fn open(location: &LibraryLocation) -> Result<Self, EmbeddingsError> {
+        Self::open_mutating(location).await
     }
 
     /// Removes a column, as a table from before it existed lacks it.
@@ -100,7 +101,7 @@ impl EmbeddingsDb {
         self.table.drop_columns(&[name]).await.unwrap();
     }
 
-    /// Opens the `embeddings.lance` database inside `library_dir`, creating an empty table only
+    /// Opens the `embeddings.lance` database of the library at `location`, creating an empty table only
     /// on first run (when it does not exist yet).
     ///
     /// If the table exists but cannot be opened, this returns the open error rather than recreating
@@ -108,9 +109,9 @@ impl EmbeddingsDb {
     /// "fixed" by overwriting or deleting a populated index — doing so has wiped the entire
     /// embeddings mirror. Deleting a damaged index is a separate, explicit operation
     /// ([`Self::delete_index_directory`]).
-    async fn open_mutating(library_dir: &Path) -> Result<Self, EmbeddingsError> {
+    async fn open_mutating(location: &LibraryLocation) -> Result<Self, EmbeddingsError> {
         let schema = make_schema();
-        let db_path = crate::library::index_path(library_dir);
+        let db_path = crate::library::index_path(location);
         let connection = lancedb::connect(db_path.to_str().ok_or_else(|| {
             EmbeddingsError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -261,7 +262,7 @@ impl EmbeddingsDb {
                 }
                 let keep_from = Arc::new(table.version().await?.into());
                 Ok(EmbeddingsDb {
-                    tag_resolver: crate::tags::CachedResolver::new(library_dir),
+                    tag_resolver: crate::tags::CachedResolver::new(location.root()),
                     _connection: connection,
                     table,
                     schema,
@@ -277,7 +278,7 @@ impl EmbeddingsDb {
                 let table = connection.open_table("documents").execute().await?;
                 let keep_from = Arc::new(table.version().await?.into());
                 Ok(EmbeddingsDb {
-                    tag_resolver: crate::tags::CachedResolver::new(library_dir),
+                    tag_resolver: crate::tags::CachedResolver::new(location.root()),
                     _connection: connection,
                     table,
                     schema,
@@ -322,15 +323,18 @@ impl EmbeddingsDb {
     /// index or none, never a partial one that can no longer be opened. Files that remain
     /// after the rename are removed by the next deletion or writable open.
     /// Silently succeeds if there is no index.
-    pub fn delete_index_directory(library_dir: &Path, _lock: &FileLock) -> std::io::Result<()> {
-        let index = crate::library::index_path(library_dir);
-        let retired = crate::library::retired_index_path(library_dir);
+    pub fn delete_index_directory(
+        location: &LibraryLocation,
+        _lock: &FileLock,
+    ) -> std::io::Result<()> {
+        let index = crate::library::index_path(location);
+        let retired = crate::library::retired_index_path(location);
         remove_index(&retired)?;
         match std::fs::rename(&index, &retired) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             result => result?,
         }
-        super::super::BuildStage::clear(library_dir);
+        super::super::BuildStage::clear(location);
         if let Err(error) = remove_index(&retired) {
             log::warn!("EmbeddingsDb: files of a deleted index remain: {error}");
         }

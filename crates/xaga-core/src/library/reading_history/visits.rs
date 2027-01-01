@@ -6,7 +6,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File, Metadata, OpenOptions},
+    fs::{DirEntry, File, Metadata},
     io::{self, ErrorKind, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
@@ -97,11 +97,14 @@ fn is_identified(start: &[u8]) -> bool {
         .is_some_and(|rest| matches!(rest.first(), None | Some(b'\n')))
 }
 
-fn open(library: &Path, options: &OpenOptions) -> io::Result<Option<File>> {
+fn open(library: &Path, writable: bool) -> io::Result<Option<File>> {
     let path = path(library);
     check_parents(library, &path)?;
-    match fs::symlink_metadata(&path) {
-        Ok(metadata) if metadata.is_file() => options.open(path).map(Some),
+    match crate::fs::symlink_metadata(&path) {
+        Ok(metadata) if metadata.is_file() => match writable {
+            true => crate::fs::open_read_write(path).map(Some),
+            false => crate::fs::open(path).map(Some),
+        },
         Ok(_) => Err(io::Error::from(ErrorKind::InvalidData)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
@@ -111,8 +114,7 @@ fn open(library: &Path, options: &OpenOptions) -> io::Result<Option<File>> {
 /// Opens the file to change it. One that can be read but does not start with the
 /// identifier is replaced by a new, empty one. `None`: there is no file.
 fn open_to_change(library: &Path, token: Option<WriteToken>) -> io::Result<Option<File>> {
-    let options = OpenOptions::new().read(true).write(true).to_owned();
-    let Some(mut file) = open(library, &options)? else {
+    let Some(mut file) = open(library, true)? else {
         return Ok(None);
     };
     let mut start = Vec::new();
@@ -124,7 +126,7 @@ fn open_to_change(library: &Path, token: Option<WriteToken>) -> io::Result<Optio
     }
     log::warn!("Reading History: the visits file is damaged; starting a new one");
     create(library, &[], token)?;
-    open(library, &options)
+    open(library, true)
 }
 
 /// Atomically writes a new file that holds `visits`.
@@ -151,8 +153,7 @@ pub(super) fn append(library: &Path, visit: &Visit, token: Option<WriteToken>) -
         Some(file) => file,
         None => {
             create(library, &[], token)?;
-            open(library, OpenOptions::new().write(true))?
-                .ok_or_else(|| io::Error::from(ErrorKind::NotFound))?
+            open(library, true)?.ok_or_else(|| io::Error::from(ErrorKind::NotFound))?
         }
     };
     if let Some(token) = token {
@@ -235,11 +236,11 @@ pub(super) fn forget(library: &Path) {
 pub(super) fn with_visits<T>(library: &Path, read: impl FnOnce(&[Visit]) -> T) -> io::Result<T> {
     let slot = slot(library);
     let mut loaded = lock(&slot);
-    let Some(mut file) = open(library, OpenOptions::new().read(true))? else {
+    let Some(mut file) = open(library, false)? else {
         *loaded = None;
         return Ok(read(&[]));
     };
-    let metadata = file.metadata()?;
+    let metadata = crate::fs::open_metadata(&file)?;
     let previous = loaded.take().filter(|previous| {
         same_file(&previous.metadata, &metadata)
             && match metadata.len().cmp(&previous.metadata.len()) {
@@ -301,7 +302,7 @@ pub(in crate::library) fn convert_visit_files(library: &Path) -> io::Result<bool
     let Some(articles) = super::read_dir(library, &folder)? else {
         return Ok(false);
     };
-    if open(library, OpenOptions::new().read(true))?.is_none() {
+    if open(library, false)?.is_none() {
         let mut visits = Vec::new();
         for article in articles {
             let article = article?;
@@ -315,7 +316,7 @@ pub(in crate::library) fn convert_visit_files(library: &Path) -> io::Result<bool
             if !article.file_type()?.is_dir() {
                 continue;
             }
-            for file in fs::read_dir(article.path())? {
+            for file in crate::fs::read_dir(article.path())? {
                 visits.extend(read_visit_file(&file?, id)?);
             }
         }
@@ -324,11 +325,11 @@ pub(in crate::library) fn convert_visit_files(library: &Path) -> io::Result<bool
     }
     crate::library::upgrade::checkpoint(&folder, "history_converted")
         .map_err(|error| io::Error::other(error.to_string()))?;
-    fs::remove_dir_all(folder)?;
+    crate::fs::remove_dir_all(folder)?;
     Ok(true)
 }
 
-fn read_visit_file(file: &fs::DirEntry, id: ArticleId) -> io::Result<Option<Visit>> {
+fn read_visit_file(file: &DirEntry, id: ArticleId) -> io::Result<Option<Visit>> {
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
     struct Contents {
@@ -343,14 +344,14 @@ fn read_visit_file(file: &fs::DirEntry, id: ArticleId) -> io::Result<Option<Visi
     else {
         return Ok(None);
     };
-    let metadata = file.metadata()?;
+    let metadata = crate::fs::symlink_metadata(file.path())?;
     if !metadata.is_file() {
         return Ok(None);
     }
     let view = if metadata.len() == 0 || metadata.len() > super::MAX_RECORD_BYTES {
         None
     } else {
-        serde_json::from_slice::<Contents>(&fs::read(file.path())?)
+        serde_json::from_slice::<Contents>(&crate::fs::read(file.path())?)
             .ok()
             .map(|contents| contents.article_view)
     };
@@ -364,6 +365,7 @@ fn read_visit_file(file: &fs::DirEntry, id: ArticleId) -> io::Result<Option<Visi
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::{self, OpenOptions};
 
     fn visit(micros: i64, id: &str, view: Option<ArticleView>) -> Visit {
         Visit {

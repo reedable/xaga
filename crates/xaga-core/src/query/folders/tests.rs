@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::LibraryLocation;
 use crate::{
     embeddings::EmbeddingEntry,
     library::{self, LibraryVersion},
@@ -106,7 +107,9 @@ async fn a_folder_lists_and_counts_what_every_favorite_in_it_lists_once() {
         ])
         .to_string(),
     );
-    let db = EmbeddingsDb::open(library).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+        .await
+        .unwrap();
     let mut everywhere = article("everywhere", 9);
     everywhere.source = "https://www.site.example/everywhere".into();
     everywhere.feeds = vec!["news".into(), "outside".into()];
@@ -225,12 +228,16 @@ async fn feed_files_decide_until_the_index_records_the_feeds() {
       - { type: feed, id: news }
 ",
     );
-    let db = EmbeddingsDb::open(library).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+        .await
+        .unwrap();
     db.create_batch(vec![article(&id, 1), article("other", 2)])
         .await
         .unwrap();
     db.drop_column("feeds").await;
-    let db = EmbeddingsDb::open(library).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+        .await
+        .unwrap();
     assert_eq!(
         listed(library, &db, "folder", EntityFilter::All).await,
         [id]
@@ -243,8 +250,10 @@ async fn a_history_favorite_adds_visited_articles_while_history_is_on() {
     let directory = tempfile::tempdir().unwrap();
     let library = directory.path();
     let version = LibraryVersion::new(0, 32);
-    let lock = library::open(library, version).unwrap().unwrap();
-    let writer = LibraryWriter::start(library.to_owned(), lock);
+    let lock = library::open(&LibraryLocation::local(library), version)
+        .unwrap()
+        .unwrap();
+    let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
     writer.set_reading_history(version, true).await.unwrap();
     write(
         library::favorites_path(library),
@@ -270,7 +279,9 @@ async fn a_history_favorite_adds_visited_articles_while_history_is_on() {
             .await
             .unwrap();
     }
-    let db = EmbeddingsDb::open(library).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+        .await
+        .unwrap();
     let mut in_trash = article(trashed, 1);
     in_trash.is_trashed = true;
     db.create_batch(vec![article(visited, 1), in_trash, article(unvisited, 1)])
@@ -299,7 +310,9 @@ async fn a_history_favorite_adds_visited_articles_while_history_is_on() {
 async fn criteria_match_the_rows_that_their_query_selects() {
     let directory = tempfile::tempdir().unwrap();
     let library = directory.path();
-    let db = EmbeddingsDb::open(library).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+        .await
+        .unwrap();
     let other_tag = "00000000-0000-4000-8000-000000000009";
     let mut rows = Vec::new();
     for index in 0..64u32 {

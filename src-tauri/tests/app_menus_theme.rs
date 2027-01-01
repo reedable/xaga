@@ -5,13 +5,14 @@ include!("../src/lib.rs");
 mod app_state;
 
 fn main() {
+    use tauri::menu::MenuItemKind;
     let directory = tempfile::tempdir().unwrap();
     let mut context = app_context();
     context.config_mut().app.windows.clear();
     let app = tauri::Builder::default()
         .manage(app_state::test_state(directory.path().to_path_buf()))
-        .menu(menus::build)
-        .on_menu_event(menus::on_event)
+        .menu(desktop::menus::build)
+        .on_menu_event(desktop::menus::on_event)
         .setup(|app| {
             let window = WebviewWindowBuilder::new(
                 app,
@@ -27,7 +28,7 @@ fn main() {
             });
             for selected in ["light", "dark", "auto"] {
                 let id = format!("theme_{selected}");
-                menus::on_event(app.handle(), tauri::menu::MenuEvent { id: id.into() });
+                desktop::menus::on_event(app.handle(), tauri::menu::MenuEvent { id: id.into() });
                 let MenuItemKind::Submenu(view) = app.menu().unwrap().get("view_menu").unwrap()
                 else {
                     panic!("View menu");
@@ -61,7 +62,7 @@ fn main() {
                 other.close()?;
             }
             for writable in [false, true] {
-                library_menu::update_imports(app.handle(), writable)?;
+                desktop::library_menu::update_imports(app.handle(), writable)?;
             }
             println!(
                 "PASS: native menu theme routing, checkmarks, and existing/new window theme helpers"

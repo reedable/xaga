@@ -2,6 +2,7 @@
 #![allow(dead_code, unused_imports)]
 include!("../src/lib.rs");
 
+use xaga_core::library::LibraryLocation;
 #[cfg(target_os = "macos")]
 #[path = "support/resource_server.rs"]
 mod resource_server;
@@ -33,13 +34,13 @@ fn main() {
         commands::loader_capture::loader_page_loaded,
     ]);
     tauri::Builder::default()
-        .plugin(window_address::plugin())
+        .plugin(desktop::window_address::plugin())
         .manage(article_loader::PendingRequests::default())
         .manage(loader_identity::LoaderSessions::default())
         .manage(article_processor::PendingProcessors::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .invoke_handler(move |invoke| {
-            if !article_loader_bridge::authorizes(&invoke.message) {
+            if !webkit::article_loader_bridge::authorizes(&invoke.message) {
                 invoke.resolver.reject(error::AppError::Unauthorized);
                 return true;
             }
@@ -350,9 +351,9 @@ async fn verify_library_upgrade(app: &tauri::AppHandle) {
             r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>feed</id><title>Feed</title><updated>2026-01-01T00:00:00Z</updated><entry><id>urn:a</id><title>A</title><updated>2026-01-01T00:00:00Z</updated><author><name>Name{escaped}</name></author><summary>{escaped}</summary><content type="html">{escaped}</content></entry></feed>"#
         ),
     );
-    let lock = library::acquire_lock(dir.path()).unwrap();
+    let lock = library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
     let report = library::upgrade_library(
-        dir.path(),
+        &LibraryLocation::local(dir.path()),
         &lock,
         library::LibraryVersion::new(0, 37),
         &|html| article_processor::sanitize_feed(app, html),
