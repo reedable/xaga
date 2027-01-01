@@ -56,7 +56,6 @@ import { SiteIcon, TrashIcon } from "../collectionIcons";
 import { BookmarkIcon } from "../icons/BookmarkIcon";
 import { CircleIcon } from "../icons/CircleIcon";
 import { CloseIcon } from "../icons/CloseIcon";
-import { FullscreenIcon } from "../icons/FullscreenIcon";
 import { InfoIcon } from "../icons/InfoIcon";
 import { OpenInBrowserIcon } from "../icons/OpenInBrowserIcon";
 import { PageIcon } from "../icons/PageIcons";
@@ -747,19 +746,6 @@ export function Toolbar({
           onClick={onOpenInspector}
         >
           <InfoIcon small />
-        </IconButton>
-      )}
-      {isIos && readingPane?.toggleFullscreen && (
-        <IconButton
-          title="Fullscreen"
-          data-testid="article-fullscreen"
-          size="large"
-          selected={readingPane.fullscreen}
-          aria-label="Fullscreen"
-          aria-pressed={!!readingPane.fullscreen}
-          onClick={readingPane.toggleFullscreen}
-        >
-          <FullscreenIcon small />
         </IconButton>
       )}
     </>

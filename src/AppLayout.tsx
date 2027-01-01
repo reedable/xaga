@@ -4,7 +4,6 @@ import { CloseIcon } from "./components/icons/CloseIcon";
 import { ReadingPaneContext } from "./providers/ReadingPaneContext";
 import { useWindowDrag } from "./hooks/useWindowDrag";
 import ExpandedListContext from "./providers/ExpandedListContext";
-import cx from "./utils/cx";
 import { getLayoutWidth } from "./utils/layoutWidth";
 import { Modal, Collapse } from "@mui/material";
 import { IconButton } from "./components/controls/IconButton";
@@ -89,8 +88,6 @@ export function AppLayout({
   // or not it fits beside the list.
   const [swipedDrawer, setSwipedDrawer] = useState(false);
   const articleDrawer = articleNarrow || swipedDrawer;
-  // The drawer over the whole window.
-  const [fullscreen, setFullscreen] = useState(false);
   // Apart from the drawer, so that the button can leave while it slides out.
   const [closeInToolbar, setCloseInToolbar] = useState(false);
   const [drawerActions, setDrawerActions] = useState<HTMLElement | null>(null);
@@ -115,7 +112,6 @@ export function AppLayout({
     // The article does not cover the Sidebar, and focus goes there instead.
     setArticleOpen(false);
     setSwipedDrawer(false);
-    setFullscreen(false);
     setCloseInToolbar(false);
     setShowSidebar(true);
     setExpandedList?.("TAGS");
@@ -131,28 +127,11 @@ export function AppLayout({
   const dismissArticle = useCallback(() => {
     setCloseInToolbar(false);
     slideArticle("out", () => {
-      restoreArticleFocus.current = !fullscreen;
+      restoreArticleFocus.current = true;
       setArticleOpen(false);
       setSwipedDrawer(false);
-      setFullscreen(false);
-      if (fullscreen)
-        requestAnimationFrame(() =>
-          articlePaneRef.current
-            ?.querySelector<HTMLElement>("[data-testid='article-fullscreen']")
-            ?.focus()
-        );
     });
-  }, [slideArticle, fullscreen]);
-  const toggleFullscreen = useCallback(() => {
-    // A narrow window's drawer stays open. Otherwise the article goes back.
-    if (fullscreen && articleNarrow) return setFullscreen(false);
-    if (fullscreen) return dismissArticle();
-    setFullscreen(true);
-    setArticleOpen(true);
-    if (articleNarrow) return;
-    setSwipedDrawer(true);
-    setCloseInToolbar(true);
-  }, [fullscreen, articleNarrow, dismissArticle]);
+  }, [slideArticle]);
   const readingPane = useMemo(
     () => ({
       activate: activateContent,
@@ -162,8 +141,6 @@ export function AppLayout({
       drawerActions: articleNarrow ? drawerActions : null,
       dismiss: articleDrawer ? dismissArticle : undefined,
       closeInToolbar: closeInToolbar && !articleNarrow,
-      fullscreen,
-      toggleFullscreen,
     }),
     [
       activateContent,
@@ -173,8 +150,6 @@ export function AppLayout({
       drawerActions,
       dismissArticle,
       closeInToolbar,
-      fullscreen,
-      toggleFullscreen,
     ]
   );
   useEffect(() => {
@@ -510,10 +485,7 @@ export function AppLayout({
             >
               <div
                 ref={articlePaneRef}
-                className={cx(
-                  articleDrawer ? css.ArticleDrawer : css.ArticlePane,
-                  articleDrawer && fullscreen && css.Fullscreen
-                )}
+                className={articleDrawer ? css.ArticleDrawer : css.ArticlePane}
                 data-testid="article-pane"
                 data-presentation={articleDrawer ? "drawer" : "inline"}
                 role={articleDrawer ? "dialog" : undefined}
