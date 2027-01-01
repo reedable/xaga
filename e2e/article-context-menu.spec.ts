@@ -88,7 +88,6 @@ test("marks the chosen article and those above it, and nothing below", async ({
 test("shows that an article is read before it leaves, and keeps one marked unread again", async ({
   page,
 }) => {
-  await page.clock.install();
   await startCapture(page);
   await selectFilter(page, "unread");
   const article = articleButton(page, garden);

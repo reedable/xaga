@@ -312,9 +312,7 @@ test("Search slides over the fixed-width Inspector while the Article pane remain
 
   // Hold MUI's completion timer while inspecting the real CSS width transition.
   // Wall-clock frame sampling can miss the entire animation on a busy runner.
-  const now = Date.now();
-  await page.clock.install({ time: now });
-  await page.clock.pauseAt(now + 1000);
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const transition = await page
     .getByTestId("search-inline")
     .evaluateHandle((element) => {

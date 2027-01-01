@@ -244,7 +244,6 @@ test.describe("an open Collection keeps a read article after", () => {
         if (window === window.top)
           localStorage.setItem("capture-reading-history", "true");
       });
-      await page.clock.install();
       await startCapture(page);
       if (list === "history") {
         // Only a visited article that is unread again is listed under Unread.
