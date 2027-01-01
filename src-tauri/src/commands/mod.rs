@@ -261,6 +261,7 @@ pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
         command,
         "quit_app"
             | "get_library"
+            | "set_library"
             | "get_library_status"
             | "get_library_upgrade"
             | "is_library_read_only"

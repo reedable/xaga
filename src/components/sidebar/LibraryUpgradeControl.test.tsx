@@ -25,7 +25,7 @@ const missing: LibraryStatus = {
   appVersion: "0.37",
   storedVersion: null,
   pendingTarget: null,
-  readOnlyCause: "unversioned",
+  readOnlyCause: "missing",
   metadataError: null,
   openBlocked: true,
 };
@@ -65,6 +65,8 @@ it("offers to switch library when the library cannot open", async () => {
   expect(button("Switch Library")).toBeDefined();
   await act(async () => button("Switch Library")!.click());
   expect(switchLibrary).toHaveBeenCalledOnce();
+  // Canceling the folder picker changes nothing, so the message stays.
+  expect(button("Switch Library")).toBeDefined();
 });
 
 it("names the folder that Xaga looked for", () => {

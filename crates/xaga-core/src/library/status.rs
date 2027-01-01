@@ -8,6 +8,8 @@ use std::path::Path;
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum LibraryReadOnlyCause {
+    /// The library folder is not there.
+    Missing,
     Older,
     Newer,
     Unversioned,
@@ -64,6 +66,7 @@ impl LibraryStatus {
                     })
                 } else {
                     match status.stored_version {
+                        None if !crate::fs::exists(dir) => Some(LibraryReadOnlyCause::Missing),
                         None => Some(LibraryReadOnlyCause::Unversioned),
                         Some(version) if version < app_version => Some(LibraryReadOnlyCause::Older),
                         Some(version) if version > app_version => Some(LibraryReadOnlyCause::Newer),
@@ -99,6 +102,19 @@ mod tests {
             assert_eq!(status.open_blocked, blocked);
             assert_eq!(status.can_upgrade(), !blocked);
         }
+    }
+
+    #[test]
+    fn a_missing_folder_is_reported_and_not_created() {
+        let dir = tempfile::tempdir().unwrap();
+        let moved = dir.path().join("moved");
+        let app = LibraryVersion::new(0, 37);
+        let location = super::super::LibraryLocation::local(&moved);
+        assert!(!matches!(super::super::open(&location, app), Ok(Some(_))));
+        let status = LibraryStatus::read(&moved, app, false);
+        assert_eq!(status.read_only_cause, Some(LibraryReadOnlyCause::Missing));
+        assert!(status.open_blocked);
+        assert!(!moved.exists());
     }
 
     #[test]

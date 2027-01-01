@@ -101,6 +101,7 @@ export type CreateTopicInput = Omit<
 >;
 
 export type LibraryReadOnlyCause =
+  | "missing"
   | "older"
   | "newer"
   | "unversioned"

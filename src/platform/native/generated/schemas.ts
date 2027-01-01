@@ -376,7 +376,7 @@ export const embeddingStartupStatusSchema = z.object({
     diagnosticId: z.string().nullable()
 });
 
-export const libraryReadOnlyCauseSchema = z.union([z.literal("older"), z.literal("newer"), z.literal("unversioned"), z.literal("pending_upgrade"), z.literal("pending_other_version"), z.literal("invalid_metadata"), z.literal("lock_unavailable")]);
+export const libraryReadOnlyCauseSchema = z.union([z.literal("missing"), z.literal("older"), z.literal("newer"), z.literal("unversioned"), z.literal("pending_upgrade"), z.literal("pending_other_version"), z.literal("invalid_metadata"), z.literal("lock_unavailable")]);
 
 export const libraryStatusSchema = z.object({
     path: z.string(),

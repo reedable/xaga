@@ -237,15 +237,22 @@ test("reopening checks status again after an external manifest change", async ({
 });
 
 for (const scenario of [
+  "upgrade-missing",
   "upgrade-layout",
   "upgrade-unversioned",
   "upgrade-unversioned-pending",
   "upgrade-invalid",
 ]) {
-  test(`${scenario} offers only Quit and blocks browsing`, async ({ page }) => {
+  test(`${scenario} offers only Quit and Switch Library, and blocks browsing`, async ({
+    page,
+  }) => {
     const dialog = await openChoice(page, scenario);
-    await expect(dialog.getByRole("button")).toHaveCount(1);
+    await expect(dialog.getByRole("button")).toHaveCount(2);
     await expect(control(dialog, "button", "quit-xaga")).toBeEnabled();
+    await expect(control(dialog, "button", "switch-library")).toBeEnabled();
+    if (scenario === "upgrade-missing") {
+      await expect(dialog).toContainText("The library was not found at");
+    }
     if (scenario === "upgrade-unversioned-pending") {
       await expect(dialog).toContainText("its version is unknown");
     }

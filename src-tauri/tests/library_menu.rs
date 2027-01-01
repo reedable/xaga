@@ -63,6 +63,14 @@ fn main() {
                     assert_eq!(control.is_enabled()?, index >= 2 || writable, "{id}");
                 }
             }
+            desktop::library_menu::disable_when_library_cannot_open(app.handle())?;
+            assert!(file_menu.is_enabled()?, "File menu stays available");
+            for id in ids {
+                let Some(MenuItemKind::MenuItem(control)) = file_menu.get(id) else {
+                    panic!("File menu item missing: {id}");
+                };
+                assert_eq!(control.is_enabled()?, id == "open_library", "{id}");
+            }
             println!(
                 "PASS: native imports follow library mode; export and switching remain enabled"
             );
