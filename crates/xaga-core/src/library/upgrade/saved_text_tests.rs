@@ -8,7 +8,7 @@ use crate::atom::FeedHtml;
 use crate::embeddings::pipeline::annotation_embedding_entry;
 use crate::embeddings::{EmbeddingEntry, EmbeddingsDb, EntityCriteria};
 use crate::html_text::html_to_text;
-use crate::library::{self, LibraryManifest, LibraryVersion};
+use crate::library::{self, LibraryLocation, LibraryManifest, LibraryVersion};
 use crate::persistence::{articles::read_article, topics::read_topic};
 use crate::{favorites::Favorites, md, smart_folders, tags::Tags};
 
@@ -181,8 +181,15 @@ async fn actual(dir: &Path) -> BTreeMap<String, Vec<String>> {
 }
 
 async fn upgrade(dir: &Path) -> UpgradeReport {
-    let lock = library::acquire_lock(dir).unwrap();
-    upgrade_library(dir, &lock, new(), &async |html| Ok(html), |_| {}).await
+    let lock = library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
+    upgrade_library(
+        &LibraryLocation::local(dir),
+        &lock,
+        new(),
+        &async |html| Ok(html),
+        |_| {},
+    )
+    .await
 }
 
 #[tokio::test]
@@ -258,8 +265,15 @@ async fn an_interrupted_upgrade_escapes_everything_once() {
         save_library(root, &files);
         faults().lock().unwrap().insert((path(root), phase.into()));
 
-        let lock = library::acquire_lock(root).unwrap();
-        let failed = upgrade_library(root, &lock, new(), &stand_in, |_| {}).await;
+        let lock = library::acquire_lock(&LibraryLocation::local(root)).unwrap();
+        let failed = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            new(),
+            &stand_in,
+            |_| {},
+        )
+        .await;
         assert_eq!(failed.errors.len(), 1, "{phase}: {failed:?}");
         assert_eq!(version(root), Some(old()), "{phase}");
         if phase.starts_with("user_text_stage") {
@@ -268,7 +282,14 @@ async fn an_interrupted_upgrade_escapes_everything_once() {
                 assert_eq!(&now, contents, "{phase} changed {}", path.display());
             }
         }
-        let finished = upgrade_library(root, &lock, new(), &stand_in, |_| {}).await;
+        let finished = upgrade_library(
+            &LibraryLocation::local(root),
+            &lock,
+            new(),
+            &stand_in,
+            |_| {},
+        )
+        .await;
         assert!(finished.errors.is_empty(), "{phase}: {finished:?}");
         assert_eq!(actual(root).await, expected, "{phase}");
         assert!(one(root).is_file());
@@ -367,8 +388,15 @@ async fn saved_feed_data_is_sanitized_and_nothing_else_changes() {
     save_library(root, &files);
     let before: atom_syndication::Feed = FEED.parse().unwrap();
 
-    let lock = library::acquire_lock(root).unwrap();
-    let report = upgrade_library(root, &lock, new(), &stand_in, |_| {}).await;
+    let lock = library::acquire_lock(&LibraryLocation::local(root)).unwrap();
+    let report = upgrade_library(
+        &LibraryLocation::local(root),
+        &lock,
+        new(),
+        &stand_in,
+        |_| {},
+    )
+    .await;
     assert!(report.errors.is_empty(), "{report:?}");
     assert_eq!(report.converted, 3, "an unchanged file is not written");
     for (path, contents) in &files {
@@ -405,7 +433,14 @@ async fn saved_feed_data_is_sanitized_and_nothing_else_changes() {
         &library::metadata_manifest_path(root),
         &format!("format_version: \"{}\"\n", old()),
     );
-    let again = upgrade_library(root, &lock, new(), &stand_in, |_| {}).await;
+    let again = upgrade_library(
+        &LibraryLocation::local(root),
+        &lock,
+        new(),
+        &stand_in,
+        |_| {},
+    )
+    .await;
     assert_eq!((again.converted, again.errors.len()), (0, 0));
     assert_eq!(read(), once);
 }
@@ -416,7 +451,7 @@ async fn a_failed_dompurify_leaves_the_files_and_the_upgrade_pending() {
     let root = dir.path();
     let files = feed_files(root);
     save_library(root, &files);
-    let lock = library::acquire_lock(root).unwrap();
+    let lock = library::acquire_lock(&LibraryLocation::local(root)).unwrap();
     // The last one loses a value, as a broken window would.
     let fails = async |_: FeedHtml| Err("timed out".to_owned());
     let loses = async |feed: FeedHtml| {
@@ -426,8 +461,8 @@ async fn a_failed_dompurify_leaves_the_files_and_the_upgrade_pending() {
         })
     };
     for report in [
-        upgrade_library(root, &lock, new(), &fails, |_| {}).await,
-        upgrade_library(root, &lock, new(), &loses, |_| {}).await,
+        upgrade_library(&LibraryLocation::local(root), &lock, new(), &fails, |_| {}).await,
+        upgrade_library(&LibraryLocation::local(root), &lock, new(), &loses, |_| {}).await,
     ] {
         assert_eq!(report.errors.len(), 1, "{report:?}");
         assert_eq!(version(root), Some(old()));
@@ -435,7 +470,14 @@ async fn a_failed_dompurify_leaves_the_files_and_the_upgrade_pending() {
             assert_eq!(&std::fs::read_to_string(path).unwrap(), contents);
         }
     }
-    let report = upgrade_library(root, &lock, new(), &stand_in, |_| {}).await;
+    let report = upgrade_library(
+        &LibraryLocation::local(root),
+        &lock,
+        new(),
+        &stand_in,
+        |_| {},
+    )
+    .await;
     assert!(report.errors.is_empty(), "{report:?}");
 }
 
@@ -463,8 +505,15 @@ async fn html_is_sent_in_requests_that_the_window_can_finish() {
         sizes.lock().unwrap().push(size);
         Ok(feed)
     };
-    let lock = library::acquire_lock(root).unwrap();
-    let report = upgrade_library(root, &lock, new(), &sanitize, |_| {}).await;
+    let lock = library::acquire_lock(&LibraryLocation::local(root)).unwrap();
+    let report = upgrade_library(
+        &LibraryLocation::local(root),
+        &lock,
+        new(),
+        &sanitize,
+        |_| {},
+    )
+    .await;
     assert!(report.errors.is_empty(), "{report:?}");
     let sizes = sizes.into_inner().unwrap();
     assert!(sizes.len() >= 7, "{sizes:?}");
@@ -493,21 +542,32 @@ async fn the_index_gains_the_text_and_keeps_its_vectors() {
     }
     let topic = read_topic(root, "topic").await.unwrap();
     rows.push(EmbeddingEntry::from_topic(&topic, vector()));
-    let db = EmbeddingsDb::open(root).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(root))
+        .await
+        .unwrap();
     db.create_batch(rows).await.unwrap();
     drop(db);
     // 0.36 kept no text of an article's summary. The next writer adds the columns, empty.
-    let path = library::index_path(root);
+    let path = library::index_path(&LibraryLocation::local(root));
     let index = lancedb::connect(path.to_str().unwrap()).execute();
     let table = index.await.unwrap().open_table("documents").execute();
     let columns = ["title_text", "summary_text"];
     table.await.unwrap().drop_columns(&columns).await.unwrap();
 
-    let lock = library::acquire_lock(root).unwrap();
-    let report = upgrade_library(root, &lock, new(), &stand_in, |_| {}).await;
+    let lock = library::acquire_lock(&LibraryLocation::local(root)).unwrap();
+    let report = upgrade_library(
+        &LibraryLocation::local(root),
+        &lock,
+        new(),
+        &stand_in,
+        |_| {},
+    )
+    .await;
     assert!(report.errors.is_empty(), "{report:?}");
 
-    let db = EmbeddingsDb::open_readonly(root).await.unwrap();
+    let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(root))
+        .await
+        .unwrap();
     let note = format!("{} two", SAVED[2]);
     for (id, title, summary) in [
         ("one", "Drawing &amp; shapes", "<p>Learn &amp; draw</p>"),

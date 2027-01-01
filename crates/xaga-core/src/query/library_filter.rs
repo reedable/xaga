@@ -384,6 +384,7 @@ pub async fn match_library(
 mod tests {
     use super::*;
     use crate::embeddings::EmbeddingEntry;
+    use crate::library::LibraryLocation;
     use crate::library_writer::LibraryWriter;
 
     fn row(id: &str, kind: Kind, url: &str, summary: &str, tags: &[&str]) -> EmbeddingEntry {
@@ -424,7 +425,9 @@ mod tests {
         let path = crate::library::feed_path(library, "news");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, xml).unwrap();
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut quote = row("quote", Kind::Annotation, "", "", &[]);
         quote.reference = listed.clone();
         db.create_batch(vec![
@@ -457,7 +460,9 @@ mod tests {
 
         // Until recovery fills in the Feeds, the Feed files decide.
         db.drop_column("feeds").await;
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         assert_eq!(counts(&db, EntityFilter::All).await, [("news".into(), 1)]);
 
         let expected = HashMap::from([(listed.clone(), vec!["news".to_string()])]);
@@ -486,11 +491,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let library = directory.path();
         let writer = LibraryWriter::start(
-            library.into(),
-            crate::library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
         let funny = writer.create_tag("funny".into()).await.unwrap().tag.id;
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let topic_path = crate::library::topic_path(library, "films");
         std::fs::create_dir_all(topic_path.parent().unwrap()).unwrap();
         std::fs::write(
@@ -591,11 +598,11 @@ mod tests {
             let directory = tempfile::tempdir().unwrap();
             let library = directory.path();
             let writer = LibraryWriter::start(
-                library.into(),
-                crate::library::acquire_lock(library).unwrap(),
+                LibraryLocation::local(library),
+                crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
             );
             let funny = writer.create_tag("funny".into()).await.unwrap().tag.id;
-            let db = EmbeddingsDb::open_writer(library, &writer.lock())
+            let db = EmbeddingsDb::open_writer(&LibraryLocation::local(library), &writer.lock())
                 .await
                 .unwrap();
             for base in (0..size).step_by(10_000) {
@@ -681,11 +688,11 @@ mod tests {
             let directory = tempfile::tempdir().unwrap();
             let library = directory.path();
             let writer = LibraryWriter::start(
-                library.into(),
-                crate::library::acquire_lock(library).unwrap(),
+                LibraryLocation::local(library),
+                crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
             );
             let funny = writer.create_tag("funny".into()).await.unwrap().tag.id;
-            let db = EmbeddingsDb::open_writer(library, &writer.lock())
+            let db = EmbeddingsDb::open_writer(&LibraryLocation::local(library), &writer.lock())
                 .await
                 .unwrap();
             let mut topics = Vec::new();

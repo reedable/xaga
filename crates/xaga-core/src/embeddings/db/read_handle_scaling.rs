@@ -4,6 +4,7 @@
 //! The measurement changes a copy of the fixture that `collection_counts_at_design_scale`
 //! builds.
 
+use crate::library::LibraryLocation;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -54,13 +55,17 @@ async fn version(db: &EmbeddingsDb) -> u64 {
 #[tokio::test]
 async fn clones_share_one_version_and_a_started_read_keeps_its_own() {
     let dir = tempfile::tempdir().unwrap();
-    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let service = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     service
         .create_batch((0..10).map(row).collect())
         .await
         .unwrap();
     let reader = service.clone();
-    let other = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let other = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     let started = reader.table.query().execute().await.unwrap();
     other
@@ -87,7 +92,9 @@ async fn read_rows(
 }
 
 async fn small_fragments(dir: &Path) -> EmbeddingsDb {
-    let service = EmbeddingsDb::open(dir).await.unwrap();
+    let service = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     add_fragments(&service).await;
     service
 }
@@ -106,8 +113,12 @@ async fn add_fragments(service: &EmbeddingsDb) {
 #[tokio::test]
 async fn a_started_read_keeps_its_files_for_one_compaction() {
     let dir = tempfile::tempdir().unwrap();
-    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
-    let other = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let service = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
+    let other = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     for reader in [service.clone(), other] {
         add_fragments(&service).await;
         reader.reload().await.unwrap();
@@ -131,8 +142,12 @@ async fn a_started_read_keeps_its_files_for_one_compaction() {
 #[tokio::test]
 async fn a_read_of_a_replaced_version_runs_once_more() {
     let dir = tempfile::tempdir().unwrap();
-    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
-    let other = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let service = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
+    let other = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     for reader in [service.clone(), other] {
         for repeat_fails in [false, true] {
             add_fragments(&service).await;
@@ -180,7 +195,9 @@ async fn a_failed_read_of_the_latest_version_is_an_error() {
 async fn the_first_compaction_deletes_versions_from_before_the_index_was_opened() {
     let dir = tempfile::tempdir().unwrap();
     drop(small_fragments(dir.path()).await);
-    let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let service = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let opened = version(&service).await;
     assert!(service.table.list_versions().await.unwrap().len() > 1);
 
@@ -415,7 +432,9 @@ async fn read_handle_at_design_scale() {
     let (readers, separate) = (setting("READERS", 4), setting("SEPARATE", 0) != 0);
     let (writes, seconds) = (setting("WRITES", 1) != 0, setting("SECONDS", 60));
 
-    let service = EmbeddingsDb::open_readonly(dir).await.unwrap();
+    let service = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     let batches: Vec<RecordBatch> = service
         .table
         .query()
@@ -443,7 +462,9 @@ async fn read_handle_at_design_scale() {
     let mut tasks = Vec::new();
     for reader in 0..readers {
         let db = if separate {
-            EmbeddingsDb::open_readonly(dir).await.unwrap()
+            EmbeddingsDb::open_readonly(&LibraryLocation::local(dir))
+                .await
+                .unwrap()
         } else {
             service.clone()
         };
@@ -462,7 +483,7 @@ async fn read_handle_at_design_scale() {
         )));
     }
     let started = Instant::now();
-    let index = crate::library::index_path(dir);
+    let index = crate::library::index_path(&LibraryLocation::local(dir));
     let opened_bytes = disk_bytes(&index);
     let mut largest_bytes = opened_bytes;
     while started.elapsed() < Duration::from_secs(seconds as u64) {
@@ -517,7 +538,9 @@ async fn spike_first_list_during_startup_compaction() {
     }
     for changed in [1usize, 20, 80] {
         let fixture = clone_dir(Path::new(&source));
-        let db = EmbeddingsDb::open(fixture.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(fixture.path()))
+            .await
+            .unwrap();
         let ids: Vec<String> = db.unread_ids().await.unwrap().into_iter().collect();
         for id in ids.iter().take(changed) {
             let entry = db.find_entry_by_id(id).await.unwrap().unwrap();
@@ -525,7 +548,9 @@ async fn spike_first_list_during_startup_compaction() {
         }
         drop(db);
         let probe = clone_dir(fixture.path());
-        let db = EmbeddingsDb::open(probe.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(probe.path()))
+            .await
+            .unwrap();
         let started = Instant::now();
         let rows = list_all_entities(&db, All).await.unwrap().len();
         let list_time = started.elapsed();
@@ -544,7 +569,9 @@ async fn spike_first_list_during_startup_compaction() {
             let step = attempt % 12;
             let dir = clone_dir(fixture.path());
             for launch in 0..2 {
-                let service = EmbeddingsDb::open(dir.path()).await.unwrap();
+                let service = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+                    .await
+                    .unwrap();
                 let reader = service.clone();
                 let compaction = tokio::spawn(async move { service.compact().await });
                 tokio::time::sleep(compact_time * step as u32 / 10).await;

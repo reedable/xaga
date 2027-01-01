@@ -12,6 +12,7 @@
 //! - `unchanged` fills the index with rows and vectors, then times a scan that finds
 //!   nothing to correct, `XAGA_REINDEX_ROUNDS` times. It uses one thread, as the service does.
 
+use crate::library::LibraryLocation;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -245,11 +246,15 @@ async fn fresh_recovery_memory_at_design_scale() {
     let budget = setting("XAGA_REINDEX_BUDGET_MIB", 2_048) as u64 * 1024 * 1024;
     let records = entries + feeds + topics;
 
-    let writer = LibraryWriter::start(dir.clone(), crate::library::acquire_lock(&dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir.clone()),
+        crate::library::acquire_lock(&LibraryLocation::local(&dir)).unwrap(),
+    );
     if step != "vectors" {
-        EmbeddingsDb::delete_index_directory(&dir, &writer.lock()).unwrap();
+        EmbeddingsDb::delete_index_directory(&LibraryLocation::local(&dir), &writer.lock())
+            .unwrap();
     }
-    let db = EmbeddingsDb::open_writer(&dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(&dir), &writer.lock())
         .await
         .unwrap();
 

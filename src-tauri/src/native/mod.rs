@@ -16,10 +16,10 @@
 pub(crate) mod bookmarks;
 pub(crate) mod feeds;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use xaga_core::persistence::bookmarks::ExportedArticles;
 
 use crate::AppState;
@@ -33,6 +33,38 @@ fn picked_path(picked: Option<tauri_plugin_dialog::FilePath>) -> Option<PathBuf>
             log::warn!("dialog returned an unusable path: {e}");
             None
         }
+    }
+}
+
+/// Asks where to save a backup of `library`, or returns `None` if the user cancels.
+pub(crate) async fn choose_backup_folder(app: &AppHandle, library: &Path) -> Option<PathBuf> {
+    loop {
+        let mut picker = app.dialog().file();
+        if let Some(parent) = library
+            .canonicalize()
+            .ok()
+            .as_deref()
+            .and_then(Path::parent)
+        {
+            picker = picker.set_directory(parent);
+        }
+        let (picked, folder) = tokio::sync::oneshot::channel();
+        picker.pick_folder(|folder| {
+            let _ = picked.send(folder);
+        });
+        let folder = picked_path(folder.await.ok()?)?;
+        if !xaga_core::library::is_in_library(library, &folder) {
+            return Some(folder);
+        }
+        let (closed, message) = tokio::sync::oneshot::channel();
+        app.dialog()
+            .message("Choose a folder outside the library.")
+            .title("The backup cannot be saved inside the library")
+            .kind(MessageDialogKind::Warning)
+            .show(|_| {
+                let _ = closed.send(());
+            });
+        let _ = message.await;
     }
 }
 

@@ -15,13 +15,15 @@ libraries; retain their complete backups and note the app version and OS.
    library under another writer’s lock and confirm **Continue Read-Only** permits
    browsing.
 2. Open a fresh, supported older copy and choose **Backup and Upgrade**. Confirm
-   backup progress appears before conversion and the completed archive is beside
-   the library. Extract it and verify the folder name contains the original
+   a folder picker opens in the folder that holds the library, and that canceling it
+   starts nothing. Choose a folder inside the library and confirm that Xaga refuses it
+   and asks again. Choose another folder. Confirm backup progress appears before
+   conversion and the completed archive is in the chosen folder. Extract it and verify the folder name contains the original
    version and local timestamp, saved files are present, and `.xaga` is absent.
    After restart, verify the same library opens and saved reading state, colors,
    annotations, favorites, and tags are present. For a library with manual Topic
    assignments, verify the migrated tags identify the assigned items.
-3. Repeat with a library in a parent directory where you cannot create a file.
+3. Repeat and choose a folder where you cannot create a file.
    Confirm the backup fails, the dialog allows retry and other actions, and the
    library version and pending target are unchanged. On a machine without an
    installed model, verify that a supported upgrade can run without a download.

@@ -1,5 +1,6 @@
 use super::*;
 use crate::embeddings::db::EmbeddingEntry;
+use crate::library::LibraryLocation;
 use crate::tags::{Progress, Tag, Transition};
 use crate::types::Kind;
 use std::collections::BTreeSet;
@@ -170,7 +171,10 @@ fn members(found: &Evaluation) -> Members {
 async fn evaluation_in_lancedb_selects_the_items_the_saved_files_match() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let research = writer.create_tag("Research".into()).await.unwrap().tag;
     let work = writer.create_tag("Work".into()).await.unwrap().tag;
     for id in ["across", "down"] {
@@ -179,7 +183,7 @@ async fn evaluation_in_lancedb_selects_the_items_the_saved_files_match() {
             format!("---\nid: {id}\ntitle: Topic {id}\nthreshold: 0.6\n---\n"),
         );
     }
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     index_topic(dir, &db, "across", vector(1.0, 0.0)).await;
@@ -285,7 +289,10 @@ async fn evaluation_in_lancedb_selects_the_items_the_saved_files_match() {
 async fn evaluation_resolves_names_and_reports_unavailable_criteria() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let tag = writer.create_tag("Research".into()).await.unwrap().tag;
     for id in ["first", "second"] {
         write(
@@ -297,7 +304,7 @@ async fn evaluation_resolves_names_and_reports_unavailable_criteria() {
         &library::entry_path(dir, "article"),
         "---\nid: article\nsource: https://example.org/article\ntitle: Paper\ncreated: 2026-01-01\nis_unread: true\ncolor: red\ntags: [Research]\nannotations:\n  - id: note\n    text: [Passage]\n    occurrence: [0]\n    color: red\n    created_at: '2026-03-01'\n    tags: [Research]\n---\nBody\n",
     );
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     for id in ["first", "second"] {
@@ -387,8 +394,11 @@ async fn evaluation_resolves_names_and_reports_unavailable_criteria() {
 async fn saved_count_matches_the_saved_articles_and_annotations_the_list_shows() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     for (id, extra) in [
@@ -434,7 +444,10 @@ async fn saved_count_matches_the_saved_articles_and_annotations_the_list_shows()
 async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let loser = "00000000-0000-4000-8000-000000000001";
     let winner = "00000000-0000-4000-8000-000000000002";
     let unused = "00000000-0000-4000-8000-000000000003";
@@ -460,7 +473,7 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
         &library::entry_path(dir, "article"),
         "---\nid: article\nsource: https://example.org/\ntitle: Article\nis_unread: true\ntags: [Old name]\n---\n",
     );
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     // The row still carries the losing ID while the merge is committed.
@@ -553,12 +566,15 @@ async fn merge_retires_only_losing_id_and_keeps_old_labels_matching_survivor() {
 async fn retired_criteria_are_read_ignored_and_left_out_of_the_next_write() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     write(
         &library::entry_path(dir, "article"),
         "---\nid: article\nsource: https://example.org/\ntitle: Article\ncreated: 2026-01-01\nis_unread: true\n---\n",
     );
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     index_entry(dir, &db, "article", vector(1.0, 0.0)).await;
@@ -630,7 +646,10 @@ fn saved_entity_dates_skip_missing_invalid_and_epoch_values_in_display_order() {
 async fn definitions_and_favorites_are_created_and_removed_together() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let target = FavoriteTarget::SmartFolder {
         id: "folder".into(),
     };
@@ -651,7 +670,10 @@ async fn definitions_and_favorites_are_created_and_removed_together() {
 async fn interrupted_creation_and_removal_finish_on_resume() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let target = FavoriteTarget::SmartFolder {
         id: "folder".into(),
     };
@@ -678,7 +700,10 @@ async fn interrupted_creation_and_removal_finish_on_resume() {
 async fn saving_cannot_recreate_a_removed_folder_and_impact_must_match() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let missing = SmartFolder {
         id: "folder".into(),
         name: "Saved".into(),
@@ -726,10 +751,13 @@ async fn saved_count_at_design_scale() {
     assert_eq!(rows % 20, 0);
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let tag = writer.create_tag("Research".into()).await.unwrap().tag;
     let other_tag = writer.create_tag("Reading".into()).await.unwrap().tag;
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     let row = |id: String, kind: Kind| EmbeddingEntry {
@@ -804,10 +832,14 @@ async fn saved_count_at_design_scale() {
         started.elapsed()
     );
     // Writable startup derives is_saved once for a table created before it.
-    let connection = lancedb::connect(library::index_path(dir).to_str().unwrap())
-        .execute()
-        .await
-        .unwrap();
+    let connection = lancedb::connect(
+        library::index_path(&LibraryLocation::local(dir))
+            .to_str()
+            .unwrap(),
+    )
+    .execute()
+    .await
+    .unwrap();
     let table = connection.open_table("documents").execute().await.unwrap();
     for index in table.list_indices().await.unwrap() {
         if index.columns.iter().any(|column| column == "is_saved") {
@@ -817,7 +849,7 @@ async fn saved_count_at_design_scale() {
     table.drop_columns(&["is_saved"]).await.unwrap();
     drop(db);
     let started = Instant::now();
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     let derived = started.elapsed();
@@ -903,7 +935,10 @@ async fn saved_tag_ids(dir: &Path) -> Vec<(String, Vec<String>)> {
 async fn retiring_a_tag_removes_or_replaces_it_in_every_folder() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let mut ids = Vec::new();
     for name in ["Losing", "Survivor", "Other"] {
         ids.push(writer.create_tag(name.into()).await.unwrap().tag.id);
@@ -958,7 +993,10 @@ async fn retiring_a_tag_removes_or_replaces_it_in_every_folder() {
 async fn retiring_a_tag_keeps_the_other_criteria_and_finishes_a_recorded_creation() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let tag = writer.create_tag("Research".into()).await.unwrap().tag.id;
     let mut criteria = tag_criteria(&[&tag]);
     criteria.colors = vec!["red".into()];
@@ -1008,7 +1046,10 @@ async fn retiring_a_tag_keeps_the_other_criteria_and_finishes_a_recorded_creatio
 async fn saving_keeps_only_tags_the_registry_offers() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let kept = writer.create_tag("Kept".into()).await.unwrap().tag.id;
     let retired = writer.create_tag("Retired".into()).await.unwrap().tag.id;
     writer.delete_tag(retired.clone()).await.unwrap();
@@ -1029,7 +1070,10 @@ async fn saving_keeps_only_tags_the_registry_offers() {
 async fn match_choices_are_saved_and_a_missing_choice_reads_as_all() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     let path = library::smart_folders_path(dir);
     write(
         &path,
@@ -1070,14 +1114,17 @@ const HOSTILE_TOPIC_IDS: [&str; 2] = ["x' OR true --", "x') OR (true"];
 async fn a_topic_id_that_looks_like_sql_selects_only_that_topics_members() {
     let dir = tempfile::tempdir().unwrap();
     let dir = dir.path();
-    let writer = LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap());
+    let writer = LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    );
     for id in HOSTILE_TOPIC_IDS {
         write(
             &library::topic_path(dir, id),
             format!("---\nid: \"{id}\"\ntitle: Topic\nthreshold: 0.9\n---\n"),
         );
     }
-    let db = EmbeddingsDb::open_writer(dir, &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &writer.lock())
         .await
         .unwrap();
     for id in HOSTILE_TOPIC_IDS {

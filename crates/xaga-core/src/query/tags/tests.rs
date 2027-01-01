@@ -1,6 +1,7 @@
 //! Every feature that takes a Tag selection resolves it by the same rule.
 use super::*;
 use crate::embeddings::EmbeddingEntry;
+use crate::library::LibraryLocation;
 use crate::query::library_filter::{LibraryFilter, list_matching_entry_ids, match_library};
 use crate::smart_folders::{self, SmartFolderError};
 use crate::tags::{Progress, Tag, Transition};
@@ -74,7 +75,9 @@ async fn library(dir: &Path) -> (Tags, EmbeddingsDb) {
     let path = crate::library::tags_path(dir);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, registry.serialize().unwrap()).unwrap();
-    let db = EmbeddingsDb::open(dir).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     db.create_batch(vec![
         row("deleting", &[DELETING]),
         row("loser", &[LOSER]),

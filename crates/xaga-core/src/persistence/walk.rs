@@ -170,7 +170,7 @@ where
         if is_current(&path, stamp) {
             continue;
         }
-        let Ok(raw) = tokio::fs::read_to_string(&path).await else {
+        let Ok(raw) = crate::fs::read_to_string_async(&path).await else {
             files.outcome = WalkOutcome::Unreadable;
             continue;
         };

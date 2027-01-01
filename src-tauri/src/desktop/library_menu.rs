@@ -1,7 +1,7 @@
 use tauri::{Runtime, menu::MenuItemKind};
 
 /// Imports are library writes; exports and library switching are not.
-pub(super) fn update_imports<R: Runtime>(
+pub(crate) fn update_imports<R: Runtime>(
     app: &tauri::AppHandle<R>,
     writable: bool,
 ) -> tauri::Result<()> {
@@ -17,7 +17,7 @@ pub(super) fn update_imports<R: Runtime>(
     Ok(())
 }
 
-pub(super) fn disable_when_library_cannot_open<R: Runtime>(
+pub(crate) fn disable_when_library_cannot_open<R: Runtime>(
     app: &tauri::AppHandle<R>,
 ) -> tauri::Result<()> {
     if let Some(MenuItemKind::Submenu(file_menu)) =

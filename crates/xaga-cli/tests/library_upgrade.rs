@@ -1,6 +1,6 @@
 //! Actual CLI process boundary: no personal library or model download.
 use std::process::Command;
-use xaga_core::library::{self, LibraryManifest, LibraryVersion};
+use xaga_core::library::{self, LibraryLocation, LibraryManifest, LibraryVersion};
 
 fn cli(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_xaga-cli"))
@@ -40,7 +40,7 @@ fn cli_leaves_a_library_that_needs_dompurify_to_the_app() {
     for minor in [18, 34, 36] {
         let dir = tempfile::tempdir().unwrap();
         let old = LibraryVersion::new(0, minor);
-        drop(library::open(dir.path(), old).unwrap());
+        drop(library::open(&LibraryLocation::local(dir.path()), old).unwrap());
         let path = library::entry_path(dir.path(), "one");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(
@@ -65,7 +65,7 @@ fn cli_leaves_a_library_that_needs_dompurify_to_the_app() {
 #[test]
 fn cli_upgrade_of_a_current_library_is_safe_and_excludes_other_writers() {
     let dir = tempfile::tempdir().unwrap();
-    let lock = library::open(dir.path(), application_version())
+    let lock = library::open(&LibraryLocation::local(dir.path()), application_version())
         .unwrap()
         .unwrap();
     let refused = cli(dir.path(), &["library", "upgrade"]);
@@ -80,7 +80,7 @@ fn cli_upgrade_of_a_current_library_is_safe_and_excludes_other_writers() {
 #[test]
 fn cli_prints_a_topic_as_the_user_typed_it() {
     let dir = tempfile::tempdir().unwrap();
-    drop(library::open(dir.path(), application_version()).unwrap());
+    drop(library::open(&LibraryLocation::local(dir.path()), application_version()).unwrap());
     let path = library::topics_dir(dir.path()).join("topic.md");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(

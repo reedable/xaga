@@ -59,9 +59,9 @@ fn configure_ui_window<'a, M: Manager<tauri::Wry>>(
     #[cfg(target_os = "macos")]
     let builder = {
         let config = if _persist_view {
-            crate::webview_policy::persistent_main_configuration()
+            crate::webkit::webview_policy::persistent_main_configuration()
         } else {
-            crate::webview_policy::ui_configuration()
+            crate::webkit::webview_policy::ui_configuration()
         };
         builder.with_webview_configuration(config.map_err(std::io::Error::other)?)
     };

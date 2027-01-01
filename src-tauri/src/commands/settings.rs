@@ -40,26 +40,7 @@ pub async fn get_theme(state: State<'_, AppState>) -> Result<String, AppError> {
 /// color resolves to the default blue), so the interface asks for it here.
 #[tauri::command]
 pub(crate) fn get_system_accent() -> Option<String> {
-    system_accent()
-}
-
-#[cfg(target_os = "macos")]
-fn system_accent() -> Option<String> {
-    use objc2_app_kit::{NSColor, NSColorSpace};
-    let color =
-        NSColor::controlAccentColor().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace())?;
-    let byte = |component: f64| (component.clamp(0.0, 1.0) * 255.0).round() as u8;
-    Some(format!(
-        "#{:02x}{:02x}{:02x}",
-        byte(color.redComponent()),
-        byte(color.greenComponent()),
-        byte(color.blueComponent())
-    ))
-}
-
-#[cfg(not(target_os = "macos"))]
-fn system_accent() -> Option<String> {
-    None
+    crate::desktop::system_accent()
 }
 
 #[tauri::command]
@@ -502,7 +483,7 @@ pub async fn set_collection_filter_menu(
     value: crate::collection_filter::CollectionFilter,
     app: AppHandle,
 ) -> Result<(), AppError> {
-    crate::collection_filter::update(&app, value);
+    crate::desktop::update_collection_filter(&app, value);
     Ok(())
 }
 

@@ -24,7 +24,7 @@ use crate::{
 const REQUEST_BYTES: usize = 1024 * 1024;
 
 pub(super) async fn sanitize<F: Future<Output = Result<FeedHtml, String>>>(
-    dir: &Path,
+    location: &library::LibraryLocation,
     lock: &FileLock,
     source: Option<library::LibraryVersion>,
     target: library::LibraryVersion,
@@ -35,7 +35,7 @@ pub(super) async fn sanitize<F: Future<Output = Result<FeedHtml, String>>>(
     if !report.errors.is_empty() || !super::escapes_user_text(source, target) {
         return;
     }
-    if let Err(error) = sanitize_library(dir, lock, sanitize, report, progress).await {
+    if let Err(error) = sanitize_library(location, lock, sanitize, report, progress).await {
         report
             .errors
             .push(format!("Feed data: {error}; rerun library upgrade"));
@@ -43,15 +43,16 @@ pub(super) async fn sanitize<F: Future<Output = Result<FeedHtml, String>>>(
 }
 
 async fn sanitize_library<F: Future<Output = Result<FeedHtml, String>>>(
-    dir: &Path,
+    location: &library::LibraryLocation,
     lock: &FileLock,
     sanitize: &impl Fn(FeedHtml) -> F,
     report: &mut UpgradeReport,
     progress: &(impl Fn(UpgradeProgress) + Send + Sync),
 ) -> Result<(), Error> {
+    let dir = location.root();
     // An absent index has no rows to correct, and recovery creates them from the files.
-    let db = match library::index_path(dir).is_dir() {
-        true => Some(EmbeddingsDb::open_writer(dir, lock).await?),
+    let db = match library::index_path(location).is_dir() {
+        true => Some(EmbeddingsDb::open_writer(location, lock).await?),
         false => None,
     };
     library::check_trash_entry_roots(dir)?;

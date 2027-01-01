@@ -448,7 +448,7 @@ pub(crate) async fn recover_entry_images(
 ) -> Result<Article, AppError> {
     let (library, writer) = {
         let library = state.library.read().unwrap();
-        (library.path.clone(), library.writer.clone())
+        (library.location.root().to_owned(), library.writer.clone())
     };
     let current =
         articles::read_article_with_writer(&library, &id, state.writer().as_ref()).await?;

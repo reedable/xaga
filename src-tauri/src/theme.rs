@@ -38,32 +38,6 @@ pub(super) fn theme_bootstrap_script(theme_setting: &str, xaga_colors: bool) -> 
     )
 }
 
-/// Move the checkmark to `selected` ("auto" | "light" | "dark").
-pub(super) fn update_theme_checkmarks<R: Runtime>(app: &tauri::AppHandle<R>, selected: &str) {
-    let Some(menu) = app.menu() else { return };
-    // The theme items live inside the "view_menu" submenu, one level down.
-    let view = menu
-        .items()
-        .unwrap_or_default()
-        .into_iter()
-        .find_map(|item| match item {
-            MenuItemKind::Submenu(sub) if sub.id().as_ref() == "view_menu" => Some(sub),
-            _ => None,
-        });
-
-    let Some(view) = view else { return };
-
-    for (entity_id, value) in [
-        ("theme_auto", "auto"),
-        ("theme_light", "light"),
-        ("theme_dark", "dark"),
-    ] {
-        if let Some(MenuItemKind::Check(item)) = view.get(entity_id) {
-            item.set_checked(value == selected).ok();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

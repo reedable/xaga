@@ -212,6 +212,15 @@ impl Snapshot {
     }
 }
 
+impl ErrorConsole {
+    /// Selects a group, or none if that group is no longer retained.
+    pub(crate) fn select(&self, group_id: Option<String>) {
+        let mut history = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        history.selected_id = group_id.filter(|id| history.groups.iter().any(|g| &g.id == id));
+        history.revision += 1;
+    }
+}
+
 #[tauri::command]
 pub(crate) fn retain_error_notification(
     app: tauri::AppHandle,
@@ -236,52 +245,10 @@ pub(crate) fn read_error_console(history: State<'_, ErrorConsole>) -> Snapshot {
     history.0.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-fn changed(app: &tauri::AppHandle) {
+pub(crate) fn changed(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("error-console") {
         crate::events::emit_error_console_changed(&window);
     }
-}
-
-#[tauri::command]
-pub(crate) fn open_error_console(
-    app: tauri::AppHandle,
-    history: State<'_, ErrorConsole>,
-    group_id: Option<String>,
-) -> Result<(), String> {
-    {
-        let mut history = history.0.lock().unwrap_or_else(|e| e.into_inner());
-        history.selected_id = group_id.filter(|id| history.groups.iter().any(|g| &g.id == id));
-        history.revision += 1;
-    }
-    if let Some(window) = app.get_webview_window("error-console") {
-        changed(&app);
-        window.unminimize().map_err(|e| e.to_string())?;
-        window.show().map_err(|e| e.to_string())?;
-        return window.set_focus().map_err(|e| e.to_string());
-    }
-    let proxy = crate::ui_network::start(&app, "error-console").map_err(|e| e.to_string())?;
-    let state = app.state::<crate::AppState>();
-    let theme = state.theme.read().unwrap().clone();
-    let xaga_colors = *state.xaga_colors.read().unwrap();
-    let builder = tauri::WebviewWindowBuilder::new(
-        &app,
-        "error-console",
-        tauri::WebviewUrl::App("index.html".into()),
-    )
-    .title("Error Console")
-    .inner_size(800.0, 600.0)
-    .visible(false)
-    .initialization_script(crate::theme::theme_bootstrap_script(&theme, xaga_colors));
-    let window = crate::ui_network::configure_window(builder, proxy.port)
-        .map_err(|e| e.to_string())?
-        .build()
-        .map_err(|e| e.to_string())?;
-    crate::ui_network::retain_for_window(&window, proxy);
-    window
-        .set_background_color(Some(crate::theme::theme_background_color(&theme, &window)))
-        .map_err(|e| e.to_string())?;
-    window.show().map_err(|e| e.to_string())?;
-    window.set_focus().map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -109,7 +109,7 @@ async fn require_topic(
         return Err(crate::md::MdError::Frontmatter("invalid lookup identity".into()).into());
     }
     let path = library::topic_path(library_dir, id);
-    if !tokio::fs::try_exists(&path).await? {
+    if !crate::fs::try_exists(&path).await? {
         return Err(TopicsError::NotFound);
     }
     let raw = crate::persistence::identity::read_markdown(
@@ -126,7 +126,7 @@ async fn require_topic(
 #[cfg(test)]
 mod tests {
     use crate::embeddings::{EmbeddingsDb, db::EmbeddingEntry};
-    use crate::library;
+    use crate::library::{self, LibraryLocation};
     use crate::types::{EntityFilter, EntitySort};
 
     fn vector(x: f32, y: f32) -> Vec<f32> {
@@ -140,7 +140,7 @@ mod tests {
     async fn inspector_topics_include_all_matches_at_or_above_the_threshold() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
-        let lock = library::acquire_lock(dir).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
         let path = library::entry_path(dir, "article");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(
@@ -151,7 +151,9 @@ mod tests {
         let article = crate::persistence::articles::read_article(dir, "article")
             .await
             .unwrap();
-        let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &lock)
+            .await
+            .unwrap();
         let mut rows = vec![EmbeddingEntry::from_article(
             &article,
             Some(vector(1.0, 0.0)),
@@ -198,7 +200,7 @@ mod tests {
     async fn topic_members_include_the_exact_threshold_and_exclude_rows_below_it() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
-        let lock = library::acquire_lock(dir).unwrap();
+        let lock = library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
         let topic = library::topic_path(dir, "topic");
         std::fs::create_dir_all(topic.parent().unwrap()).unwrap();
         std::fs::write(
@@ -223,7 +225,9 @@ mod tests {
                 .await
                 .unwrap()
         };
-        let db = EmbeddingsDb::open_writer(dir, &lock).await.unwrap();
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir), &lock)
+            .await
+            .unwrap();
         // Orthogonal vectors have cosine similarity exactly 0.0, the saved threshold.
         db.create_batch(vec![EmbeddingEntry::from_topic(
             &topic,

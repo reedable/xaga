@@ -2,6 +2,7 @@ use super::filter;
 use super::rows;
 use super::schema::EMBEDDING_DIM;
 use super::*;
+use crate::library::LibraryLocation;
 
 const TAG_A: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c602";
 const TAG_B: &str = "46fa4a27-1ddf-448a-a5e6-95691a29c603";
@@ -22,7 +23,9 @@ async fn tag_counts(
 async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once() {
     use crate::types::EntityFilter;
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut both = sample("both", "entry", None);
     both.tags = vec![TAG_A.into(), TAG_B.into(), TAG_A.into()];
     both.is_unread = true;
@@ -183,7 +186,9 @@ async fn tag_browsing_intersects_direct_assignments_and_counts_each_entry_once()
             .len(),
         2
     );
-    let readonly = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let readonly = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert_eq!(
         readonly
             .list_tag_entities(&[], EntityFilter::All)
@@ -200,7 +205,9 @@ async fn tag_browsing_scaling_curve() {
     use crate::types::EntityFilter;
     use std::time::Instant;
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut previous = 0;
     for total in [2000, 4000, 8000, 16000, 32000, 64000] {
         let rows = (previous..total)
@@ -263,12 +270,12 @@ async fn annotation_tag_scaling() {
     use std::time::Instant;
     let dir = tempfile::tempdir().unwrap();
     let writer = crate::library_writer::LibraryWriter::start(
-        dir.path().into(),
-        crate::library::acquire_lock(dir.path()).unwrap(),
+        LibraryLocation::local(dir.path()),
+        crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
     );
     let research = writer.create_tag("Research".into()).await.unwrap().tag;
     let work = writer.create_tag("Work".into()).await.unwrap().tag;
-    let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
         .await
         .unwrap();
     let started = Instant::now();
@@ -404,11 +411,15 @@ async fn annotation_tag_scaling() {
 async fn readonly_open_does_not_create_the_documents_table() {
     let dir = tempfile::tempdir().unwrap();
 
-    assert!(EmbeddingsDb::open_readonly(dir.path()).await.is_err());
-    assert!(!crate::library::index_path(dir.path()).exists());
+    assert!(
+        EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+            .await
+            .is_err()
+    );
+    assert!(!crate::library::index_path(&LibraryLocation::local(dir.path())).exists());
 
     let connection = lancedb::connect(
-        crate::library::index_path(dir.path())
+        crate::library::index_path(&LibraryLocation::local(dir.path()))
             .to_str()
             .expect("UTF-8 test path"),
     )
@@ -458,7 +469,9 @@ async fn saved_rust_and_index_predicates_select_the_same_entities() {
     use std::collections::BTreeSet;
 
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut bookmarked = sample("bookmarked", "entry", None);
     bookmarked.color = "blue".into();
     let mut tagged = sample("tagged", "entry", None);
@@ -512,7 +525,9 @@ async fn saved_rust_and_index_predicates_select_the_same_entities() {
 #[tokio::test]
 async fn schema_round_trips_with_and_without_vector() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     db.upsert(sample(
         "with-vec",
@@ -568,7 +583,9 @@ async fn schema_round_trips_with_and_without_vector() {
 #[tokio::test]
 async fn projected_point_reads_decode_lists_without_materializing_vectors() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut row = sample(
         "topic-x",
         "topic",
@@ -592,7 +609,9 @@ async fn projected_point_reads_decode_lists_without_materializing_vectors() {
 #[tokio::test]
 async fn all_entities_counts_articles_not_annotations_and_unread_entries() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     let unread_entry = sample("unread-entry", "entry", None);
     let mut read_entry = sample("read-entry", "entry", None);
@@ -621,7 +640,9 @@ async fn all_entities_counts_articles_not_annotations_and_unread_entries() {
 #[tokio::test]
 async fn entities_column_round_trips() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     let mut topic = sample("topic-x", "topic", None);
 
@@ -655,7 +676,9 @@ async fn entities_column_round_trips() {
 #[tokio::test]
 async fn unread_summaries_and_update_events_use_the_boolean_without_tags() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut row = sample("entry-1", "entry", None);
     row.tags.clear();
     row.is_unread = true;
@@ -699,7 +722,9 @@ async fn unread_summaries_and_update_events_use_the_boolean_without_tags() {
 #[tokio::test]
 async fn update_entry_state_writes_through_and_dispatches() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     let mut e = sample(
         "entry-1",
@@ -758,7 +783,9 @@ async fn update_entry_state_writes_through_and_dispatches() {
 #[tokio::test]
 async fn color_events_include_recolor_and_removal_and_preserve_cached_data() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     db.upsert(sample("marked", "entry", Some(vec![0.1; 384])))
         .await
         .unwrap();
@@ -812,7 +839,9 @@ async fn color_events_include_recolor_and_removal_and_preserve_cached_data() {
 #[tokio::test]
 async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let row = |id: &str, kind: Kind| EmbeddingEntry {
         id: id.to_string(),
         kind,
@@ -859,8 +888,8 @@ async fn saved_ids_are_the_entries_with_a_color_a_tag_or_an_annotation() {
 async fn color_queries_survive_cache_rebuild_and_index_creation() {
     let dir = tempfile::tempdir().unwrap();
     let writer = crate::library_writer::LibraryWriter::start(
-        dir.path().into(),
-        crate::library::acquire_lock(dir.path()).unwrap(),
+        LibraryLocation::local(dir.path()),
+        crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
     );
     writer
         .discover_tags(vec!["research".into(), "bookmark".into()])
@@ -887,7 +916,9 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
         // An organizational label named bookmark must not restore marked state.
         std::fs::write(crate::library::entry_path(dir.path(), id), format!("---\nsource: https://example.org/{id}\ntitle: {id}\ntags: [research, bookmark]\n{marking}{annotation}---\n\nBody\n")).unwrap();
     }
-    let mut db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let mut db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let (events, _) = flume::unbounded();
     let (annotations, _) = flume::unbounded();
     for pass in 0..2 {
@@ -961,7 +992,9 @@ async fn color_queries_survive_cache_rebuild_and_index_creation() {
 async fn color_queries_at_design_scale() {
     use std::time::Instant;
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut blue = 0usize;
     let mut annotations = 0usize;
     let started = Instant::now();
@@ -1062,7 +1095,9 @@ async fn color_queries_at_design_scale() {
 #[tokio::test]
 async fn topic_vector_search_filters_before_ranking_and_limiting() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let vector = |first, second| {
         let mut vector = vec![0.0; EMBEDDING_DIM as usize];
         vector[0] = first;
@@ -1107,7 +1142,9 @@ async fn topic_vector_search_filters_before_ranking_and_limiting() {
 #[tokio::test]
 async fn null_vector_rows_excluded_from_similarity() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     db.upsert(sample(
         "embedded",
@@ -1153,7 +1190,9 @@ async fn null_vector_rows_excluded_from_similarity() {
 #[tokio::test]
 async fn create_missing_indexes_idempotent_and_queryable() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     db.upsert(sample(
         "a",
         "entry",
@@ -1187,7 +1226,9 @@ async fn create_missing_indexes_idempotent_and_queryable() {
 #[tokio::test]
 async fn read_api_filters_by_kind_and_state() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     let mut e1 = sample("e1", "entry", Some(vec![0.1f32; EMBEDDING_DIM as usize]));
     e1.color = "blue".into();
@@ -1245,7 +1286,9 @@ async fn read_api_filters_by_kind_and_state() {
 #[tokio::test]
 async fn embedding_status_counts_by_kind_and_vector() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     db.upsert(sample(
         "e1",
@@ -1288,7 +1331,9 @@ async fn embedding_status_counts_by_kind_and_vector() {
 #[tokio::test]
 async fn add_batch_inserts_many_rows_with_mixed_vectors() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     db.create_batch(vec![
         sample("a", "entry", Some(vec![0.1f32; EMBEDDING_DIM as usize])),
@@ -1332,8 +1377,12 @@ async fn add_batch_inserts_many_rows_with_mixed_vectors() {
 #[tokio::test]
 async fn read_handle_visibility_across_connections() {
     let dir = tempfile::tempdir().unwrap();
-    let writer = EmbeddingsDb::open(dir.path()).await.unwrap();
-    let reader = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let writer = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
+    let reader = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
 
     writer
         .create_batch(vec![sample("x", "entry", None)])
@@ -1357,7 +1406,9 @@ async fn read_handle_visibility_across_connections() {
 async fn collection_rows_serialize_their_own_tag_ids() {
     use crate::types::EntityFilter;
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut parent = sample("parent", "entry", None);
     parent.tags = vec![TAG_A.into()];
     let mut annotation = sample("annotation", "annotation", None);
@@ -1386,7 +1437,9 @@ async fn collection_rows_serialize_their_own_tag_ids() {
 #[tokio::test]
 async fn listed_entities_are_dated_and_ordered_by_publisher_times() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     // Saved in the opposite order to publication.
     let mut older = sample("older", "entry", None);
     older.created_at = "2026-12-02T00:00:00Z".into();
@@ -1438,7 +1491,9 @@ async fn entry_vector_write_at_design_scale() {
     const SAMPLES: usize = 24;
     const VECTOR_SIZE: usize = EMBEDDING_DIM as usize;
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     for start in (0..ROWS).step_by(32_768) {
         let rows = (start..(start + 32_768).min(ROWS))
             .map(|i| {
@@ -1557,7 +1612,9 @@ async fn entry_vector_write_at_design_scale() {
         .unwrap();
     assert_eq!(stale.rows_updated, 0);
     drop(db);
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let persisted = db.find_entry_by_id("entry-0").await.unwrap().unwrap();
     assert_eq!(persisted.vector, Some(vec![0.25; VECTOR_SIZE]));
     assert_eq!(persisted.checksum, "content-0");
@@ -1583,7 +1640,9 @@ async fn entry_vector_write_at_design_scale() {
 async fn trash_keeps_vectors_and_tag_candidates_outside_normal_queries() {
     use crate::types::EntityFilter;
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut vector = vec![0.0; EMBEDDING_DIM as usize];
     vector[0] = 1.0;
     let mut article = sample("trashed", "entry", Some(vector.clone()));
@@ -1639,10 +1698,14 @@ async fn trash_keeps_vectors_and_tag_candidates_outside_normal_queries() {
 #[tokio::test]
 async fn readonly_queries_accept_a_table_without_the_trash_column() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     db.upsert(sample("live", "entry", None)).await.unwrap();
     db.table.drop_columns(&["is_trashed"]).await.unwrap();
-    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert_eq!(old.all_entities_counts().await.unwrap().entry_count, 1);
     assert_eq!(old.list_entries().await.unwrap()[0].id, "live");
     assert!(
@@ -1653,7 +1716,9 @@ async fn readonly_queries_accept_a_table_without_the_trash_column() {
             .field_with_name("is_trashed")
             .is_err()
     );
-    let upgraded = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let upgraded = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert_eq!(upgraded.all_entities_counts().await.unwrap().entry_count, 1);
 }
 
@@ -1673,7 +1738,9 @@ async fn assert_saved_state_is_derived(db: &EmbeddingsDb) -> usize {
 #[tokio::test]
 async fn a_comment_keeps_an_article_saved_when_its_color_and_tags_change() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     db.create_batch(vec![sample("commented", "entry", Some(vec![0.5; 384]))])
         .await
         .unwrap();
@@ -1697,7 +1764,9 @@ async fn a_comment_keeps_an_article_saved_when_its_color_and_tags_change() {
 #[tokio::test]
 async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut colored = sample("colored", "entry", None);
     colored.color = "red".into();
     colored.imported_at = "2026-01-01T00:00:00Z".into();
@@ -1707,14 +1776,18 @@ async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
     db.drop_column("has_comment").await;
 
     let saved = crate::types::EntityFilter::Saved;
-    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert_eq!(old.filter_entities(saved).await.unwrap().len(), 1);
     let criteria = EntityCriteria::default();
     let matching = old.list_embedded_matching(&criteria).await.unwrap();
     assert_eq!(matching.len(), 2);
     assert_eq!(old.list_imported_entries(saved).await.unwrap().len(), 1);
 
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert!(db.commented_ids().await.unwrap().is_empty());
     assert_eq!(assert_saved_state_is_derived(&db).await, 1);
     db.update_comment_batch(&["plain".into()], true)
@@ -1726,7 +1799,9 @@ async fn a_table_without_the_record_of_comments_can_be_read_and_upgraded() {
 #[tokio::test]
 async fn saved_state_is_derived_at_startup_and_by_color_and_tag_writes() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut colored = sample("colored", "entry", None);
     colored.color = "red".into();
     let mut tagged = sample("tagged", "entry", None);
@@ -1746,9 +1821,13 @@ async fn saved_state_is_derived_at_startup_and_by_color_and_tag_writes() {
     db.table.drop_columns(&["is_saved"]).await.unwrap();
     let saved = HashSet::from(["colored".into(), "tagged".into(), "annotated".into()]);
 
-    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert_eq!(old.saved_ids().await.unwrap(), saved);
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     db.create_missing_indexes().await.unwrap();
     assert_eq!(db.saved_ids().await.unwrap(), saved);
     assert_eq!(assert_saved_state_is_derived(&db).await, 4);
@@ -1784,7 +1863,9 @@ async fn saved_state_is_derived_at_startup_and_by_color_and_tag_writes() {
 #[tokio::test]
 async fn titles_are_listed_as_text_or_as_saved_when_the_table_lacks_the_text() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let rows = ["entry", "feed", "annotation", "topic"].map(|kind| {
         let mut row = sample(kind, kind, None);
         row.title = "Using &lt;canvas&gt;".into();
@@ -1805,7 +1886,9 @@ async fn titles_are_listed_as_text_or_as_saved_when_the_table_lacks_the_text() {
         .drop_columns(&["title_text", "summary_text"])
         .await
         .unwrap();
-    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert_eq!(titles(&old).await["entry"], "Using &lt;canvas&gt;");
     // Only articles and annotations match these criteria.
     for (text, found) in [("&lt;canvas", 2), ("<canvas>", 0)] {
@@ -1821,7 +1904,9 @@ async fn titles_are_listed_as_text_or_as_saved_when_the_table_lacks_the_text() {
 #[tokio::test]
 async fn hostile_values_match_only_themselves_in_queries_counts_updates_and_deletes() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let hostile = filter::tests::HOSTILE;
     let ids: Vec<String> = hostile
         .iter()
@@ -1916,7 +2001,9 @@ fn feeds(ids: &[&str]) -> Option<Vec<String>> {
 #[tokio::test]
 async fn feed_membership_follows_each_feed_and_survives_other_writes() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut note = sample("note", "annotation", None);
     note.reference = "a".into();
     db.create_batch(vec![
@@ -1975,14 +2062,18 @@ async fn feed_membership_follows_each_feed_and_survives_other_writes() {
 #[tokio::test]
 async fn feed_membership_is_added_to_an_older_table_and_filled_by_reconciling() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     db.create_batch(vec![sample("a", "entry", None), sample("b", "entry", None)])
         .await
         .unwrap();
     db.table.drop_columns(&["feeds"]).await.unwrap();
 
     // A read-only handle on the older table reads no Feeds.
-    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let matching = old
         .list_embedded_matching(&EntityCriteria::default())
         .await
@@ -1991,7 +2082,9 @@ async fn feed_membership_is_added_to_an_older_table_and_filled_by_reconciling() 
     assert!(matching.iter().all(|row| row.feed_ids.is_none()));
 
     // Opening it for writing adds the column, empty until recovery fills it.
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let rows = memberships(&db).await;
     assert_eq!(rows["a"], None);
     assert_eq!(rows["b"], None);
@@ -2036,7 +2129,9 @@ async fn topics_of(db: &EmbeddingsDb, id: &str) -> Vec<String> {
 #[tokio::test]
 async fn topic_membership_is_scored_when_rows_and_topics_change() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     // Until the Topics load, a row keeps what it carries, as from before
     // membership was saved.
     db.upsert(sample("legacy", "entry", Some(axis(1.0, 0.0))))
@@ -2101,7 +2196,9 @@ async fn topic_membership_is_scored_when_rows_and_topics_change() {
 #[tokio::test]
 async fn related_kinds_exclude_topics_and_feeds_before_the_limit() {
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let at = |angle: f32| {
         let mut vector = vec![0.0; EMBEDDING_DIM as usize];
         vector[0] = angle.cos();
@@ -2149,35 +2246,43 @@ async fn related_kinds_exclude_topics_and_feeds_before_the_limit() {
 #[tokio::test]
 async fn delete_index_directory_covers_healthy_damaged_and_missing_indexes_and_nothing_else() {
     let dir = tempfile::tempdir().unwrap();
-    let lock = crate::library::acquire_lock(dir.path()).unwrap();
-    let index = crate::library::index_path(dir.path());
-    let retired = crate::library::retired_index_path(dir.path());
+    let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+    let index = crate::library::index_path(&LibraryLocation::local(dir.path()));
+    let retired = crate::library::retired_index_path(&LibraryLocation::local(dir.path()));
     let kept = index.parent().unwrap().join("tags.yaml");
     std::fs::write(&kept, "kept").unwrap();
 
-    let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &lock)
+        .await
+        .unwrap();
     db.create_batch(vec![sample("a", "entry", None)])
         .await
         .unwrap();
     drop(db);
-    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(&LibraryLocation::local(dir.path()), &lock).unwrap();
     assert!(!index.exists());
     assert!(!retired.exists());
-    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(&LibraryLocation::local(dir.path()), &lock).unwrap();
 
     // Damaged: the table is present and cannot be opened.
     let table = index.join("documents.lance");
     std::fs::create_dir_all(table.join("_versions")).unwrap();
     std::fs::write(table.join("_versions/1.manifest"), "damaged").unwrap();
-    assert!(EmbeddingsDb::open_writer(dir.path(), &lock).await.is_err());
+    assert!(
+        EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &lock)
+            .await
+            .is_err()
+    );
     assert!(table.exists(), "a failed open keeps the index");
-    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(&LibraryLocation::local(dir.path()), &lock).unwrap();
     std::fs::write(&index, "a file in place of the index").unwrap();
-    EmbeddingsDb::delete_index_directory(dir.path(), &lock).unwrap();
+    EmbeddingsDb::delete_index_directory(&LibraryLocation::local(dir.path()), &lock).unwrap();
 
     // Files left by an interrupted deletion are removed by the next open.
     std::fs::create_dir_all(retired.join("documents.lance")).unwrap();
-    let db = EmbeddingsDb::open_writer(dir.path(), &lock).await.unwrap();
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &lock)
+        .await
+        .unwrap();
     assert_eq!(db.count().await.unwrap(), 0);
     assert!(!retired.exists());
     assert_eq!(std::fs::read_to_string(kept).unwrap(), "kept");
@@ -2230,12 +2335,16 @@ async fn topic_counts_cover_entries_and_annotations_with_and_without_the_saved_c
     ]);
 
     let dir = tempfile::tempdir().unwrap();
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     db.create_batch(rows).await.unwrap();
     assert_eq!(topic_counts(&db).await.unwrap(), expected);
 
     db.table.drop_columns(&["is_saved"]).await.unwrap();
-    let old = EmbeddingsDb::open_readonly(dir.path()).await.unwrap();
+    let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     assert!(!old.has_saved_column);
     assert_eq!(topic_counts(&old).await.unwrap(), expected);
 }

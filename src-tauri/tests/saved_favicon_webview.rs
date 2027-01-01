@@ -8,6 +8,7 @@ include!("../src/lib.rs");
 #[cfg(not(target_os = "macos"))]
 fn main() {}
 
+use xaga_core::library::LibraryLocation;
 #[cfg(target_os = "macos")]
 #[path = "support/resource_server.rs"]
 mod resource_server;
@@ -396,10 +397,11 @@ mod saved_favicon {
                 .with_local_endpoint("localhost".into(), server.address)
                 .unwrap(),
         );
-        let library = app.state::<AppState>().library.read().unwrap().path.clone();
+        let location = app.state::<AppState>().library_location();
+        let library = location.root().to_owned();
         let writer = LibraryWriter::start(
-            library.clone(),
-            xaga_core::library::acquire_lock(&library).unwrap(),
+            location.clone(),
+            xaga_core::library::acquire_lock(&location).unwrap(),
         );
         app.state::<AppState>().library.write().unwrap().writer = Some(writer);
         let changed = Arc::new(Mutex::new(Vec::new()));
@@ -482,7 +484,7 @@ fn main() {
         commands::loader_capture::loader_page_loaded,
     ]);
     tauri::Builder::default()
-        .plugin(window_address::plugin())
+        .plugin(desktop::window_address::plugin())
         .manage(app_state::test_state(library.path().to_path_buf()))
         .manage(article_loader::PendingRequests::default())
         .manage(commands::articles::FaviconRequests::default())
@@ -490,7 +492,7 @@ fn main() {
         .manage(article_diagnostics::ArticleDiagnostics::default())
         .manage(loader_identity::LoaderSessions::default())
         .invoke_handler(move |invoke| {
-            if !article_loader_bridge::authorizes(&invoke.message) {
+            if !webkit::article_loader_bridge::authorizes(&invoke.message) {
                 invoke.resolver.reject(error::AppError::Unauthorized);
                 return true;
             }

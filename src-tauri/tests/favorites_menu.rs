@@ -3,7 +3,7 @@
 #[path = "../src/error.rs"]
 #[allow(dead_code, unused_imports)]
 mod error;
-#[path = "../src/favorites_menu.rs"]
+#[path = "../src/desktop/favorites_menu.rs"]
 mod favorites_menu;
 
 #[cfg(not(target_os = "macos"))]

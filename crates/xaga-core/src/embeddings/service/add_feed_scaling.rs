@@ -1,6 +1,7 @@
 //! Adding a large feed at the design target: one `Upsert` job per new article
 //! against `UpsertBatch` jobs, with single status changes made during each.
 
+use crate::library::LibraryLocation;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -39,8 +40,8 @@ async fn add_feed_at_design_scale() {
     let added = setting("XAGA_ADD_ENTRIES", 2_000);
     let dir = tempfile::tempdir().unwrap();
     let writer = LibraryWriter::start(
-        dir.path().into(),
-        crate::library::acquire_lock(dir.path()).unwrap(),
+        LibraryLocation::local(dir.path()),
+        crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
     );
     let started = Instant::now();
     let mut probes = Vec::with_capacity(PROBES);
@@ -56,7 +57,7 @@ async fn add_feed_at_design_scale() {
         }
         new_articles.push(articles);
     }
-    let seed = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+    let seed = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
         .await
         .unwrap();
     for offset in (0..row_count).step_by(25_000) {
@@ -79,11 +80,7 @@ async fn add_feed_at_design_scale() {
         started.elapsed().as_secs_f64()
     );
 
-    let service = Arc::new(
-        EmbeddingService::start(dir.path().into(), writer.clone())
-            .await
-            .unwrap(),
-    );
+    let service = Arc::new(EmbeddingService::start(writer.clone()).await.unwrap());
     let seen: Seen = Default::default();
     let events = service.subscribe_to_unread_changed();
     let observed = seen.clone();

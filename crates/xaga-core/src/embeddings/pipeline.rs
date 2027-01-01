@@ -939,11 +939,14 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
 
     #[tokio::test]
     async fn entry_embedding_respects_vector_state_and_metadata_only_gate() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let entry = article(vec![annotation("annotation-1", "blue")]);
         let vector = vec![0.125; 384];
 
@@ -992,7 +995,9 @@ mod tests {
     #[tokio::test]
     async fn queued_entry_embedding_leaves_newer_and_deleted_rows_alone() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let queued = article(vec![]);
         let mut newer = queued.clone();
         newer.meta.title = "Newer title".into();
@@ -1033,7 +1038,9 @@ mod tests {
     #[tokio::test]
     async fn feed_embedding_checks_kind_and_reuses_vectors_for_metadata_updates() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let mut feed = Feed {
             article_view: None,
             id: "feed-1".to_owned(),
@@ -1149,7 +1156,9 @@ mod tests {
     #[tokio::test]
     async fn entry_reconciliation_retains_indexed_fields_and_invalidates_stale_vectors() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let mut source = article(vec![]);
         let (unread, unread_changes) = flume::unbounded();
         let (bookmarked, _) = flume::unbounded();
@@ -1217,7 +1226,9 @@ mod tests {
     #[tokio::test]
     async fn topic_upsert_retains_indexed_fields_and_invalidates_stale_vectors() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let mut topic = Topic {
             id: "topic".into(),
             title: "Topic".into(),
@@ -1306,14 +1317,14 @@ mod tests {
     async fn tag_assignment_delta_preserves_vectors_state_and_rebuilds_from_source_labels() {
         let dir = tempfile::tempdir().unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let registry = writer
             .discover_tags(vec!["Research".into(), "Work".into()])
             .await
             .unwrap();
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         let mut source = article(vec![]);
@@ -1424,14 +1435,14 @@ mod tests {
     async fn tag_pending_vector_completion_preserves_newer_assignments() {
         let dir = tempfile::tempdir().unwrap();
         let writer = crate::library_writer::LibraryWriter::start(
-            dir.path().into(),
-            crate::library::acquire_lock(dir.path()).unwrap(),
+            LibraryLocation::local(dir.path()),
+            crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
         );
         let registry = writer
             .discover_tags(vec!["Old".into(), "New".into()])
             .await
             .unwrap();
-        let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+        let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
             .await
             .unwrap();
         let mut queued = article(vec![]);
@@ -1488,7 +1499,9 @@ mod tests {
     #[tokio::test]
     async fn pending_vector_completion_preserves_newer_color_state() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let queued = article(vec![]);
         let (events, _) = flume::unbounded();
         let (annotations, _) = flume::unbounded();
@@ -1525,7 +1538,9 @@ mod tests {
     #[tokio::test]
     async fn queued_annotation_embedding_does_not_recreate_deleted_annotation() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let queued = article(vec![annotation("deleted", "yellow")]);
         let (tx, _) = flume::unbounded();
         let (state_tx, _) = flume::unbounded();
@@ -1556,7 +1571,9 @@ mod tests {
     #[tokio::test]
     async fn queued_annotation_embedding_does_not_overwrite_newer_content() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let queued = article(vec![annotation("edited", "yellow")]);
         let mut current = queued.clone();
         current.annotations[0].comment = Some("newer comment".into());
@@ -1577,7 +1594,9 @@ mod tests {
     #[tokio::test]
     async fn queued_annotation_embedding_preserves_current_metadata() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let queued = article(vec![annotation("pending", "yellow")]);
         let mut current = queued.clone();
         current.annotations[0].color = "blue".into();
@@ -1605,7 +1624,9 @@ mod tests {
     #[tokio::test]
     async fn entry_reconciliation_corrects_comment_changes_when_membership_is_unchanged() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
         let mut current = article(vec![annotation("edited", "yellow")]);
         let (state_tx, _) = flume::unbounded();
         let (annotation_tx, _) = flume::unbounded();
@@ -1645,7 +1666,9 @@ mod tests {
     #[tokio::test]
     async fn reconcile_annotations_carries_vector_to_rekeyed_row() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
 
         let old = annotation("old-id", "yellow");
         let vector = vec![0.5f32; 384];
@@ -1675,7 +1698,9 @@ mod tests {
     #[tokio::test]
     async fn reconcile_annotations_leaves_new_content_pending() {
         let dir = tempfile::tempdir().unwrap();
-        let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+            .await
+            .unwrap();
 
         let mut new = annotation("new-id", "red");
         new.text = vec!["different text".to_string()];

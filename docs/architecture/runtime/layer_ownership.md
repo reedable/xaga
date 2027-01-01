@@ -49,12 +49,23 @@ is explicit and is never part of normal startup. See
 
 - `src-tauri/src/lib.rs` composes the app and owns shared application state.
   `settings.rs` owns settings persistence and the shared account-lock registry;
-  `menus.rs` owns menu construction and routing; `theme.rs` owns native theme
-  helpers; `startup.rs` initializes resources; `shutdown.rs` coordinates service
-  shutdown, writer draining, and termination.
+  `theme.rs` owns native theme helpers; `startup.rs` initializes resources;
+  `shutdown.rs` coordinates service shutdown, writer draining, and termination.
+- `src-tauri/src/desktop/` owns menus, full screen, window addresses, the Error Console
+  window, window state, signal handling, and relaunching. `lib.rs` hands it the
+  composed app through `desktop::run`, which adds the desktop plugins, menus, and
+  handlers. Only this folder uses AppKit.
+- `src-tauri/src/webkit/` owns the code that uses WebKit without AppKit.
+- `src-tauri/tauri.conf.json` holds the settings that every platform shares, and
+  `tauri.macos.conf.json` the macOS settings. Tauri merges the two and replaces whole
+  lists, so a list belongs in one file.
 - `commands/loader_capture.rs` owns loader callbacks, diagnostics, and image
   recovery. `commands/annotations.rs` coordinates annotation operations.
   `commands/articles.rs` retains article loading, saving, reading, and PDF access.
+- `crates/xaga-core/src/fs.rs` owns access to library files. The rest of core reads,
+  lists, checks, moves, and deletes them through its functions.
+  `scripts/library-file-access.test.mjs` enforces this and lists the exempt modules with
+  reasons: model files, index files, library backup, and the conversion of older libraries.
 - `embeddings/db/` retains the `EmbeddingsDb` API. Private modules separate
   lifecycle, Arrow schema/encoding/decoding, queries, mutations, and similarity.
   This changes implementation organization, not cache ownership or write paths.

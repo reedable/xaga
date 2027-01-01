@@ -54,7 +54,7 @@ fn main() {
         .manage(error_console::ErrorConsole::default())
         .manage(ui_network::UiErrors::default())
         .manage(article_diagnostics::ArticleDiagnostics::default())
-        .menu(menus::build)
+        .menu(desktop::menus::build)
         .invoke_handler({
             let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(include!(concat!(env!("OUT_DIR"), "/command_handler.rs")));
             move |invoke: tauri::ipc::Invoke| {
@@ -78,7 +78,7 @@ fn main() {
                         error_console::retain_error_notification(app.clone(), app.state(), notification)
                     });
                     on_main(&handle, |app| {
-                        menus::on_event(&app, tauri::menu::MenuEvent { id: "open_error_console".into() });
+                        desktop::menus::on_event(&app, tauri::menu::MenuEvent { id: "open_error_console".into() });
                         assert!(app.get_webview_window("error-console").unwrap().is_visible().unwrap());
                     });
                     let (send, received) = std::sync::mpsc::channel();
@@ -87,7 +87,7 @@ fn main() {
                         let window = app.get_webview_window("error-console").unwrap();
                         let original = window.ns_window().unwrap() as usize;
                         window.listen("error-console:changed", move |_| { let _ = send.send(()); });
-                        error_console::open_error_console(app.clone(), app.state(), Some(selected.clone())).unwrap();
+                        desktop::error_console_window::open_error_console(app.clone(), app.state(), Some(selected.clone())).unwrap();
                         assert_eq!(app.get_webview_window("error-console").unwrap().ns_window().unwrap() as usize, original);
                         assert_eq!(app.webview_windows().len(), 2);
                         let snapshot = serde_json::to_value(error_console::read_error_console(app.state())).unwrap();
@@ -128,7 +128,7 @@ fn main() {
                     destroyed.recv_timeout(std::time::Duration::from_secs(5)).expect("console destroyed");
                     on_main(&handle, move |app| {
                         assert!(app.get_webview_window("error-console").is_none());
-                        error_console::open_error_console(app.clone(), app.state(), Some("evicted-group".into())).unwrap();
+                        desktop::error_console_window::open_error_console(app.clone(), app.state(), Some("evicted-group".into())).unwrap();
                         let snapshot = serde_json::to_value(error_console::read_error_console(app.state())).unwrap();
                         assert!(snapshot["selectedId"].is_null());
                         assert_eq!(snapshot["groups"][0]["id"], id);

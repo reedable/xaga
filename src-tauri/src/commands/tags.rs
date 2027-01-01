@@ -281,9 +281,13 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Mutex};
     use tauri::Listener;
+    use xaga_core::library::LibraryLocation;
 
     fn writer(dir: &std::path::Path) -> LibraryWriter {
-        LibraryWriter::start(dir.into(), xaga_core::library::acquire_lock(dir).unwrap())
+        LibraryWriter::start(
+            LibraryLocation::local(dir),
+            xaga_core::library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+        )
     }
 
     async fn list_in_library(dir: &std::path::Path) -> Result<Vec<Tag>, AppError> {

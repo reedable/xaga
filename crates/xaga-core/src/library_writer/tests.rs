@@ -1,4 +1,5 @@
 use super::*;
+use crate::library::LibraryLocation;
 
 fn annotation(id: &str) -> Annotation {
     Annotation {
@@ -16,8 +17,8 @@ fn annotation(id: &str) -> Annotation {
 }
 
 fn start_writer(dir: &std::path::Path) -> LibraryWriter {
-    let lock = crate::library::acquire_lock(dir).expect("test dir lock");
-    LibraryWriter::start(dir.to_path_buf(), lock)
+    let lock = crate::library::acquire_lock(&LibraryLocation::local(dir)).expect("test dir lock");
+    LibraryWriter::start(LibraryLocation::local(dir), lock)
 }
 
 #[tokio::test]
@@ -27,13 +28,13 @@ async fn document_indexing_defaults_to_enabled_and_survives_upgrade() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     let version = LibraryVersion::new(0, 21);
-    let lock = acquire_lock(path).unwrap();
+    let lock = acquire_lock(&LibraryLocation::local(path)).unwrap();
     LibraryManifest::begin_upgrade(path, version, &lock)
         .unwrap()
         .unwrap()
         .complete()
         .unwrap();
-    let writer = LibraryWriter::start(path.to_path_buf(), lock);
+    let writer = LibraryWriter::start(LibraryLocation::local(path), lock);
     assert!(
         LibraryManifest::read(path)
             .unwrap()
@@ -60,11 +61,13 @@ async fn document_indexing_defaults_to_enabled_and_survives_upgrade() {
             .iter()
             .any(|entry| entry.id == "saved-with-indexing-off")
     );
-    assert!(!crate::library::index_path(path).exists());
+    assert!(!crate::library::index_path(&LibraryLocation::local(path)).exists());
 
     let other_library = tempfile::tempdir().unwrap();
     let other_path = other_library.path();
-    let _other_lock = crate::library::open(other_path, version).unwrap().unwrap();
+    let _other_lock = crate::library::open(&LibraryLocation::local(other_path), version)
+        .unwrap()
+        .unwrap();
     assert!(
         LibraryManifest::read(other_path)
             .unwrap()
@@ -74,7 +77,7 @@ async fn document_indexing_defaults_to_enabled_and_survives_upgrade() {
 
     writer.shutdown().await;
 
-    let lock = acquire_lock(path).unwrap();
+    let lock = acquire_lock(&LibraryLocation::local(path)).unwrap();
     LibraryManifest::begin_upgrade(path, LibraryVersion::new(0, 22), &lock)
         .unwrap()
         .unwrap()
@@ -561,10 +564,10 @@ async fn concurrent_shutdown_waits_for_tasks_before_releasing_lock() {
             .await
             .is_err()
     );
-    assert!(crate::library::acquire_lock(dir.path()).is_none());
+    assert!(crate::library::acquire_lock(&LibraryLocation::local(dir.path())).is_none());
     release.send(()).unwrap();
     closing.await;
-    let successor = crate::library::acquire_lock(dir.path()).unwrap();
+    let successor = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
     assert!(matches!(
         retained
             .save_pdf("https://example.com/late.pdf".into(), None)
@@ -906,7 +909,7 @@ async fn abort_refuses_new_and_queued_writes_and_releases_the_lock() {
             .await,
         Err(WriterError::OwnershipLost)
     ));
-    assert!(crate::library::acquire_lock(dir.path()).is_some());
+    assert!(crate::library::acquire_lock(&LibraryLocation::local(dir.path())).is_some());
 }
 
 /// An operation already executing when ownership is lost holds a token: its later
@@ -917,7 +920,7 @@ async fn aborted_writer_tokens_publish_neither_files_nor_database_rows() {
     let writer = start_writer(dir.path());
     let token = WriteToken::new(writer.ownership());
     let path = dir.path().join("record.yaml");
-    let mut db = crate::embeddings::EmbeddingsDb::open(dir.path())
+    let mut db = crate::embeddings::EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
         .await
         .unwrap();
     db.set_mutation_ownership(writer.ownership());

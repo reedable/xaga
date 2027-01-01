@@ -2,6 +2,7 @@ use std::path::Path;
 
 use clap::{Args, Subcommand};
 use xaga_core::embeddings::EmbeddingsDb;
+use xaga_core::library::LibraryLocation;
 use xaga_core::persistence::articles;
 
 use crate::die;
@@ -24,15 +25,15 @@ pub enum ArticlesCommand {
 }
 
 pub async fn handle(cmd: ArticlesCommand, data_dir: &Path, dry_run: bool) {
+    let location = LibraryLocation::local(data_dir);
     match cmd {
         ArticlesCommand::RepairSummaries => {
             if !data_dir.is_dir() {
                 die("library directory does not exist");
             }
-            let lock = xaga_core::library::acquire_lock(data_dir)
+            let lock = xaga_core::library::acquire_lock(&location)
                 .unwrap_or_else(|| die("another process holds the library lock"));
-            let writer =
-                xaga_core::library_writer::LibraryWriter::start(data_dir.to_path_buf(), lock);
+            let writer = xaga_core::library_writer::LibraryWriter::start(location, lock);
             let report =
                 xaga_core::persistence::summary_repair::repair_summaries(&writer, dry_run).await;
             writer.shutdown().await;
@@ -57,7 +58,7 @@ pub async fn handle(cmd: ArticlesCommand, data_dir: &Path, dry_run: bool) {
         }
 
         ArticlesCommand::List => {
-            let db = match EmbeddingsDb::open_readonly(data_dir).await {
+            let db = match EmbeddingsDb::open_readonly(&location).await {
                 Ok(db) => db,
                 Err(e) => die(e),
             };

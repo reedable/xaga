@@ -17,7 +17,7 @@ lock at the top of the sidebar shows that the library is read-only. Click it to
 reopen the explanation.
 
 Close other Xaga windows using the library before upgrading. Choose
-**Backup and Upgrade** to save a compressed archive beside the library folder
+**Backup and Upgrade** to save a compressed archive in a folder you choose
 before conversion. The archive excludes index files. If you already made a
 backup, you can choose **Upgrade**. Restore the backup to undo an upgrade.
 Keep Xaga open while it reports progress. After success, it restarts and checks

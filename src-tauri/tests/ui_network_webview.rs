@@ -158,7 +158,7 @@ fn main() {
         let completed = done.clone();
         let _window = WebviewWindowBuilder::new(app, "loader-test", WebviewUrl::External("http://loader.invalid/allowed".parse()?))
             .visible(false)
-            .with_webview_configuration(webview_policy::loader_configuration(None, false).unwrap())
+            .with_webview_configuration(webkit::webview_policy::loader_configuration(None, false).unwrap())
             .proxy_url(format!("http://{address}").parse()?)
             .on_document_title_changed(move |_, title| { if title == "loader-ok" { completed.fetch_add(1, Ordering::SeqCst); } })
             .build()?;
@@ -346,7 +346,7 @@ fn verify_bundled_windows(
         .setup(move |app| {
             let main = startup::open_main_window(app, "light", true, false)?;
             main.show()?;
-            menus::on_event(app.handle(), tauri::menu::MenuEvent { id: "open_settings".into() });
+            desktop::menus::on_event(app.handle(), tauri::menu::MenuEvent { id: "open_settings".into() });
             let settings = app.get_webview_window("settings").expect("production Settings window");
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

@@ -232,9 +232,9 @@ pub async fn add_feed<F: Future<Output = std::result::Result<FeedHtml, String>>>
     // the server response. Keep the supplied address for network requests.
     let (url, id, path) = feed_location(library_dir, url)?;
 
-    tokio::fs::create_dir_all(crate::library::feeds_dir(library_dir)).await?;
+    crate::fs::create_dir_all_async(crate::library::feeds_dir(library_dir)).await?;
 
-    if path.exists() {
+    if crate::fs::exists(&path) {
         return refresh_feed(
             client,
             library_dir,
@@ -310,14 +310,14 @@ pub async fn list_atom_entries(
 ) -> Result<Vec<Entry>> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
-    if !tokio::fs::try_exists(&path).await? {
+    if !crate::fs::try_exists(&path).await? {
         return Err(FeedError::NotFound(id.to_string()));
     }
     let atom = super::identity::read_atom(&path, writer).await?;
     let mut seen = HashSet::new();
     let mut rows = Vec::new();
     for row in unread_entries(&atom) {
-        let saved = tokio::fs::try_exists(crate::library::entry_path(library_dir, &row.id)).await?;
+        let saved = crate::fs::try_exists(crate::library::entry_path(library_dir, &row.id)).await?;
         if saved && seen.insert(row.id.clone()) {
             rows.push(row);
         }
@@ -336,7 +336,7 @@ fn feed_location(library_dir: &Path, raw: &str) -> Result<(String, String, std::
 /// Whether adding `url` finds its feed already saved, in which case [`add_feed`]
 /// refreshes it.
 pub fn is_saved_feed(library_dir: &Path, url: &str) -> Result<bool> {
-    Ok(feed_location(library_dir, url)?.2.exists())
+    Ok(crate::fs::exists(feed_location(library_dir, url)?.2))
 }
 
 fn fetch_url(raw: &str) -> Result<String> {
@@ -386,7 +386,7 @@ async fn refresh_feed<F: Future<Output = std::result::Result<FeedHtml, String>>>
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
 
-    if !path.exists() {
+    if !crate::fs::exists(&path) {
         return Err(FeedError::NotFound(id.to_string()));
     }
 
@@ -553,7 +553,7 @@ pub(crate) async fn write_feed_atom(
     require_exists: bool,
     token: WriteToken,
 ) -> Result<Option<SavedAtom>> {
-    if require_exists && !tokio::fs::try_exists(crate::library::feed_path(library_dir, id)).await? {
+    if require_exists && !crate::fs::try_exists(crate::library::feed_path(library_dir, id)).await? {
         log::info!("feed refresh: a feed was removed during fetch — not resurrecting");
         return Ok(None);
     }
@@ -696,7 +696,7 @@ fn atom_to_feed_with_ids(id: &str, atom: &Atom, ids: &FeedStateIds, created_at: 
 }
 
 fn file_created_at(path: &Path) -> std::io::Result<String> {
-    let created = std::fs::metadata(path)?.created()?;
+    let created = crate::fs::metadata(path)?.created()?;
     Ok(chrono::DateTime::<chrono::Utc>::from(created).to_rfc3339())
 }
 
@@ -793,7 +793,7 @@ pub(crate) async fn read_feed(
 ) -> Result<Feed> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
-    let xml = tokio::fs::read_to_string(&path).await?;
+    let xml = crate::fs::read_to_string_async(&path).await?;
     let feed = parse_atom(&xml).map_err(FeedError::AtomParse)?;
     crate::atom::resolve_local_id(&feed, &path).map_err(FeedError::AtomParse)?;
     project_favorite(
@@ -814,10 +814,10 @@ pub(crate) async fn update_feed_settings(
 ) -> Result<Feed> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
-    if !path.exists() {
+    if !crate::fs::exists(&path) {
         return Err(FeedError::NotFound(id.to_string()));
     }
-    let xml = tokio::fs::read_to_string(&path).await?;
+    let xml = crate::fs::read_to_string_async(&path).await?;
     let mut feed = parse_atom(&xml).map_err(FeedError::AtomParse)?;
     crate::atom::resolve_local_id(&feed, &path).map_err(FeedError::AtomParse)?;
     let created_at = created_at(&path, &feed);
@@ -835,7 +835,7 @@ pub(crate) async fn read_deleted_urls(
 ) -> Result<HashSet<String>> {
     validate_lookup(feed_id)?;
     let path = crate::library::feed_path(library_dir, feed_id);
-    match tokio::fs::read_to_string(&path).await {
+    match crate::fs::read_to_string_async(&path).await {
         Ok(raw) => {
             let atom = parse_atom(&raw).map_err(FeedError::AtomParse)?;
             crate::atom::resolve_local_id(&atom, &path).map_err(FeedError::AtomParse)?;
@@ -856,7 +856,7 @@ pub(crate) async fn mark_articles_deleted(
 ) -> Result<Option<Feed>> {
     validate_lookup(feed_id)?;
     let path = crate::library::feed_path(library_dir, feed_id);
-    let raw = match tokio::fs::read_to_string(&path).await {
+    let raw = match crate::fs::read_to_string_async(&path).await {
         Ok(raw) => raw,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error.into()),
@@ -878,14 +878,14 @@ pub(crate) async fn mark_articles_deleted(
 pub(crate) async fn delete_feed(library_dir: &Path, id: &str, token: WriteToken) -> Result<()> {
     validate_lookup(id)?;
     let path = crate::library::feed_path(library_dir, id);
-    if !path.exists() {
+    if !crate::fs::exists(&path) {
         return Err(FeedError::NotFound(id.to_string()));
     }
     let atom =
-        parse_atom(&tokio::fs::read_to_string(&path).await?).map_err(FeedError::AtomParse)?;
+        parse_atom(&crate::fs::read_to_string_async(&path).await?).map_err(FeedError::AtomParse)?;
     crate::atom::resolve_local_id(&atom, &path).map_err(FeedError::AtomParse)?;
     token.ensure_owned()?;
-    tokio::fs::remove_file(&path).await?;
+    crate::fs::remove_file_async(&path).await?;
     Ok(())
 }
 
@@ -907,7 +907,7 @@ pub async fn list_entry_ids_with_writer(
             let id = url_to_feed_id(&normalized)?;
             let path = crate::library::feed_path(library_dir, &id);
 
-            if !tokio::fs::try_exists(&path).await? {
+            if !crate::fs::try_exists(&path).await? {
                 return Err(FeedError::NotFound(id));
             }
 
@@ -1028,7 +1028,7 @@ async fn write_atom_atomic(
     let path = crate::library::feed_path(library_dir, id);
     let mut atom = atom.clone();
     let mut previous = None;
-    match tokio::fs::read_to_string(&path).await {
+    match crate::fs::read_to_string_async(&path).await {
         Ok(raw) => {
             let saved = parse_atom(&raw).map_err(FeedError::AtomParse)?;
             crate::atom::resolve_local_id(&saved, &path).map_err(FeedError::AtomParse)?;
@@ -1064,6 +1064,7 @@ async fn write_atom_atomic(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::LibraryLocation;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
 
@@ -1152,7 +1153,9 @@ mod tests {
         note.reference = article("annotated");
         note.is_unread = true;
         note.feeds = vec!["second".into()];
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         db.create_batch(vec![
             unread,
             colored,
@@ -1204,9 +1207,13 @@ mod tests {
 
         // A table from before the column existed, and one whose rows are not filled yet.
         db.drop_column("feeds").await;
-        let old = EmbeddingsDb::open_readonly(library).await.unwrap();
+        let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         assert_eq!(file_counts(&old).await, expected);
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         assert_eq!(file_counts(&db).await, expected);
 
         // One article without recorded Feeds is enough to need the files, though it is
@@ -1231,7 +1238,9 @@ mod tests {
         assert_eq!(index_counts(&db).await, expected);
 
         db.drop_column("is_saved").await;
-        let old = EmbeddingsDb::open_readonly(library).await.unwrap();
+        let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         assert_eq!(index_counts(&old).await, expected);
 
         let unknown = list_counted_feeds(library, &FeedCounts::Unknown, None)
@@ -1282,7 +1291,9 @@ mod tests {
         std::fs::create_dir_all(favorites.parent().unwrap()).unwrap();
         std::fs::write(favorites, "favorites:\n- type: feed\n  id: kept\n").unwrap();
 
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let (feeds, _) = discover_feeds(library, None, None, false, None, "Test")
             .await
             .unwrap();
@@ -1319,7 +1330,9 @@ mod tests {
 
         // A table from before the details existed still lists every Feed.
         db.drop_column("feed_details").await;
-        let old = EmbeddingsDb::open_readonly(library).await.unwrap();
+        let old = EmbeddingsDb::open_readonly(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let [indexed, parsed] = both_lists(library, &old).await;
         assert_eq!(indexed, parsed);
     }
@@ -1439,8 +1452,8 @@ mod tests {
     #[tokio::test]
     async fn failed_initial_refresh_reports_the_saved_subscription_for_retry() {
         let dir = tempfile::tempdir().unwrap();
-        let lock = crate::library::acquire_lock(dir.path()).unwrap();
-        let writer = LibraryWriter::start(dir.path().into(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(dir.path()), lock);
         let client = reqwest::Client::new();
         // Bind and release a port so that the connection is refused.
         let port = TcpListener::bind("127.0.0.1:0")
@@ -1512,7 +1525,10 @@ mod tests {
             </feed>"#,
         )
         .unwrap();
-        let writer = LibraryWriter::start(lib.into(), library::acquire_lock(lib).unwrap());
+        let writer = LibraryWriter::start(
+            LibraryLocation::local(lib),
+            library::acquire_lock(&LibraryLocation::local(lib)).unwrap(),
+        );
         writer
             .set_favorite(FavoriteTarget::Feed { id: id.into() }, true)
             .await
@@ -1782,8 +1798,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
         let writer = LibraryWriter::start(
-            library.to_path_buf(),
-            crate::library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
         for url in ["file:///private/feed.xml", "javascript:void(0)"] {
             let error = add_feed(
@@ -1811,8 +1827,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path();
         let writer = LibraryWriter::start(
-            library.to_path_buf(),
-            crate::library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
         let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"><id>f</id><title>F</title>
             <updated>2026-01-01T00:00:00Z</updated>
@@ -1867,8 +1883,8 @@ mod tests {
                 .unwrap();
         }
         let writer = LibraryWriter::start(
-            library.to_path_buf(),
-            crate::library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
         let results = refresh_all_feeds(
             &client,
@@ -1961,8 +1977,8 @@ mod tests {
         library: &Path,
         timeout_secs: u64,
     ) -> Vec<(String, String, Result<(Feed, Vec<Entry>)>)> {
-        let lock = crate::library::acquire_lock(library).unwrap();
-        let writer = LibraryWriter::start(library.into(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
         let results = refresh_all_feeds(
             &reqwest::Client::new(),
             library,
@@ -2088,8 +2104,8 @@ mod tests {
         let mut atom = parse_atom(&std::fs::read_to_string(&path).unwrap()).unwrap();
         crate::atom::set_self_link_url(&mut atom, &format!("http://127.0.0.1:{port}/"));
         std::fs::write(&path, atom_to_xml(&atom).unwrap()).unwrap();
-        let lock = crate::library::acquire_lock(library).unwrap();
-        let writer = LibraryWriter::start(library.into(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
 
         let mut results = refresh_all_feeds(
             &reqwest::Client::new(),
@@ -2112,7 +2128,9 @@ mod tests {
         assert_eq!(members, expected);
 
         // The app writes the new article's row, then records the Feed's articles.
-        let db = EmbeddingsDb::open(library).await.unwrap();
+        let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+            .await
+            .unwrap();
         let mut row = index_row(created[0].id.clone(), crate::types::Kind::Entry);
         row.is_unread = true;
         db.create_batch(vec![row]).await.unwrap();
@@ -2189,8 +2207,8 @@ mod tests {
         tokio::fs::create_dir_all(crate::library::feeds_dir(library))
             .await
             .unwrap();
-        let lock = crate::library::acquire_lock(library).unwrap();
-        let writer = LibraryWriter::start(library.into(), lock);
+        let lock = crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap();
+        let writer = LibraryWriter::start(LibraryLocation::local(library), lock);
 
         let rss = r#"<rss version="2.0"><channel><title>Feed</title>
             <link>https://example.test/</link><description>Example</description>
@@ -2245,8 +2263,8 @@ mod tests {
             .await
             .unwrap();
         let writer = LibraryWriter::start(
-            library.to_path_buf(),
-            crate::library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
 
         let (feed, created) = refresh_saved_feed(
@@ -2289,8 +2307,8 @@ mod tests {
                 .unwrap();
         assert_eq!(original.summary, None);
         let writer = LibraryWriter::start(
-            library.to_path_buf(),
-            crate::library::acquire_lock(library).unwrap(),
+            LibraryLocation::local(library),
+            crate::library::acquire_lock(&LibraryLocation::local(library)).unwrap(),
         );
 
         let described = |description: &str| {

@@ -428,7 +428,7 @@ pub async fn find_saved_favicon(library_dir: &Path, urls: &[String]) -> Option<S
         {
             continue;
         }
-        let modified = tokio::fs::metadata(crate::library::favicon_path(library_dir, &hash))
+        let modified = crate::fs::metadata_async(crate::library::favicon_path(library_dir, &hash))
             .await
             .and_then(|metadata| metadata.modified());
         return Some(SavedFavicon {
@@ -469,14 +469,14 @@ pub(crate) async fn remove_unreferenced_favicons(
         directory.parent().expect("favicon directory has a parent"),
         &directory,
     ] {
-        match tokio::fs::symlink_metadata(path).await {
+        match crate::fs::symlink_metadata_async(path).await {
             Ok(metadata) if metadata.is_dir() => {}
             Ok(_) => return Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error.into()),
         }
     }
-    let mut entries = tokio::fs::read_dir(&directory).await?;
+    let mut entries = crate::fs::read_dir_async(&directory).await?;
     while let Some(entry) = entries.next_entry().await? {
         let name = entry.file_name();
         // Favicon URL hashes are ASCII. Preserve case aliases on libraries
@@ -486,10 +486,13 @@ pub(crate) async fn remove_unreferenced_favicons(
                 && super::entries::is_safe_id(name)
                 && !referenced.contains(&name.to_ascii_lowercase())
                 && candidates.is_none_or(|hashes| hashes.contains(&name.to_ascii_lowercase()))
-        }) && entry.file_type().await?.is_file()
-        {
+        }) {
+            let file_type = entry.file_type().await?;
+            if !file_type.is_file() {
+                continue;
+            }
             token.ensure_owned()?;
-            match tokio::fs::remove_file(entry.path()).await {
+            match crate::fs::remove_file_async(entry.path()).await {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
@@ -523,7 +526,7 @@ pub(crate) async fn write_entry_images(
         return Vec::new();
     }
     let dir = crate::library::entry_images_dir(library_dir, id);
-    if let Err(e) = tokio::fs::create_dir_all(&dir).await {
+    if let Err(e) = crate::fs::create_dir_all_async(&dir).await {
         log::warn!("could not create an entry's image dir: {e}");
         return Vec::new();
     }
@@ -555,7 +558,7 @@ pub(crate) async fn gc_entry_images(
     token: WriteToken,
 ) {
     let dir = crate::library::entry_images_dir(library_dir, id);
-    let mut rd = match tokio::fs::read_dir(&dir).await {
+    let mut rd = match crate::fs::read_dir_async(&dir).await {
         Ok(rd) => rd,
         // No directory means nothing to collect.
         Err(_) => return,
@@ -575,7 +578,7 @@ pub(crate) async fn gc_entry_images(
                     if token.ensure_owned().is_err() {
                         return;
                     }
-                    if let Err(e) = tokio::fs::remove_file(&path).await {
+                    if let Err(e) = crate::fs::remove_file_async(&path).await {
                         log::warn!("gc could not remove an entry image: {e}");
                     }
                 }
@@ -594,7 +597,7 @@ pub(crate) async fn gc_entry_images(
     // intact.
     drop(rd);
     if token.ensure_owned().is_ok() {
-        let _ = tokio::fs::remove_dir(&dir).await;
+        let _ = crate::fs::remove_dir_async(&dir).await;
     }
 }
 
@@ -628,7 +631,7 @@ async fn list_entry_image_files(
 ) -> HashMap<String, (std::path::PathBuf, String)> {
     let dir = crate::library::entry_images_dir(library_dir, id);
     let mut out = HashMap::new();
-    let Ok(mut rd) = tokio::fs::read_dir(&dir).await else {
+    let Ok(mut rd) = crate::fs::read_dir_async(&dir).await else {
         return out;
     };
     while let Ok(Some(entry)) = rd.next_entry().await {
@@ -799,7 +802,7 @@ async fn resolve_ref(
 /// shape as `fs::read_md_capped`, but for bytes rather than UTF-8.
 async fn read_capped_bytes(path: &Path, max: u64) -> Option<Vec<u8>> {
     use tokio::io::AsyncReadExt;
-    let file = tokio::fs::File::open(path).await.ok()?;
+    let file = crate::fs::open_async(path).await.ok()?;
     let mut buf = Vec::new();
     file.take(max + 1).read_to_end(&mut buf).await.ok()?;
     if buf.len() as u64 > max {

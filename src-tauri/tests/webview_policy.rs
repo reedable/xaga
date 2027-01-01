@@ -3,7 +3,7 @@
 //! are fetched; both documents and the subframe are supplied as HTML strings.
 
 #[cfg(target_os = "macos")]
-#[path = "../src/webview_policy.rs"]
+#[path = "../src/webkit/webview_policy.rs"]
 mod webview_policy;
 
 #[cfg(not(target_os = "macos"))]

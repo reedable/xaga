@@ -222,7 +222,7 @@ behavior require native verification.
 
 macOS full screen normally slides the titlebar over the page to show the window
 buttons, covering the toolbar row. On entering it,
-`src-tauri/src/full_screen.rs` hides that bar, makes it ignore the pointer, and
+`src-tauri/src/desktop/full_screen.rs` hides that bar, makes it ignore the pointer, and
 adds system-made window buttons to the main window, at the top left of the
 space the page reserves for them. They fade in under the pointer, without
 animation when reduced motion is on. Close goes through Tauri so that shutdown

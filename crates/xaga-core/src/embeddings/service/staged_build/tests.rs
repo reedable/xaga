@@ -1,3 +1,4 @@
+use crate::library::LibraryLocation;
 use std::cell::RefCell;
 use std::path::Path;
 use std::time::Duration;
@@ -19,10 +20,10 @@ struct Fixture {
 async fn fixture() -> Fixture {
     let dir = tempfile::tempdir().unwrap();
     let writer = LibraryWriter::start(
-        dir.path().into(),
-        crate::library::acquire_lock(dir.path()).unwrap(),
+        LibraryLocation::local(dir.path()),
+        crate::library::acquire_lock(&LibraryLocation::local(dir.path())).unwrap(),
     );
-    let db = EmbeddingsDb::open_writer(dir.path(), &writer.lock())
+    let db = EmbeddingsDb::open_writer(&LibraryLocation::local(dir.path()), &writer.lock())
         .await
         .unwrap();
     let (senders, queued) = Senders::for_maintenance_test();

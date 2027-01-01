@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::embeddings::pipeline::annotation_embedding_entry;
 use crate::embeddings::{EmbeddingEntry, EmbeddingsDb};
-use crate::library::{self, LibraryManifest, LibraryVersion};
+use crate::library::{self, LibraryLocation, LibraryManifest, LibraryVersion};
 use crate::library_writer::{LibraryWriter, Tier};
 use crate::persistence::articles::read_article;
 use crate::persistence::bookmarks::{ExportedArticles, export_articles, import_bookmarks};
@@ -25,7 +25,10 @@ fn versions() -> (LibraryVersion, LibraryVersion) {
 }
 
 fn start(dir: &Path) -> LibraryWriter {
-    LibraryWriter::start(dir.into(), library::acquire_lock(dir).unwrap())
+    LibraryWriter::start(
+        LibraryLocation::local(dir),
+        library::acquire_lock(&LibraryLocation::local(dir)).unwrap(),
+    )
 }
 
 /// The `title` in an article file, exactly as saved.
@@ -278,7 +281,9 @@ async fn the_text_filter_matches_titles_as_the_user_sees_them() {
     for (id, title) in [("canvas", SAVED), ("company", "AT&amp;T")] {
         write_article(dir.path(), id, title, "");
     }
-    let db = EmbeddingsDb::open(dir.path()).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
     let mut rows = Vec::new();
     for id in ["canvas", "company"] {
         let article = read_article(dir.path(), id).await.unwrap();
@@ -309,7 +314,9 @@ async fn the_text_filter_matches_titles_as_the_user_sees_them() {
 async fn the_text_filter_matches_summaries_as_the_user_sees_them() {
     let library = tempfile::tempdir().unwrap();
     let dir = library.path();
-    let db = EmbeddingsDb::open(dir).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     let mut rows = Vec::new();
     for (id, summary) in [
         (
@@ -370,7 +377,7 @@ fn files(dir: &Path) -> HashMap<PathBuf, Vec<u8>> {
             let path = item.unwrap().path();
             if path.is_dir() {
                 // The index is derived and holds no user files.
-                if path != library::index_path(dir) {
+                if path != library::index_path(&LibraryLocation::local(dir)) {
                     folders.push(path);
                 }
             } else if path
@@ -399,9 +406,15 @@ fn mark_as_not_upgraded(dir: &Path) {
 }
 
 async fn upgrade(dir: &Path) {
-    let lock = library::acquire_lock(dir).unwrap();
-    let report =
-        library::upgrade_library(dir, &lock, versions().1, &async |html| Ok(html), |_| {}).await;
+    let lock = library::acquire_lock(&LibraryLocation::local(dir)).unwrap();
+    let report = library::upgrade_library(
+        &LibraryLocation::local(dir),
+        &lock,
+        versions().1,
+        &async |html| Ok(html),
+        |_| {},
+    )
+    .await;
     assert!(report.errors.is_empty(), "{:?}", report.errors);
 }
 
@@ -547,13 +560,17 @@ async fn the_upgrade_corrects_the_titles_already_in_the_index() {
     rows.push(EmbeddingEntry::from_feed(&feeds[0], vector()));
     let topic = read_topic(dir, "topic").await.unwrap();
     rows.push(EmbeddingEntry::from_topic(&topic, vector()));
-    let db = EmbeddingsDb::open(dir).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     db.create_batch(rows).await.unwrap();
     drop(db);
 
     upgrade(dir).await;
 
-    let db = EmbeddingsDb::open_readonly(dir).await.unwrap();
+    let db = EmbeddingsDb::open_readonly(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
     for (id, title) in [
         ("unescaped", SAVED),
         ("interrupted", SAVED),

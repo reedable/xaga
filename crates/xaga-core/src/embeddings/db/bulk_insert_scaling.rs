@@ -4,6 +4,7 @@
 //! One process writes the source files and others measure, so that building the fixture
 //! stays out of the measured memory.
 
+use crate::library::LibraryLocation;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -123,7 +124,9 @@ async fn probe_reads(db: EmbeddingsDb, stop: &AtomicBool) -> (Vec<Duration>, Vec
 /// Writes `total` pending rows in batches of `batch`, timing each stage, then compacts.
 /// With `probe`, another thread reads the table meanwhile.
 async fn write_rows(library: &Path, total: usize, batch: usize, bytes: usize, probe: bool) {
-    let db = EmbeddingsDb::open(library).await.unwrap();
+    let db = EmbeddingsDb::open(&LibraryLocation::local(library))
+        .await
+        .unwrap();
     let stop = std::sync::Arc::new(AtomicBool::new(false));
     let reader = probe.then(|| {
         let (db, stop) = (db.clone(), stop.clone());
