@@ -30,6 +30,9 @@ pub(crate) enum AppError {
     /// A library write was refused because this instance has no library writer.
     #[error("this library is open in read-only mode")]
     ReadOnly,
+    /// The command is one of `commands::DESKTOP_ONLY_COMMANDS`.
+    #[error("the command is not available on iOS")]
+    UnavailableOnIos,
     /// The open library cannot be replaced now.
     #[error("a library upgrade, switch, or shutdown is in progress")]
     LibraryBusy,
@@ -99,6 +102,7 @@ impl AppError {
         pub(crate),
         from { Domain: xaga_core::error::DomainError }
         AppError::ReadOnly => "library:read-only",
+        AppError::UnavailableOnIos => "app:unavailable-on-ios",
         AppError::LibraryBusy => "library:busy",
         AppError::LibraryUnsupported => "library:unsupported",
         AppError::IndexingDisabled => "library:indexing-disabled",
@@ -127,6 +131,9 @@ impl AppError {
     /// A generic, user-safe message. Full detail stays in `Display`.
     pub(crate) fn user_message(&self) -> &'static str {
         match self {
+            AppError::UnavailableOnIos => {
+                "Xaga on iPhone and iPad can't load websites, download the search model, or upgrade a library. Use Xaga on a Mac for this."
+            }
             AppError::LibraryBusy => {
                 "Another library can't be opened now. Wait for the current library change or upgrade to finish, then try again."
             }

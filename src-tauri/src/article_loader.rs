@@ -367,6 +367,10 @@ async fn load_one(
     if attempt.is_cancelled() {
         return Err("load cancelled".into());
     }
+    if cfg!(mobile) {
+        // The webview would connect directly there instead of through Xaga's proxy.
+        return Err("websites cannot be loaded on iOS".into());
+    }
     let is_model = matches!(purpose, LoaderPurpose::Model(_));
     if is_model {
         let parsed = url

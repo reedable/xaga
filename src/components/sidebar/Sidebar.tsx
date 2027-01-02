@@ -269,7 +269,8 @@ export function Sidebar({
             </ToolbarButtonGroup>
           </div>
         )}
-        {isLibraryReadOnly ? (
+        {/* On iOS, this is also where the user opens another library. */}
+        {isLibraryReadOnly || isIos ? (
           <span
             key="library-options"
             className={css.LibraryBadgeSlot}

@@ -13,6 +13,10 @@ The exclusive `flock` on `<library>/.xaga/xaga.lock` is acquired by `acquire_loc
 OS releases it when the handle closes, including after a crash or forced exit.
 A lock file remaining on disk does not require cleanup.
 
+iOS can end an app that holds a file lock while it is suspended, so there `FileLock`
+records the locked files inside the process instead (`in_process` in
+`crates/xaga-core/src/fs.rs`). Only one process runs Xaga on the app's Documents folder.
+
 A completed library version matching the app is required before attempting the
 lock. Missing, different, or incomplete metadata selects read-only mode;
 unreadable metadata also reports its error. In read-write mode, `LibraryHandle`
@@ -70,9 +74,25 @@ iOS moves the app's folder between launches, so it saves the library's folder na
 instead of its path. `Info.ios.plist` shows the app's Documents folder in the Files app and in
 Finder. `list_copied_libraries` lists every visible folder there and says whether it is a
 library, empty, or something else, so that a folder that cannot be opened is not silently
-missing. `set_library` accepts only a name directly inside that folder. Making a library
-in an empty folder takes the library lock for that step only; the library then opens
-read-only, as every library does on iOS.
+missing. `set_library` accepts only a name directly inside that folder.
+
+## iOS
+
+iOS opens a library for writing under the same rules as macOS. These differ:
+
+- **Suspension:** when the user leaves Xaga, it asks iOS for up to 20 seconds to finish
+  saving (`saving_time` in `src-tauri/src/mobile.rs`). A save that is cut off leaves the
+  previous file whole, and startup recovery repairs the index.
+- **Return:** the main window's focus event checks write ownership, because the user can
+  replace the library from the Files app or a Mac while Xaga is suspended.
+- **Unavailable commands:** `DESKTOP_ONLY_COMMANDS` fail with `app:unavailable-on-ios`.
+  `load_one` also refuses every website window, because a webview on iOS would connect
+  directly instead of through Xaga's [network proxy](../security/fetching_remote_content.md).
+- **Library options:** the button in the Sidebar header stays when the library is
+  writable, because iOS has no menu from which to open another library.
+
+Xaga does not combine copies. If a library changes on both the device and a Mac, copying
+one over the other loses the changes in the one that is replaced.
 
 ## Write ownership checks on focus
 

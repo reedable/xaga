@@ -5,6 +5,8 @@ import LibraryUpgradeControl from "./LibraryUpgradeControl";
 
 const platform = vi.hoisted(() => ({
   getLibraryStatus: vi.fn(),
+  isLibraryReadOnly: vi.fn().mockResolvedValue(false),
+  continueLibraryReadOnly: vi.fn(),
   getLibraryUpgrade: vi.fn().mockResolvedValue({ state: "idle" }),
   onLibraryModeChanged: vi.fn().mockResolvedValue(() => {}),
   onLibrarySwitching: vi.fn().mockResolvedValue(() => {}),
@@ -93,4 +95,15 @@ it("says why a library did not open and lets the user try again", async () => {
     message
   );
   expect(openButtons()[0].disabled).toBe(false);
+});
+
+it("closes the dialog of a writable library without choosing read-only", async () => {
+  const done = document.querySelector<HTMLButtonElement>(
+    '[data-testid="continue-read-only"]'
+  );
+  await act(async () => done!.click());
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+  );
+  expect(platform.continueLibraryReadOnly).not.toHaveBeenCalled();
 });

@@ -61,6 +61,7 @@ export type AppEvent = (typeof APP_EVENT)[number];
 export const ERROR_CODE = [
   "annotation:not-found",
   "app:error",
+  "app:unavailable-on-ios",
   "article:indexed-db-policy",
   "article:processing",
   "article:too-many-redirects",

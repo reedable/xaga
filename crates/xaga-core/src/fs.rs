@@ -875,7 +875,7 @@ impl FileLock {
                 .open(&path)
                 .ok()?;
 
-            file.try_lock_exclusive().ok()?;
+            lock_exclusive(&file).ok()?;
 
             if is_path_inode(&file, &path) {
                 return Some(Self {
@@ -892,7 +892,69 @@ impl FileLock {
 impl Drop for FileLock {
     fn drop(&mut self) {
         // Closing the handle still releases the lock if this fails.
-        let _ = FileExt::unlock(&self.file);
+        unlock(&self.file);
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+fn lock_exclusive(file: &File) -> std::io::Result<()> {
+    file.try_lock_exclusive()
+}
+
+#[cfg(not(target_os = "ios"))]
+fn unlock(file: &File) {
+    // Closing the handle still releases the lock if this fails.
+    let _ = FileExt::unlock(file);
+}
+
+#[cfg(target_os = "ios")]
+use in_process::{lock_exclusive, unlock};
+
+/// Locks for iOS, which can end an app that holds a file lock while it is suspended. No
+/// other process runs Xaga on the app's files there, so the holders in this one suffice.
+#[cfg(any(target_os = "ios", all(unix, test)))]
+mod in_process {
+    use std::collections::HashSet;
+    use std::fs::File;
+    use std::io::{Error, ErrorKind, Result};
+    use std::os::unix::fs::MetadataExt;
+    use std::sync::{LazyLock, Mutex};
+
+    /// The device and inode of each locked file.
+    static LOCKED: LazyLock<Mutex<HashSet<(u64, u64)>>> = LazyLock::new(Default::default);
+
+    fn identity(file: &File) -> Result<(u64, u64)> {
+        file.metadata()
+            .map(|metadata| (metadata.dev(), metadata.ino()))
+    }
+
+    pub(super) fn lock_exclusive(file: &File) -> Result<()> {
+        let is_new = LOCKED.lock().unwrap().insert(identity(file)?);
+        is_new
+            .then_some(())
+            .ok_or_else(|| Error::from(ErrorKind::WouldBlock))
+    }
+
+    pub(super) fn unlock(file: &File) {
+        if let Ok(identity) = identity(file) {
+            LOCKED.lock().unwrap().remove(&identity);
+        }
+    }
+
+    #[test]
+    fn a_file_has_one_holder_until_it_is_unlocked() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("lock");
+        let first = File::create(&path).unwrap();
+        let second = File::open(&path).unwrap();
+        let other = File::create(directory.path().join("other")).unwrap();
+        lock_exclusive(&first).unwrap();
+        assert!(lock_exclusive(&second).is_err());
+        lock_exclusive(&other).unwrap();
+        unlock(&first);
+        lock_exclusive(&second).unwrap();
+        unlock(&second);
+        unlock(&other);
     }
 }
 
@@ -956,7 +1018,7 @@ pub fn write_locked(
             .create(true)
             .truncate(false)
             .open(&tmp_path)?;
-        tmp.try_lock_exclusive()
+        lock_exclusive(&tmp)
             .map_err(|e| std::io::Error::other(format!("tmp lock (protocol violation?): {e}")))?;
         tmp.set_len(0)?;
         tmp.write_all(bytes)?;

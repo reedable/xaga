@@ -67,10 +67,7 @@ impl LibraryStatus {
                         None => Some(LibraryReadOnlyCause::Unversioned),
                         Some(version) if version < app_version => Some(LibraryReadOnlyCause::Older),
                         Some(version) if version > app_version => Some(LibraryReadOnlyCause::Newer),
-                        // iOS never wants the lock, so a missing writer is not a problem.
-                        _ if !has_writer && !cfg!(target_os = "ios") => {
-                            Some(LibraryReadOnlyCause::LockUnavailable)
-                        }
+                        _ if !has_writer => Some(LibraryReadOnlyCause::LockUnavailable),
                         _ => None,
                     }
                 };

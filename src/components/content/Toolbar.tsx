@@ -537,7 +537,8 @@ export function Toolbar({
       </Button>
     </>
   );
-  const reloadDisabled = !stopLoading && (!reload || isLibraryReadOnly);
+  const reloadDisabled =
+    !stopLoading && (!reload || isLibraryReadOnly || isIos);
   const handleReload = () => (stopLoading ?? reload)?.();
   const reloadButton = !inTrash && (
     <>
@@ -559,7 +560,9 @@ export function Toolbar({
               ? "Stop loading this page"
               : isLibraryReadOnly
                 ? "This library is read-only"
-                : "Reload this page"
+                : isIos
+                  ? "Xaga on iPhone and iPad can’t load websites"
+                  : "Reload this page"
           }
           aria-label={
             stopLoading ? "Stop loading this page" : "Reload this page"

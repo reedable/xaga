@@ -19,6 +19,7 @@ import {
 } from "../../platform/Platform";
 import { subscribe } from "../../hooks/useEvents";
 import { errorMessage } from "../../platform/errors";
+import { useLibraryReadOnly } from "../../hooks/useLibraryReadOnly";
 import { isIos } from "../../utils/isIos";
 import css from "./Sidebar.module.css";
 
@@ -46,7 +47,7 @@ function explanation(status: LibraryStatus): string {
   }
   switch (status.readOnlyCause) {
     case "older":
-      return `Library version ${status.storedVersion} needs an upgrade for Xaga ${status.appVersion}.`;
+      return `Library version ${status.storedVersion} needs an upgrade for Xaga ${status.appVersion}.${isIos ? " Upgrade it with Xaga on a Mac, then copy it here." : ""}`;
     case "newer":
       return `Library version ${status.storedVersion} requires a compatible Xaga release. This Xaga uses ${status.appVersion}.`;
     case "pending_upgrade":
@@ -67,6 +68,7 @@ export default function LibraryUpgradeControl({
 }) {
   const platform = usePlatform();
   const animate = useMediaQuery("(prefers-reduced-motion: no-preference)");
+  const readOnly = useLibraryReadOnly();
   const [status, setStatus] = useState<LibraryStatus | null>(null);
   const [open, setOpen] = useState(false);
   const [upgrade, setUpgrade] = useState<LibraryUpgrade>({ state: "idle" });
@@ -235,7 +237,7 @@ export default function LibraryUpgradeControl({
   const cause = status?.readOnlyCause;
   const mandatory = status?.openBlocked ?? true;
   const canUpgrade =
-    !mandatory && (cause === "older" || cause === "pending_upgrade");
+    !isIos && !mandatory && (cause === "older" || cause === "pending_upgrade");
   const needsNewApp =
     !mandatory && (cause === "newer" || cause === "pending_other_version");
   const busy =
@@ -245,6 +247,11 @@ export default function LibraryUpgradeControl({
     : (error ?? "Checking library compatibility…");
   const close = async () => {
     if (busy || mandatory) return;
+    if (!readOnly) {
+      setOpen(false);
+      setError(null);
+      return;
+    }
     try {
       await platform.continueLibraryReadOnly();
       continued.current = true;
@@ -267,12 +274,14 @@ export default function LibraryUpgradeControl({
             iconOnly={!isIos}
             capsule={isIos}
             size="small"
-            variant="destructive"
+            variant={readOnly ? "destructive" : "normal"}
             className={css.ReadOnlyLock}
             data-read-only-cause={cause}
             aria-haspopup="dialog"
-            aria-label="Read-only library options"
-            title="This library is read-only"
+            aria-label={
+              readOnly ? "Read-only library options" : "Library options"
+            }
+            title={readOnly ? "This library is read-only" : undefined}
             onClick={() => {
               setOpen(true);
               setStatus(null);
@@ -290,8 +299,8 @@ export default function LibraryUpgradeControl({
                 .catch(() => {});
             }}
           >
-            <LockIcon className={css.ReadOnlyLockIcon} />
-            {isIos && "Read-Only"}
+            {readOnly && <LockIcon className={css.ReadOnlyLockIcon} />}
+            {isIos && (readOnly ? "Read-Only" : "Library")}
           </Button>,
           badgeContainer
         )}
@@ -326,7 +335,9 @@ export default function LibraryUpgradeControl({
                   ? `Upgrade Library ${status.storedVersion ? `from ${status.storedVersion} ` : ""}to ${status.appVersion}`
                   : mandatory && status
                     ? "Library cannot open."
-                    : "Read-Only Library"}
+                    : readOnly
+                      ? "Read-Only Library"
+                      : "Library"}
         </DialogTitle>
         <DialogContent>
           <div
@@ -359,7 +370,11 @@ export default function LibraryUpgradeControl({
             ) : (
               <>
                 {(cause !== "older" || !canUpgrade) && (
-                  <DialogContentText>{description}</DialogContentText>
+                  <DialogContentText>
+                    {readOnly || !status
+                      ? description
+                      : "You can read and change this library."}
+                  </DialogContentText>
                 )}
                 {canUpgrade && (
                   <>
@@ -418,41 +433,40 @@ export default function LibraryUpgradeControl({
                 {upgrade.readError}
               </Alert>
             )}
-          {libraries.some((library) => !library.isOpen) &&
-            upgrade.state !== "running" && (
-              <section
-                aria-labelledby="copied-libraries-title"
-                className={css.UpgradeParagraph}
+          {libraries.length > 0 && upgrade.state !== "running" && (
+            <section
+              aria-labelledby="copied-libraries-title"
+              className={css.UpgradeParagraph}
+            >
+              <h3
+                id="copied-libraries-title"
+                className={css.CopiedLibrariesTitle}
               >
-                <h3
-                  id="copied-libraries-title"
-                  className={css.CopiedLibrariesTitle}
-                >
-                  Libraries on This Device
-                </h3>
-                <ul className={css.CopiedLibraries}>
-                  {libraries.map((library) => (
-                    <li key={library.name}>
-                      <span>
-                        {library.name}
-                        {library.isOpen
-                          ? " (open)"
-                          : contentsLabel[library.contents]}
-                      </span>
-                      {!library.isOpen && canOpen(library) && (
-                        <Button
-                          aria-label={`Open ${library.name}`}
-                          disabled={busy}
-                          onClick={() => void openLibrary(library.name)}
-                        >
-                          Open
-                        </Button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+                Libraries on This Device
+              </h3>
+              <ul className={css.CopiedLibraries}>
+                {libraries.map((library) => (
+                  <li key={library.name}>
+                    <span>
+                      {library.name}
+                      {library.isOpen
+                        ? " (open)"
+                        : contentsLabel[library.contents]}
+                    </span>
+                    {!library.isOpen && canOpen(library) && (
+                      <Button
+                        aria-label={`Open ${library.name}`}
+                        disabled={busy}
+                        onClick={() => void openLibrary(library.name)}
+                      >
+                        Open
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {error && (
             <Alert severity="error" className={css.UpgradeParagraph}>
               {error}
@@ -479,7 +493,7 @@ export default function LibraryUpgradeControl({
               data-testid="continue-read-only"
               onClick={() => void close()}
             >
-              Continue Read-Only
+              {readOnly ? "Continue Read-Only" : "Done"}
             </Button>
           )}
           {needsNewApp ? (

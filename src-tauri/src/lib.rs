@@ -50,7 +50,6 @@ mod ui_network;
 #[cfg(target_os = "macos")]
 mod webkit;
 mod website_data_policy;
-#[cfg(desktop)]
 mod write_ownership;
 
 use std::path::{Path, PathBuf};
@@ -337,7 +336,6 @@ pub fn run() {
                     (
                         commands::is_invoke_allowed(label, command),
                         commands::is_write_refused(command, is_library_read_only)
-                            || (cfg!(mobile) && commands::DESKTOP_ONLY_COMMANDS.contains(&command))
                             || ((gate_library_open.load(std::sync::atomic::Ordering::SeqCst)
                                 || gate_library_switching
                                     .load(std::sync::atomic::Ordering::SeqCst))
@@ -349,6 +347,14 @@ pub fn run() {
                 let allowed = allowed && webkit::article_loader_bridge::authorizes(&invoke.message);
                 if !allowed {
                     invoke.resolver.reject(crate::error::AppError::Unauthorized);
+                    return true;
+                }
+                if cfg!(mobile)
+                    && commands::DESKTOP_ONLY_COMMANDS.contains(&invoke.message.command())
+                {
+                    invoke
+                        .resolver
+                        .reject(crate::error::AppError::UnavailableOnIos);
                     return true;
                 }
                 if write_refused {
@@ -369,8 +375,9 @@ pub fn run() {
     desktop::run(builder);
     #[cfg(mobile)]
     builder
-        .run(app_context())
-        .expect("error while running tauri application");
+        .build(app_context())
+        .expect("error while running tauri application")
+        .run(mobile::handle_run_event);
 }
 
 /// Splits Entries into the batch jobs that write their rows, in order.

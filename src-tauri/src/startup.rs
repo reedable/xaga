@@ -109,10 +109,6 @@ pub(super) fn library_writer_for_startup(
     Option<xaga_core::library_writer::LibraryWriter>,
     Option<xaga_core::library::LibraryFormatError>,
 ) {
-    // iOS only reads a copied library, so it never takes the lock.
-    if cfg!(mobile) {
-        return (None, None);
-    }
     match xaga_core::library::open(location, version) {
         Ok(lock) => (
             lock.map(|lock| {
@@ -803,8 +799,7 @@ pub(crate) fn start_document_indexing(app: &tauri::AppHandle, account_settings_p
     let service_writer = state.writer();
     let service_lock = service_writer.as_ref().map(|writer| writer.lock());
     let app_handle = app.clone();
-    // iOS is always read-only, so there is no choice to wait for.
-    let awaits_choice = service_lock.is_none() && cfg!(desktop);
+    let awaits_choice = service_lock.is_none();
     if awaits_choice {
         emit_embedding_startup(app, EmbeddingStartupState::AwaitingLibraryChoice);
     }
