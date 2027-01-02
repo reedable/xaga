@@ -35,7 +35,7 @@ body,
 @supports (-webkit-touch-callout: none) {
   :root {
     /* Sizes are in rem. The Mac's are too small to tap, so scale them all. */
-    font-size: 19px;
+    font-size: 118.75%;
     --toolbar-inset-top: env(safe-area-inset-top);
   }
 }

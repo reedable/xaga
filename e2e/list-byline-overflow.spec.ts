@@ -39,9 +39,13 @@ function byline(row: Locator) {
     const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) if (walker.currentNode.nodeValue === " • ") break;
     const byline = walker.currentNode.parentElement!.parentElement!;
+    // Measure the text alone: the box around it can start higher.
     const range = document.createRange();
-    range.selectNodeContents(byline);
-    const tops = [...range.getClientRects()]
+    const tops = [...byline.children]
+      .flatMap((element) => {
+        range.selectNodeContents(element);
+        return [...range.getClientRects()];
+      })
       .filter(({ width }) => width > 0)
       .map(({ top }) => Math.round(top));
     const ellipsis = [byline, ...byline.children].some(
@@ -56,13 +60,14 @@ function byline(row: Locator) {
 
 const height = async (row: Locator) => (await row.boundingBox())!.height;
 
-/** The list starts at 20rem, the widest that puts the site below the date. */
+/** The list starts at 20rem, where the site goes below the date. */
 async function setListWidth(page: Page, width: string) {
-  await page.evaluate(
-    (width) =>
-      document.documentElement.style.setProperty("--list-width-default", width),
-    width
-  );
+  await page
+    .locator("#entity-list-column")
+    .evaluate(
+      (column, width) => column.style.setProperty("--list-width", width),
+      width
+    );
 }
 
 async function expectLines(
@@ -93,7 +98,7 @@ test("a narrow list puts the site on a line below the date", async ({
 
 test("a wider list keeps the date and site on one line", async ({ page }) => {
   const row = await openList(page);
-  await setListWidth(page, "20.0625rem");
+  await setListWidth(page, "20.125rem");
   await expectLines(row, short, { lines: 1, ellipsis: false });
   await expectLines(row, longer, { lines: 1, ellipsis: true });
 });
@@ -109,7 +114,7 @@ for (const width of ["20rem", "24rem"])
       return box.y + box.height / 2;
     };
     const dot = await center(row.getByTestId("unread-icon"));
-    const date = await center(row.getByText(/^Jan 15, 2026/));
+    const date = await center(row.getByText(/^Jan 15, /));
     expect(Math.abs(dot - date)).toBeLessThan(1);
   });
 
@@ -121,7 +126,7 @@ test("the restored list puts the site on a line below the date", async ({
   await expect(list).toBeVisible();
   const row = list.getByRole("button", { name: new RegExp(garden) });
   await expectLines(row, long, { lines: 2, ellipsis: false });
-  await setListWidth(page, "20.0625rem");
+  await setListWidth(page, "20.125rem");
   await expectLines(row, longer, { lines: 1, ellipsis: true });
 });
 

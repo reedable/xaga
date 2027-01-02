@@ -77,7 +77,7 @@ test("the space scrolls away with the rows and returns with Up to the first row"
   await openTopic(page);
   await page.addStyleTag({
     content:
-      '[data-testid="entity-list-scroller"] { flex: none !important; height: 100px !important; }',
+      '[data-testid="entity-list-scroller"] { flex: none !important; height: 120px !important; }',
   });
   const list = liveList(page);
   const first = rows(list).first();

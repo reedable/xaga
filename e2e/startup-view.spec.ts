@@ -225,6 +225,12 @@ test("keeps the other rows in place when the first one in view has left the list
     node.scrollTop = 555;
   });
   const left = page.getByRole("button", { name: /^Viewport row 15\b/ });
+  // Put that row first in view, whatever the height of a row.
+  await expect(left).toBeVisible();
+  const offset = (await left.boundingBox())!.y - (await saved.boundingBox())!.y;
+  await saved.evaluate((node, offset) => {
+    node.scrollTop += offset + 10;
+  }, offset);
   const next = page.getByRole("button", { name: /^Viewport row 16\b/ });
   await expect(left).toBeInViewport();
   const before = (await next.boundingBox())!;

@@ -78,7 +78,7 @@ test("menus, dialogs, and settings are styled in rem", async ({ page }) => {
   expect(await pixelDeclarations(page)).toEqual([]);
 
   await page.goto("/?window=error-console");
-  await expect(page.locator("#root > *").first()).toBeVisible();
+  await expect(page.locator("#root > *:visible").first()).toBeVisible();
   expect(await pixelDeclarations(page)).toEqual([]);
 
   await page.goto("/?window=settings");
