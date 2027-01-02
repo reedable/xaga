@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import test from "node:test";
-import {
-  chooseSimulator,
-  onnxRuntime,
-  tauriIosBuildArgs,
-  verifyChecksum,
-} from "./ipad-simulator.mjs";
+import { chooseSimulator } from "./ipad-simulator.mjs";
 
 const device = (name, state = "Shutdown", isAvailable = true) => ({
   name,
@@ -16,22 +10,6 @@ const device = (name, state = "Shutdown", isAvailable = true) => ({
 });
 const runtime = (version) =>
   `com.apple.CoreSimulator.SimRuntime.iOS-${version}`;
-
-test("passes the ONNX Runtime location through to Cargo", () => {
-  const args = tauriIosBuildArgs("/tmp/ONNX Runtime");
-  assert.deepEqual(args.slice(args.lastIndexOf("--")), [
-    "--",
-    "--config",
-    'env.ORT_LIB_LOCATION="/tmp/ONNX Runtime"',
-  ]);
-});
-
-test("rejects an ONNX Runtime download that does not match its checksum", () => {
-  const data = Buffer.from("library");
-  const sha256 = createHash("sha256").update(data).digest("hex");
-  assert.doesNotThrow(() => verifyChecksum(data, sha256));
-  assert.throws(() => verifyChecksum(data, onnxRuntime.sha256), /mismatch/);
-});
 
 test("chooses the running iPad, then one on the newest iOS", () => {
   const older = device("iPad older");

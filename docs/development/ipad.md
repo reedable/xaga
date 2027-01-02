@@ -1,6 +1,6 @@
 # Xaga on iPad
 
-Two commands show the current worktree on an iPad. Both also work for iPhone.
+These commands show the current worktree on an iPad.
 
 ## Browser preview
 
@@ -38,4 +38,29 @@ the generated Xcode project. Git ignores that project, so run
 
 The pinned `ort-sys` release has no ONNX Runtime library for iOS. The command
 downloads the one published for a later `ort-sys` release, checks it against the
-checksum in `scripts/ipad-simulator.mjs`, and keeps it in `target/`.
+checksum in `scripts/ios-build.mjs`, and keeps it in `target/`.
+
+## Your own iPad
+
+```sh
+npm run ipad:device
+```
+
+This makes a signed release build, installs it on the connected iPad, and opens it.
+It needs the `aarch64-apple-ios` Rust target and, once:
+
+- an Apple account signed in to Xcode's settings. A free account works, but the app
+  stops opening after 7 days until it is installed again
+- the iPad connected by cable, unlocked, and trusting this Mac
+- Developer Mode turned on in the iPad's Privacy & Security settings
+
+The app's ID is `app.xaga.dev`. Apple ties an ID to the account that first builds with
+it, so this leaves `app.xaga` free for the account that publishes Xaga.
+
+Pass `-- --device "<name>"` or `-- --team <team ID>` when there is more than one.
+`-- --build-only` checks that the app builds for an iPad, without signing or
+installing it.
+
+In release builds, Xcode 27 hides Swift functions that Tauri calls
+([tauri#16130](https://github.com/tauri-apps/tauri/issues/16130)).
+`scripts/ios-build.mjs` works around it until Tauri and its plugins are upgraded.
