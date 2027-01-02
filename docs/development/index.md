@@ -14,4 +14,6 @@
 
 6. [Verification workflow](verification.md) — choose and run checks for repository changes
 
+7. [Xaga on iPad](ipad.md) — browser preview on the local network and app builds for the simulator
+
 [Dependency distribution material](dependency_licenses.md) — generated licenses, matching source, and final-package release gates.

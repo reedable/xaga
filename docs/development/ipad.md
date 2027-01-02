@@ -1,0 +1,38 @@
+# Xaga on iPad
+
+Two commands show the current worktree on an iPad. Both also work for iPhone.
+
+## Browser preview
+
+```sh
+npm run ipad:preview
+```
+
+Open the address it prints in Safari on a device on the same network. The page is
+the [browser capture](browser_capture.md): example articles, no library, and no
+native code. It reloads when the interface changes.
+
+The command serves on this Mac's local network address at port 1430. Pass another
+with `npm run ipad:preview -- --host <address> --port <port>`. Anyone on that network
+can open the page and read the worktree's source while it runs, so stop it on a
+network you do not trust.
+
+## Simulator
+
+```sh
+npm run ipad:simulator
+```
+
+This makes a debug build, installs it on the running iPad simulator, and opens it.
+If none is running, it starts one on the newest iOS. Name another with
+`npm run ipad:simulator -- --device "<name or identifier>"`. Installing over an
+existing copy keeps the library inside it. Run the command again after a change;
+the app does not reload by itself.
+
+It needs Xcode with an iOS simulator, the `aarch64-apple-ios-sim` Rust target, and
+the generated Xcode project. Git ignores that project, so run
+`npm run tauri -- ios init` once in a new worktree.
+
+The pinned `ort-sys` release has no ONNX Runtime library for iOS. The command
+downloads the one published for a later `ort-sys` release, checks it against the
+checksum in `scripts/ipad-simulator.mjs`, and keeps it in `target/`.
