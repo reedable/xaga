@@ -126,8 +126,12 @@ pub(crate) async fn switch(
     crate::startup::start_document_indexing(app, settings_path);
     close_windows_of_old_library(app);
     if let Some(main) = app.get_webview_window("main") {
-        // Replaces the page, so nothing that it read from the old library remains.
-        if let Err(error) = main.eval("window.location.replace('/')") {
+        // Replaces the page, so nothing that it read from the old library remains. WebKit
+        // keeps the history state when the address stays the same. That state names the
+        // open article, which the new page would load from the web if its library lacks it.
+        if let Err(error) =
+            main.eval("window.history.replaceState(null, '', '/'); window.location.replace('/')")
+        {
             log::error!("library switch: could not load the page: {error}");
             finish(&state);
         }
