@@ -56,6 +56,7 @@ import { SiteIcon, TrashIcon } from "../collectionIcons";
 import { BookmarkIcon } from "../icons/BookmarkIcon";
 import { CircleIcon } from "../icons/CircleIcon";
 import { CloseIcon } from "../icons/CloseIcon";
+import { FullscreenIcon } from "../icons/FullscreenIcon";
 import { InfoIcon } from "../icons/InfoIcon";
 import { OpenInBrowserIcon } from "../icons/OpenInBrowserIcon";
 import { PageIcon } from "../icons/PageIcons";
@@ -1069,16 +1070,32 @@ export function Toolbar({
 
       {isIos && (
         <div className={css.CloseDrawer}>
-          <ToolbarButtonGroup show={!!readingPane?.closeInToolbar}>
-            <IconButton
-              size="large"
-              title="Close article"
-              data-testid="close-swiped-article"
-              aria-label="Close article"
-              onClick={() => readingPane?.dismiss?.()}
-            >
-              <CloseIcon small />
-            </IconButton>
+          {/* One button, so that it keeps focus when it changes. A narrow pane's
+              drawer has Close in its title bar instead. */}
+          <ToolbarButtonGroup show={!!readingPane && !drawerActions}>
+            {readingPane?.closeInToolbar ? (
+              <IconButton
+                key="place"
+                size="large"
+                title="Close article"
+                data-testid="close-swiped-article"
+                aria-label="Close article"
+                onClick={() => readingPane.dismiss?.()}
+              >
+                <CloseIcon small />
+              </IconButton>
+            ) : (
+              <IconButton
+                key="place"
+                size="large"
+                title="Fullscreen"
+                data-testid="article-fullscreen"
+                aria-label="Fullscreen"
+                onClick={() => readingPane?.openFullscreen()}
+              >
+                <FullscreenIcon small />
+              </IconButton>
+            )}
           </ToolbarButtonGroup>
         </div>
       )}

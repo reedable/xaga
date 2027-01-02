@@ -12,6 +12,8 @@ export const ReadingPaneContext = createContext<{
   dismiss?: () => void;
   /** The drawer has no title bar of its own, so the toolbar holds Close. */
   closeInToolbar?: boolean;
+  /** Shows the article over the whole window. */
+  openFullscreen: () => void;
 } | null>(null);
 
 export function useReadingPane() {

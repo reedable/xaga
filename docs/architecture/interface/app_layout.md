@@ -129,6 +129,13 @@ screen when the window gets narrow does not slide. The router changes the articl
 React transition, so the drawer opens in one too; otherwise it would show the previous
 article first. The pane says that an article is loading only after 300 ms.
 
+On iOS, the article is either beside the list or over the whole window, never in a drawer
+that covers part of it. When it is beside the list, the button to the right of Search
+opens it over the whole window, and so does a left swipe on the list, even with no article
+selected. That button is then Close, and a right swipe on the article or Escape also
+closes it. Focus returns to the button if it opened the article, and otherwise to the
+list. A narrow pane has no such button, because its drawer has Close in its title bar.
+
 `AppLayout` owns article visibility outside router state. `ReadingPaneContext`
 passes content activation from navigation actions, including reselection of the
 current Entry, without adding history. Entry, annotation, article-favorite, and
@@ -159,6 +166,9 @@ step when Search opens, and takes it back when Search closes. `AppLayout` tells
 `EntityView` when Search is open inline (`searchBeside`).
 Inspector responsiveness remains owned by `EntityView`, using the shared
 `43.75rem` threshold; Search does not hide or resize the Inspector.
+
+`e2e/ios-fullscreen.spec.ts` covers the fullscreen article with the iOS check answered as
+iOS does. It does not run iOS, or verify real touch input or VoiceOver.
 
 Browser coverage in `e2e/article-drawer.spec.ts` verifies article navigation,
 reselection, history, threshold equality, root font scaling, column resizing,
