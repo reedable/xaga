@@ -34,6 +34,8 @@ mod error_console;
 mod events;
 mod fetch_client;
 mod library_index;
+#[cfg(any(mobile, test))]
+mod library_switch;
 mod loader_download;
 mod loader_identity;
 mod loader_redirects;
@@ -64,8 +66,9 @@ use xaga_core::embeddings::{
 use xaga_core::network_proxy;
 
 /// The open library and the write right to it, guarded as ONE unit: the location and the writer
-/// change together under one lock (the path is settled at startup, since `set_library`
-/// restarts the process; the writer can change on focus, see `write_ownership`), so a
+/// change together under one lock (on the desktop the path is settled at startup, since
+/// `set_library` restarts the process, and on iOS `library_switch` replaces both; the writer
+/// can change on focus, see `write_ownership`), so a
 /// reader always sees "which library" and "may I write it" as one consistent snapshot.
 ///
 /// The `LibraryWriter` (present only in read-write mode) owns the library flock and is the
