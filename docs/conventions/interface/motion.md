@@ -52,5 +52,9 @@ article takes its final width in one step when the motion starts, because animat
 width would lay out the article on every frame.
 [Panel styles](../../../src/components/content/EntityView.module.css)
 
+The article's drawer slides in and out with the timing of `useLayoutMotion`. In a narrow
+window it moves with a transform, which stays smooth while the article loads.
+[Article drawer](../../../src/hooks/useSlideArticle.ts)
+
 The Inspector drawer, tab indicator, and topic rearrangement follow the
 user's motion preference. See [Inspector behavior](../../architecture/interface/article_inspector.md).

@@ -1,9 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { flushSync } from "react-dom";
-import { isIos } from "../utils/isIos";
 import { useLayoutMotion } from "./useLayoutMotion";
 
-/** Slides the article's drawer in and out on iOS. It starts from, and returns to,
+/** Slides the article's drawer in and out. It starts from, and returns to,
  *  the article's place beside the list, or the edge of the window when it has
  *  none. `done` runs when the slide ends, and the drawer can then close. */
 export function useSlideArticle(
@@ -21,7 +20,7 @@ export function useSlideArticle(
     (direction: "in" | "out", done?: () => void) => {
       if (leaving.current) return;
       const element = pane.current;
-      if (!isIos || !timeout || !element || !place.current) return done?.();
+      if (!timeout || !element || !place.current) return done?.();
       const from = latestNarrow.current
         ? window.innerWidth
         : place.current.getBoundingClientRect().left;
@@ -33,9 +32,12 @@ export function useSlideArticle(
         direction: direction === "in" ? "normal" : "reverse",
         fill: "both",
       };
-      // Not a transform, which would run apart from the toolbar's width.
+      // A transform stays smooth while the article loads. Beside the list, it would
+      // run apart from the toolbar's width.
       const slide = element.animate(
-        [{ right: `${visible - width}px` }, { right: "0px" }],
+        latestNarrow.current
+          ? [{ transform: `translateX(${width}px)` }, { transform: "none" }]
+          : [{ right: `${visible - width}px` }, { right: "0px" }],
         options
       );
       // The toolbar's end stays at the window's edge, so its buttons do not jump

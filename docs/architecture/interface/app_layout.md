@@ -123,6 +123,12 @@ Dismissal hides the toolbar along with the article. A visible close button,
 Escape, and backdrop click dismiss the drawer. The underlying columns are inert
 while it is open, and focus remains within the topmost modal surface.
 
+The drawer slides in from the edge of the window and back out with the timing of
+`useLayoutMotion` (`useSlideArticle.ts`), on macOS and iOS. An article that is already on
+screen when the window gets narrow does not slide. The router changes the article in a
+React transition, so the drawer opens in one too; otherwise it would show the previous
+article first. The pane says that an article is loading only after 300 ms.
+
 `AppLayout` owns article visibility outside router state. `ReadingPaneContext`
 passes content activation from navigation actions, including reselection of the
 current Entry, without adding history. Entry, annotation, article-favorite, and

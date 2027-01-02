@@ -8,6 +8,7 @@ import { getLayoutWidth } from "./utils/layoutWidth";
 import { Modal, Collapse } from "@mui/material";
 import { IconButton } from "./components/controls/IconButton";
 import {
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -95,7 +96,12 @@ export function AppLayout({
   const [articleOpen, setArticleOpen] = useState(false);
   const returnArticleFocus = useRef<(() => void) | null>(null);
   const restoreArticleFocus = useRef(false);
-  const activateContent = useCallback(() => setArticleOpen(true), []);
+  // The router changes the article in a transition. Opening the drawer in one too
+  // shows both at once, rather than the previous article first.
+  const activateContent = useCallback(
+    () => startTransition(() => setArticleOpen(true)),
+    []
+  );
   const { showSidebar, setShowSidebar } = useAppearance();
   const setExpandedList = useContext(ExpandedListContext)?.setExpandedList;
   const [tagsRequest, setTagsRequest] = useState(0);
@@ -171,9 +177,16 @@ export function AppLayout({
   }
   const articleModalOpen =
     articleDrawer && articleOpen && (hasContent || swipedDrawer);
+  const wasNarrow = useRef(articleNarrow);
+  const wasOpen = useRef(false);
   useLayoutEffect(() => {
-    if (articleModalOpen) slideArticle("in");
-  }, [articleModalOpen, slideArticle]);
+    // An article already on screen stays there when the window gets narrow.
+    const becameNarrow = articleNarrow && !wasNarrow.current;
+    wasNarrow.current = articleNarrow;
+    const opened = articleModalOpen && !wasOpen.current;
+    wasOpen.current = articleModalOpen;
+    if (opened && !becameNarrow) slideArticle("in");
+  }, [articleModalOpen, slideArticle, articleNarrow]);
   const swipeSidebar = useSwipe((direction) => {
     if (direction === "left") setShowSidebar(false);
   });

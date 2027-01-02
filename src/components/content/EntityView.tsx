@@ -61,6 +61,23 @@ function preventSystemMenu(event: MouseEvent) {
   event.preventDefault();
 }
 
+/** How long an article can take to open before the pane says that it is loading. */
+const LOADING_DELAY_MS = 300;
+
+/** Stays empty at first, so that an article that opens at once does not flicker. */
+function LoadingStatus() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), LOADING_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" className={css.Placeholder}>
+      {slow && "Loading…"}
+    </div>
+  );
+}
+
 export function EntityView({
   className,
   searchPanelRef,
@@ -630,9 +647,7 @@ export function EntityView({
               This saved article is unavailable.
             </div>
           ) : isResolving || (savedArticleOnly && !savedResult) ? (
-            <div role="status" className={css.Placeholder}>
-              Loading…
-            </div>
+            <LoadingStatus key={`${openingTarget} ${openingRevision}`} />
           ) : blocked ? (
             <div className={css.Placeholder}>
               <Typography variant="body2" color="text.disabled">

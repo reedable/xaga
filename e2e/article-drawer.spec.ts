@@ -347,3 +347,70 @@ test("reader document, scroll and Find state survive presentation changes and di
     )
   ).toBe(true);
 });
+
+test("the drawer slides in with the chosen article, never the previous one", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 700, height: 700 });
+  await startCapture(page);
+  await articleButton(page, "A garden for every season").click();
+  const pane = page.getByTestId("article-pane");
+  const address = pane.locator("input[name='article-url']");
+  await expect(address).toHaveValue(/garden/);
+  await page.keyboard.press("Escape");
+  await expect(pane).toHaveAttribute("inert", "");
+
+  // Record each painted frame in which the drawer shows.
+  const frames = await page.evaluateHandle(() => {
+    const frames: { address?: string; left: number }[] = [];
+    const record = () => {
+      const pane = document.querySelector<HTMLElement>(
+        "[data-testid='article-pane']"
+      )!;
+      if (!pane.inert)
+        frames.push({
+          address: pane.querySelector<HTMLInputElement>(
+            "input[name='article-url']"
+          )?.value,
+          left: pane.getBoundingClientRect().left,
+        });
+      requestAnimationFrame(record);
+    };
+    record();
+    return frames;
+  });
+  await articleButton(page, "Following the water").click();
+  await expect
+    .poll(async () => (await frames.jsonValue()).at(-1)?.left)
+    .toBe(0);
+  const shown = await frames.jsonValue();
+  expect(shown.filter(({ address }) => !address?.includes("water"))).toEqual(
+    []
+  );
+  expect(shown.some(({ left }) => left > 0)).toBe(true);
+});
+
+test("an article on screen does not slide when the window gets narrow", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await startCapture(page);
+  await openArticle(page, "A garden for every season");
+  const pane = page.getByTestId("article-pane");
+  await expect(pane).toHaveAttribute("data-presentation", "inline");
+  const slides = await page.evaluateHandle(() => {
+    const slides: string[] = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this instanceof HTMLElement && this.dataset.testid === "article-pane")
+        slides.push("slide");
+      return animate.apply(this, args);
+    };
+    return slides;
+  });
+  await page.setViewportSize({ width: 700, height: 700 });
+  await expect(pane).toHaveAttribute("data-presentation", "drawer");
+  await expect(pane).not.toHaveAttribute("inert", "");
+  expect(await slides.jsonValue()).toEqual([]);
+});
