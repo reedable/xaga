@@ -7,7 +7,10 @@ use xaga_core::{
 };
 
 #[tauri::command]
-pub async fn list_favorites(state: State<'_, AppState>) -> Result<Favorites, AppError> {
+pub async fn list_favorites(
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Favorites, AppError> {
     Ok(Favorites::read_visible(&state.library_path()).await?)
 }
 
@@ -15,6 +18,7 @@ pub async fn list_favorites(state: State<'_, AppState>) -> Result<Favorites, App
 #[tauri::command]
 pub async fn count_folders(
     as_of: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<FolderCounts>, AppError> {
     let index = state.open_index().await?;
@@ -33,6 +37,7 @@ pub async fn list_folder_entities(
     id: String,
     entity_filter: Option<String>,
     as_of: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<ListEntity>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
@@ -53,6 +58,7 @@ pub async fn set_favorite(
     favorited: bool,
     placement: Option<FavoritePlacement>,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let target = target.normalized()?;
@@ -103,6 +109,7 @@ pub async fn set_favorite(
 pub async fn organize_favorites(
     edit: xaga_core::favorites::FavoriteEdit,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     super::require_writer(&state)?

@@ -13,14 +13,27 @@ import { Button } from "../controls/Button";
 import { LockIcon } from "../icons/LockIcon";
 import {
   usePlatform,
+  type CopiedLibrary,
   type LibraryStatus,
   type LibraryUpgrade,
 } from "../../platform/Platform";
 import { subscribe } from "../../hooks/useEvents";
+import { errorMessage } from "../../platform/errors";
 import { isIos } from "../../utils/isIos";
 import css from "./Sidebar.module.css";
 
 const releasesUrl = "https://github.com/reedable/xaga/releases";
+
+// Each folder is listed, so that the user can see why one cannot be opened.
+const contentsLabel: Record<CopiedLibrary["contents"], string> = {
+  library: "",
+  unsupported_library: " (can’t be opened by this version of Xaga)",
+  empty: " (empty, opens as a new library)",
+  other: " (not a Xaga library)",
+};
+
+const canOpen = ({ contents }: CopiedLibrary) =>
+  contents === "library" || contents === "empty";
 
 function explanation(status: LibraryStatus): string {
   if (status.openBlocked) {
@@ -60,6 +73,8 @@ export default function LibraryUpgradeControl({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [libraries, setLibraries] = useState<CopiedLibrary[]>([]);
+  const [switching, setSwitching] = useState(false);
   const submitGuard = useRef(false);
   const mounted = useRef(true);
   const continued = useRef(false);
@@ -94,6 +109,42 @@ export default function LibraryUpgradeControl({
       mounted.current = false;
     };
   }, [platform]);
+
+  // Copying or removing a library in Finder or Files changes the list.
+  useEffect(() => {
+    if (!open || !isIos) return;
+    let cancelled = false;
+    platform
+      .listCopiedLibraries()
+      .then((value) => {
+        if (!cancelled) setLibraries(value);
+      })
+      .catch(() => {
+        if (!cancelled)
+          setError("The libraries on this device could not be listed.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, platform]);
+
+  useEffect(
+    () => subscribe(() => platform.onLibrarySwitching(setSwitching)),
+    [platform]
+  );
+
+  const openLibrary = async (name: string) => {
+    setSwitching(true);
+    setError(null);
+    try {
+      // A new page replaces this one when the library opens.
+      await platform.setLibrary(name);
+    } catch (reason) {
+      if (!mounted.current) return;
+      setSwitching(false);
+      setError(errorMessage(reason));
+    }
+  };
 
   useEffect(() => {
     let latest = 0;
@@ -187,7 +238,8 @@ export default function LibraryUpgradeControl({
     !mandatory && (cause === "older" || cause === "pending_upgrade");
   const needsNewApp =
     !mandatory && (cause === "newer" || cause === "pending_other_version");
-  const busy = submitting || upgrade.state === "running" || restarting;
+  const busy =
+    submitting || upgrade.state === "running" || restarting || switching;
   const description = status
     ? explanation(status)
     : (error ?? "Checking library compatibility…");
@@ -245,7 +297,8 @@ export default function LibraryUpgradeControl({
         )}
       <AlertDialog
         detailed
-        open={open}
+        // An open dialog hides the status of the switch from screen readers.
+        open={open && !switching}
         transitionDuration={animate ? undefined : 0}
         slotProps={{
           backdrop: { transitionDuration: animate ? undefined : 0 },
@@ -364,6 +417,41 @@ export default function LibraryUpgradeControl({
               <Alert severity="warning" className={css.UpgradeParagraph}>
                 {upgrade.readError}
               </Alert>
+            )}
+          {libraries.some((library) => !library.isOpen) &&
+            upgrade.state !== "running" && (
+              <section
+                aria-labelledby="copied-libraries-title"
+                className={css.UpgradeParagraph}
+              >
+                <h3
+                  id="copied-libraries-title"
+                  className={css.CopiedLibrariesTitle}
+                >
+                  Libraries on This Device
+                </h3>
+                <ul className={css.CopiedLibraries}>
+                  {libraries.map((library) => (
+                    <li key={library.name}>
+                      <span>
+                        {library.name}
+                        {library.isOpen
+                          ? " (open)"
+                          : contentsLabel[library.contents]}
+                      </span>
+                      {!library.isOpen && canOpen(library) && (
+                        <Button
+                          aria-label={`Open ${library.name}`}
+                          disabled={busy}
+                          onClick={() => void openLibrary(library.name)}
+                        >
+                          Open
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
           {error && (
             <Alert severity="error" className={css.UpgradeParagraph}>

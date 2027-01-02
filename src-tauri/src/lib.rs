@@ -34,7 +34,6 @@ mod error_console;
 mod events;
 mod fetch_client;
 mod library_index;
-#[cfg(any(mobile, test))]
 mod library_switch;
 mod loader_download;
 mod loader_identity;
@@ -66,9 +65,8 @@ use xaga_core::embeddings::{
 use xaga_core::network_proxy;
 
 /// The open library and the write right to it, guarded as ONE unit: the location and the writer
-/// change together under one lock (on the desktop the path is settled at startup, since
-/// `set_library` restarts the process, and on iOS `library_switch` replaces both; the writer
-/// can change on focus, see `write_ownership`), so a
+/// change together under one lock (`library_switch` replaces both; the writer can also
+/// change on focus, see `write_ownership`), so a
 /// reader always sees "which library" and "may I write it" as one consistent snapshot.
 ///
 /// The `LibraryWriter` (present only in read-write mode) owns the library flock and is the
@@ -87,6 +85,13 @@ pub(crate) struct AppState {
     pub(crate) indexing_reads: tokio::sync::RwLock<()>,
     pub(crate) indexing_transition: tokio::sync::Mutex<()>,
     pub(crate) shutdown_started: std::sync::atomic::AtomicBool,
+    /// Set while the open library cannot be opened, so commands that read it are refused.
+    pub(crate) library_open_gate: Arc<std::sync::atomic::AtomicBool>,
+    /// Set from the start of a library switch until the new page loads.
+    pub(crate) library_switching: Arc<std::sync::atomic::AtomicBool>,
+    /// Held by each command that uses the open library; see [`library_switch::LibraryUse`].
+    /// Taken before `indexing_transition`.
+    pub(crate) library_uses: Arc<tokio::sync::RwLock<()>>,
     /// Wakes a write-ownership transition so shutdown does not wait for recovery.
     pub(crate) shutdown_requested: tokio::sync::Notify,
     /// Whether focus may acquire write ownership: the startup read-only cause was
@@ -285,8 +290,8 @@ impl AppState {
 pub fn run() {
     let startup = startup::prepare();
     let gate_library = Arc::clone(&startup.state.library);
-    let gate_library_open = Arc::clone(&startup.library_open_gate);
-    let setup_gate_library_open = Arc::clone(&startup.library_open_gate);
+    let gate_library_open = Arc::clone(&startup.state.library_open_gate);
+    let gate_library_switching = Arc::clone(&startup.state.library_switching);
     let builder = tauri::Builder::default()
         .manage(startup.state)
         .manage(article_loader::PendingRequests::default())
@@ -301,7 +306,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(move |app| {
             let state = app.state::<AppState>();
-            startup::initialize(app, &state, setup_gate_library_open)
+            startup::initialize(app, &state)
+        })
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && payload.event() == tauri::webview::PageLoadEvent::Started
+            {
+                library_switch::finish(&webview.state::<AppState>());
+            }
         })
         .invoke_handler({
             // Apply the native command policy before dispatching any invoke.
@@ -326,7 +338,9 @@ pub fn run() {
                         commands::is_invoke_allowed(label, command),
                         commands::is_write_refused(command, is_library_read_only)
                             || (cfg!(mobile) && commands::DESKTOP_ONLY_COMMANDS.contains(&command))
-                            || (gate_library_open.load(std::sync::atomic::Ordering::SeqCst)
+                            || ((gate_library_open.load(std::sync::atomic::Ordering::SeqCst)
+                                || gate_library_switching
+                                    .load(std::sync::atomic::Ordering::SeqCst))
                                 && !commands::is_library_open_gate_allowed(command)),
                         !library.document_indexing && commands::requires_document_indexing(command),
                     )

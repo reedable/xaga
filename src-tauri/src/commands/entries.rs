@@ -9,7 +9,11 @@ use crate::error::AppError;
 use crate::{AppState, EmbeddingStartupState};
 
 #[tauri::command]
-pub(crate) async fn read_entry(id: String, state: State<'_, AppState>) -> Result<Entry, AppError> {
+pub(crate) async fn read_entry(
+    id: String,
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Entry, AppError> {
     use xaga_core::persistence::entries::EntryError;
     let library = state.library_path();
     let (mut entry, is_trashed) =
@@ -33,6 +37,7 @@ pub(crate) async fn read_entry(id: String, state: State<'_, AppState>) -> Result
 #[tauri::command]
 pub async fn mark_entry_read(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<Entry, AppError> {
@@ -88,6 +93,7 @@ impl EntryFailure {
 #[tauri::command]
 pub async fn mark_entries_read(
     ids: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<Vec<EntryFailure>, AppError> {
@@ -117,6 +123,7 @@ async fn mark_read(
 #[tauri::command]
 pub async fn clear_imported(
     ids: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<EntryFailure>, AppError> {
     clear_import_dates(ids, &state).await
@@ -197,6 +204,7 @@ where
 #[tauri::command]
 pub async fn mark_entry_unread(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<Entry, AppError> {
@@ -297,6 +305,7 @@ mod model_download_tests {
 
 #[tauri::command]
 pub async fn get_all_entities_counts(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::embeddings::AllEntitiesCounts, AppError> {
     let index = state.open_index().await?;
@@ -307,6 +316,7 @@ pub async fn get_all_entities_counts(
 #[tauri::command]
 pub async fn list_all_entities(
     entity_filter: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<ListEntity>, AppError> {
     let entity_filter = parse_entity_filter(entity_filter)?;
@@ -329,6 +339,7 @@ pub async fn list_all_entities(
 #[tauri::command]
 pub async fn list_imported_entries(
     entity_filter: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<imported::ImportedEntry>, AppError> {
     let entity_filter = parse_entity_filter(entity_filter)?;
@@ -349,7 +360,10 @@ pub async fn list_imported_entries(
 }
 
 #[tauri::command]
-pub async fn list_favorite_entries(state: State<'_, AppState>) -> Result<Vec<Entry>, AppError> {
+pub async fn list_favorite_entries(
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Vec<Entry>, AppError> {
     let dir = state.library_path();
     let favorites = xaga_core::favorites::Favorites::read(&dir).await?;
     favorites.list_entries(&dir).await.map_err(AppError::from)
@@ -359,6 +373,7 @@ pub async fn list_favorite_entries(state: State<'_, AppState>) -> Result<Vec<Ent
 #[tauri::command]
 pub async fn read_article_scope(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::types::Article, AppError> {
     use xaga_core::persistence::{articles, entries::EntryError};
@@ -381,6 +396,7 @@ pub async fn read_article_scope(
 #[tauri::command]
 pub async fn read_article_authors(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, AppError> {
     Ok(xaga_core::persistence::feeds::read_entry_authors(

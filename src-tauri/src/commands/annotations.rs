@@ -13,6 +13,7 @@ pub(crate) async fn add_annotation(
     occurrence: Vec<u32>,
     color: String,
     comment: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -61,6 +62,7 @@ pub(crate) async fn replace_annotation(
     color: String,
     comment: Option<String>,
     preserve_comment: Option<bool>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let _indexing = state.indexing_reads.read().await;
@@ -123,6 +125,7 @@ pub(crate) async fn delete_annotation(
     window: tauri::Window,
     article_id: String,
     annotation_id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let _indexing = state.indexing_reads.read().await;

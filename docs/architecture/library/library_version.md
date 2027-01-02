@@ -195,7 +195,8 @@ Having a writer determines read-write mode; its absence means read-only. The
 same command checks and disabled controls apply for every read-only cause. Such startup
 performs no migration, source writes, cache initialization or recovery. Existing
 cache reads remain available; an absent cache is not created by a read-only open.
-Library switching restarts the app and checks the newly selected library again.
+Library switching checks the selected library before it closes the open one, and
+keeps the open one when this version cannot open the other.
 
 The `library info` CLI command reports the selected library's stored version and
 pending target without taking a write lock, reading the corpus, or changing the

@@ -108,6 +108,7 @@ async fn stored_pdf_result(
 #[tauri::command]
 pub(crate) async fn read_stored_pdf(
     url: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Option<LoadArticleResult>, AppError> {
     let library = state.library_path();
@@ -129,6 +130,7 @@ pub(crate) async fn read_stored_pdf(
 #[tauri::command]
 pub(crate) async fn read_stored_pdf_by_id(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Option<LoadArticleResult>, AppError> {
     use xaga_core::persistence::pdfs;
@@ -156,6 +158,7 @@ pub async fn open_stored_pdf(
     url: String,
     entry_id: Option<String>,
     app: AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let library = state.library_path();
@@ -475,6 +478,7 @@ pub async fn save_article(
     markdown: String,
     image_data: std::collections::HashMap<String, String>,
     favicon_candidates: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     diagnostic_id: Option<String>,
     diagnostics: State<'_, ArticleDiagnostics>,
@@ -541,6 +545,7 @@ pub async fn create_article(
     markdown: String,
     image_data: std::collections::HashMap<String, String>,
     favicon_candidates: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     diagnostic_id: Option<String>,
     diagnostics: State<'_, ArticleDiagnostics>,
@@ -597,6 +602,7 @@ pub async fn create_article(
 #[tauri::command]
 pub async fn find_article(
     url: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     diagnostic_id: Option<String>,
     diagnostics: State<'_, ArticleDiagnostics>,
@@ -623,6 +629,7 @@ pub async fn find_article(
 pub async fn read_article(
     id: String,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     diagnostic_id: Option<String>,
     diagnostics: State<'_, ArticleDiagnostics>,
@@ -718,6 +725,7 @@ const MAX_IMAGE_REFS_PER_CALL: usize = 256;
 pub async fn read_entry_images(
     id: String,
     refs: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<Option<String>>, AppError> {
     if refs.len() > MAX_IMAGE_REFS_PER_CALL {
@@ -739,6 +747,7 @@ pub(crate) async fn set_article_comment<R: tauri::Runtime>(
     annotation_id: Option<String>,
     comment: Option<String>,
     app: AppHandle<R>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -923,6 +932,7 @@ mod pdf_comment_tests {
 
 #[tauri::command]
 pub(crate) async fn list_trashed_entries(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::types::Entry>, AppError> {
     xaga_core::persistence::entries::list_trashed_entries(&state.library_path())
@@ -934,6 +944,7 @@ pub(crate) async fn list_trashed_entries(
 pub(crate) async fn set_article_trashed(
     id: String,
     trashed: bool,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Article, AppError> {
     let writer = super::require_writer(&state)?;
@@ -957,6 +968,7 @@ pub(crate) async fn set_article_trashed(
 #[tauri::command]
 pub(crate) async fn empty_trash(
     ids: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, AppError> {
     let emptied = super::require_writer(&state)?.empty_trash(ids).await?;

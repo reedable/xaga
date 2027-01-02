@@ -53,6 +53,7 @@ use crate::error::{AppError, SerializedError};
 use crate::error_console::Snapshot;
 use crate::events::{AppEvent, LoaderClosed, LoaderPageLoaded, Outcome};
 use crate::library_index::{IndexStatus, MissingPart};
+use crate::library_switch::{CopiedLibrary, CopiedLibraryContents};
 use crate::native::bookmarks::BookmarkImportResult;
 use crate::native::feeds::ImportResult;
 
@@ -131,6 +132,8 @@ fn types() -> String {
         EmbeddingStartupStatus,
         LibraryReadOnlyCause,
         LibraryStatus,
+        CopiedLibraryContents,
+        CopiedLibrary,
         UpgradePhase,
         UpgradeProgress,
         UpgradeReport,

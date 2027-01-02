@@ -29,7 +29,7 @@ export function useStartupViewSnapshot(
 
   useEffect(() => {
     let mounted = true;
-    // This reports the open library. A switch starts a new process and WebView.
+    // This reports the open library. A switch loads a new page.
     void platform.getLibrary().then(
       (path) => {
         if (mounted) setLibrary({ platform, path });

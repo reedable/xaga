@@ -10,6 +10,12 @@
   z-index: 9999;
 }
 
+/* Opaque, so that the text is not drawn over the text of the old library. */
+.LibrarySwitching {
+  background: var(--system-window-background);
+  color: var(--text-primary);
+}
+
 .ErrorConsolePaper:global(.MuiDialog-paper) {
   background-color: var(--system-window-background);
   color: var(--text-primary);

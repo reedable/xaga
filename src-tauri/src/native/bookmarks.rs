@@ -28,6 +28,7 @@ pub(crate) async fn import_bookmarks(
     file_path: &Path,
     emit: impl Fn(DomainEvent),
 ) -> Result<BookmarkImportResult, AppError> {
+    let _library = crate::library_switch::LibraryUse::start(state)?;
     let writer = crate::commands::require_writer(state)?;
 
     let max_bytes = *state.import_max_bytes.read().unwrap();
@@ -109,6 +110,7 @@ pub(crate) async fn export_articles(
     articles: &ExportedArticles,
     file_path: &Path,
 ) -> Result<(), AppError> {
+    let _library = crate::library_switch::LibraryUse::start(state)?;
     let data_dir = state.library_path();
     bookmarks::export_articles(&data_dir, articles, file_path, state.writer().as_ref())
         .await

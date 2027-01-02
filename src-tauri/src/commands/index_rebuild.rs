@@ -67,6 +67,7 @@ pub(crate) fn get_index_rebuild(state: State<'_, AppState>) -> RebuildState {
 
 #[tauri::command]
 pub(crate) async fn estimate_index_rebuild(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<RebuildEstimate, AppError> {
     Ok(RebuildEstimate::read(&state.library_path()).await?)
@@ -75,6 +76,7 @@ pub(crate) async fn estimate_index_rebuild(
 /// Returns once the existing index is gone and the new one is being filled.
 #[tauri::command]
 pub(crate) async fn rebuild_index(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), AppError> {
@@ -110,6 +112,7 @@ pub(crate) fn track(app: &AppHandle, progress: watch::Receiver<RebuildProgress>)
 /// Passes progress to the UI until the rebuild ends or its service stops.
 async fn report(app: &AppHandle, mut progress: watch::Receiver<RebuildProgress>) {
     let state = app.state::<AppState>();
+    let library = state.library_path();
     let mut had_rows = false;
     loop {
         let current = *progress.borrow_and_update();
@@ -127,7 +130,12 @@ async fn report(app: &AppHandle, mut progress: watch::Receiver<RebuildProgress>)
         }
         // Each item changes the progress; the UI needs only a few updates a second.
         tokio::time::sleep(Duration::from_millis(250)).await;
-        if progress.changed().await.is_err() {
+        let stopped = progress.changed().await.is_err();
+        if state.library_path() != library {
+            // This build belongs to a library that was replaced.
+            return;
+        }
+        if stopped {
             publish(&state, interrupted(&state), |rebuild| {
                 announce(app, rebuild)
             });

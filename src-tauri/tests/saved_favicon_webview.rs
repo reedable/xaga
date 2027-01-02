@@ -107,6 +107,7 @@ mod saved_favicon {
                 article["markdown"].as_str().unwrap().into(),
                 serde_json::from_value(article["imageData"].clone()).unwrap(),
                 serde_json::from_value(result["faviconCandidates"].clone()).unwrap(),
+                crate::library_switch::LibraryUse::start(&self.app.state()).unwrap(),
                 self.app.state(),
                 None,
                 self.app.state(),

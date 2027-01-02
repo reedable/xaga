@@ -58,6 +58,7 @@ export default function App({ entryPoint }: { entryPoint: string }) {
     embeddingStartupState !== "awaiting_library_choice" &&
     !embeddingStartupState.startsWith("invalid_");
   const [shuttingDown, setShuttingDown] = useState(false);
+  const [switchingLibrary, setSwitchingLibrary] = useState(false);
 
   useEffect(() => {
     if (entryPoint !== "main") return;
@@ -73,11 +74,26 @@ export default function App({ entryPoint }: { entryPoint: string }) {
     };
   }, [platform]);
 
+  useEffect(() => {
+    const unlisten = platform.onLibrarySwitching(setSwitchingLibrary);
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [platform]);
+
   return (
     <>
       {shuttingDown && (
         <div className={css.ShutdownOverlay}>Saving data, please wait…</div>
       )}
+      {/* Always present, so that screen readers announce the text when it appears. */}
+      <div role="status" data-testid="library-switching">
+        {switchingLibrary && (
+          <div className={`${css.ShutdownOverlay} ${css.LibrarySwitching}`}>
+            Opening library…
+          </div>
+        )}
+      </div>
 
       {captureConsole && (
         <Dialog

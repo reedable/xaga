@@ -440,6 +440,7 @@ pub(crate) async fn recover_entry_images(
     id: String,
     recovery: xaga_core::persistence::image_recovery::ImageRecovery,
     diagnostic_id: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: AppHandle,
     pending: State<'_, article_loader::PendingRequests>,

@@ -31,6 +31,7 @@ pub(crate) async fn import_feeds(
     state: &AppState,
     file_path: &Path,
 ) -> Result<ImportResult, AppError> {
+    let _library = crate::library_switch::LibraryUse::start(state)?;
     crate::commands::require_writer(state)?;
 
     let max_bytes = *state.import_max_bytes.read().unwrap();
@@ -103,6 +104,7 @@ pub(crate) async fn import_feeds(
 }
 
 pub(crate) async fn export_feeds(state: &AppState, file_path: &Path) -> Result<(), AppError> {
+    let _library = crate::library_switch::LibraryUse::start(state)?;
     let library = state.library_path();
 
     // The file lists addresses and titles, so it needs no counts.

@@ -8,6 +8,7 @@ use xaga_core::{
 
 #[tauri::command]
 pub async fn read_tag_status(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     Ok(Tags::read(&state.library_path()).await?.snapshot())
@@ -17,6 +18,7 @@ pub async fn read_tag_status(
 pub async fn rename_tag(
     id: String,
     name: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     let _indexing = state.require_document_indexing().await?;
@@ -32,6 +34,7 @@ pub async fn merge_tags(
     destination_id: String,
     losing_id: String,
     smart_folder_ids: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     let _indexing = state.require_document_indexing().await?;
@@ -75,6 +78,7 @@ async fn merge_in_library(
 pub async fn delete_tag(
     id: String,
     smart_folder_ids: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::TagSnapshot, AppError> {
     let _indexing = state.require_document_indexing().await?;
@@ -111,6 +115,7 @@ async fn delete_in_library(
 pub async fn create_tag(
     name: String,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Tag, AppError> {
     create_in_library(name, state.writer(), |tag| {
@@ -136,6 +141,7 @@ async fn create_in_library(
 pub async fn read_annotation_tags(
     entry_id: String,
     annotation_id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, AppError> {
     let dir = state.library_path();
@@ -156,6 +162,7 @@ pub async fn set_annotation_tag(
     tag_id: String,
     assigned: bool,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::AnnotationTagChange, AppError> {
     let writer = state.writer().ok_or(AppError::ReadOnly)?;
@@ -176,6 +183,7 @@ pub async fn set_annotation_tag(
 #[tauri::command]
 pub async fn read_entry_tags(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<String>, AppError> {
     let dir = state.library_path();
@@ -194,6 +202,7 @@ pub async fn set_entry_tag(
     tag_id: String,
     assigned: bool,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::tags::EntryTagChange, AppError> {
     assign_in_library(id, tag_id, assigned, state.writer(), |change| {
@@ -230,6 +239,7 @@ async fn assign_in_library(
 pub async fn export_tagged_articles(
     id: String,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let snapshot = Tags::read(&state.library_path()).await?.snapshot();
@@ -244,6 +254,7 @@ pub async fn export_tagged_articles(
 pub async fn list_tag_entities(
     tag_ids: Vec<String>,
     entity_filter: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::types::ListEntity>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
@@ -257,6 +268,7 @@ pub async fn list_tag_entities(
 #[tauri::command]
 pub async fn count_tag_unread(
     tag_ids: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<usize, AppError> {
     let registry = Tags::read(&state.library_path()).await?;
@@ -268,6 +280,7 @@ pub async fn count_tag_unread(
 
 #[tauri::command]
 pub async fn count_tags(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<xaga_core::embeddings::TagCounts>, AppError> {
     let registry = Tags::read(&state.library_path()).await?;

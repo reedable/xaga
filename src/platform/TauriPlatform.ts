@@ -91,6 +91,7 @@ import {
   fetchSettingsSchema,
   htmlReaderPrefsSchema,
   indexStatusSchema,
+  copiedLibrarySchema,
   libraryStatusSchema,
   libraryUpgradeSchema,
   loadArticleResultSchema,
@@ -599,6 +600,12 @@ export class TauriPlatform implements Platform {
     const name = "set_library";
     const invoker = decorate(invoke).with(logged, { logger, name });
     return invoker<string>(name, { path });
+  }
+
+  async listCopiedLibraries(): Promise<import("./Platform").CopiedLibrary[]> {
+    return z
+      .array(copiedLibrarySchema)
+      .parse(await invoke("list_copied_libraries"));
   }
 
   async isLibraryReadOnly(): Promise<boolean> {
@@ -1972,6 +1979,11 @@ export class TauriPlatform implements Platform {
     const name = "set_find_enabled";
     const invoker = decorate(invoke).with(logged, { logger, name });
     return invoker<void>(name, { enabled });
+  }
+
+  onLibrarySwitching(callback: (active: boolean) => void): Promise<UnlistenFn> {
+    const name: AppEvent = "library:switching";
+    return listen<boolean>(name, (event) => callback(event.payload));
   }
 
   onShutdown(callback: () => void): Promise<UnlistenFn> {

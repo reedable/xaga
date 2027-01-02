@@ -8,6 +8,14 @@ fn select_library_path(default: PathBuf, configured: Option<&str>) -> std::io::R
     Ok(default)
 }
 
+/// The path of the copied library that the user last opened, if it is still there. iOS
+/// moves the app's folder, so the name is saved instead of the path.
+#[cfg(any(mobile, test))]
+fn copied_library(default: &Path, name: &str) -> Option<String> {
+    let path = crate::library_switch::copied_library_path(default.parent()?, name)?;
+    path.is_dir().then(|| path.to_string_lossy().into_owned())
+}
+
 pub(super) fn library_document_indexing(path: &Path) -> bool {
     xaga_core::library::LibraryManifest::read(path)
         .ok()
@@ -51,6 +59,22 @@ mod library_path_tests {
         assert_eq!(path, configured);
         assert!(!path.exists());
         assert!(!default.exists());
+    }
+
+    #[test]
+    fn a_copied_library_is_found_by_name_while_it_exists() {
+        let folder = tempfile::tempdir().unwrap();
+        let default = folder.path().join("xaga");
+        std::fs::create_dir(folder.path().join("sample")).unwrap();
+        assert_eq!(
+            copied_library(&default, "sample").map(PathBuf::from),
+            Some(folder.path().join("sample"))
+        );
+        assert_eq!(copied_library(&default, "removed"), None);
+        assert_eq!(
+            copied_library(&default, folder.path().to_str().unwrap()),
+            None
+        );
     }
 
     #[tokio::test]
@@ -189,7 +213,6 @@ mod embedding_startup_state_tests {
 pub(super) struct Startup {
     pub(super) state: AppState,
     pub(super) proxy_config: network_proxy::ProxyConfig,
-    pub(super) library_open_gate: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(super) fn prepare() -> Startup {
@@ -256,6 +279,9 @@ pub(super) fn prepare() -> Startup {
     let read_only_startup = Arc::new(tokio::sync::Notify::new());
     let state = AppState {
         shutdown_started: std::sync::atomic::AtomicBool::new(false),
+        library_open_gate: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+        library_switching: Default::default(),
+        library_uses: Default::default(),
         shutdown_requested: Default::default(),
         write_reacquisition_eligible: Default::default(),
         embedding_initialization: Mutex::new(None),
@@ -308,7 +334,6 @@ pub(super) fn prepare() -> Startup {
     Startup {
         state,
         proxy_config,
-        library_open_gate: Arc::new(std::sync::atomic::AtomicBool::new(true)),
     }
 }
 
@@ -341,7 +366,6 @@ pub(super) fn open_main_window(
 pub(super) fn initialize(
     app: &tauri::App,
     state: &AppState,
-    setup_gate_library_open: Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let setup_allowed_domains = Arc::clone(&state.allowed_domains);
     let setup_load_remote_image = Arc::clone(&state.load_remote_image);
@@ -388,9 +412,14 @@ pub(super) fn initialize(
     let theme = settings.theme.clone().unwrap_or_else(|| "auto".to_string());
     let default_library =
         xaga_core::fs::default_library().ok_or("cannot determine platform data directory")?;
-    // The iOS app container moves, so a saved path can go stale there.
-    let configured = settings.library.as_deref().filter(|_| cfg!(desktop));
-    let lib_path = select_library_path(default_library, configured)?;
+    #[cfg(mobile)]
+    let configured = settings
+        .library
+        .as_deref()
+        .and_then(|name| copied_library(&default_library, name));
+    #[cfg(desktop)]
+    let configured = settings.library.clone();
+    let lib_path = select_library_path(default_library, configured.as_deref())?;
     let location = xaga_core::library::LibraryLocation::local(&lib_path);
     // Acquire the library lock (or learn we are read-only) BEFORE any command can
     // run, and — if we won it — start the LibraryWriter that takes ownership of the
@@ -442,7 +471,9 @@ pub(super) fn initialize(
                 .blocking_show();
         }
     }
-    setup_gate_library_open.store(status.open_blocked, std::sync::atomic::Ordering::SeqCst);
+    state
+        .library_open_gate
+        .store(status.open_blocked, std::sync::atomic::Ordering::SeqCst);
     state.write_reacquisition_eligible.store(
         status.read_only_cause == Some(xaga_core::library::LibraryReadOnlyCause::LockUnavailable),
         std::sync::atomic::Ordering::SeqCst,

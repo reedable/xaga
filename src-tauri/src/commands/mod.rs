@@ -64,12 +64,11 @@ pub(crate) const WRITE_COMMANDS: &[&str] = &[
     "rebuild_index",
 ];
 
-/// Commands that iOS refuses at the same gate: it never upgrades or switches the library,
+/// Commands that iOS refuses at the same gate: it never upgrades the library,
 /// loads web pages, or downloads the search model.
 pub(crate) const DESKTOP_ONLY_COMMANDS: &[&str] = &[
     "start_library_upgrade",
     "restart_after_library_upgrade",
-    "set_library",
     "load_article",
     "recover_entry_images",
     "request_model_download",
@@ -274,6 +273,7 @@ pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
             | "get_library"
             | "get_library_status"
             | "get_library_upgrade"
+            | "list_copied_libraries"
             | "is_library_read_only"
             | "embedding_startup_state"
             | "get_index_status"
@@ -286,6 +286,8 @@ pub(crate) fn is_library_open_gate_allowed(command: &str) -> bool {
             | "set_history_navigation"
             | "set_favorites_menu"
     ) || crate::command_policy::SETTINGS_COMMANDS.contains(&command)
+        // The only way out of a library that cannot be opened on iOS.
+        || (cfg!(mobile) && command == "set_library")
 }
 
 #[cfg(test)]

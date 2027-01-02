@@ -30,6 +30,7 @@ impl BookmarkResult {
 pub(crate) async fn add_bookmark(
     id: String,
     color: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<BookmarkResult, AppError> {
@@ -39,6 +40,7 @@ pub(crate) async fn add_bookmark(
 #[tauri::command]
 pub(crate) async fn delete_bookmark(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<BookmarkResult, AppError> {

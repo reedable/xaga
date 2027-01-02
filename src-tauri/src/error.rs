@@ -30,6 +30,12 @@ pub(crate) enum AppError {
     /// A library write was refused because this instance has no library writer.
     #[error("this library is open in read-only mode")]
     ReadOnly,
+    /// The open library cannot be replaced now.
+    #[error("a library upgrade, switch, or shutdown is in progress")]
+    LibraryBusy,
+    /// The chosen folder is not a library that this version can open.
+    #[error("the library cannot be opened by this version")]
+    LibraryUnsupported,
     #[error("document indexing is disabled")]
     IndexingDisabled,
     /// A rebuild needs the index to itself.
@@ -93,6 +99,8 @@ impl AppError {
         pub(crate),
         from { Domain: xaga_core::error::DomainError }
         AppError::ReadOnly => "library:read-only",
+        AppError::LibraryBusy => "library:busy",
+        AppError::LibraryUnsupported => "library:unsupported",
         AppError::IndexingDisabled => "library:indexing-disabled",
         AppError::IndexBusy => "index:busy",
         AppError::IndexIncomplete => "index:incomplete",
@@ -119,6 +127,12 @@ impl AppError {
     /// A generic, user-safe message. Full detail stays in `Display`.
     pub(crate) fn user_message(&self) -> &'static str {
         match self {
+            AppError::LibraryBusy => {
+                "Another library can't be opened now. Wait for the current library change or upgrade to finish, then try again."
+            }
+            AppError::LibraryUnsupported => {
+                "This folder isn't a library that this version of Xaga can open. The current library is still open."
+            }
             AppError::Domain(e) => e.user_message(),
             AppError::ReadOnly => "This library is open in read-only mode.",
             AppError::IndexingDisabled => "Enable document indexing to use this feature.",

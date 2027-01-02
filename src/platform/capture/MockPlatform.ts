@@ -2355,6 +2355,22 @@ export class MockPlatform implements Platform {
     this.unsupported("Opening external links");
   setLibrary: Platform["setLibrary"] = async () =>
     this.unsupported("Library selection");
+  listCopiedLibraries: Platform["listCopiedLibraries"] = async () =>
+    this.scenario === "copied-libraries"
+      ? [
+          { name: "Capture library", isOpen: true, contents: "library" },
+          { name: "New folder", isOpen: false, contents: "empty" },
+          {
+            name: "Old library",
+            isOpen: false,
+            contents: "unsupported_library",
+          },
+          { name: "Photos", isOpen: false, contents: "other" },
+          { name: "Recipes", isOpen: false, contents: "library" },
+        ]
+      : [];
+  onLibrarySwitching: Platform["onLibrarySwitching"] = (callback) =>
+    this.subscribe("onLibrarySwitching", callback);
   refreshAllFeeds: Platform["refreshAllFeeds"] = async (signal) => {
     // The slow scenario holds a refresh open long enough to inspect it. As with
     // the Tauri platform, aborting the signal rejects the request.

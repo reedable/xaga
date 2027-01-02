@@ -9,7 +9,7 @@ use xaga_core::types::EntityFilter;
 
 use crate::error::AppError;
 use crate::library_index::{ClosedIndex, IndexHandle, read_unread_history_ids, to_handle};
-use crate::{AppState, SettingsOutcome, stale_view_error, update_settings};
+use crate::{AppState, SettingsOutcome, update_settings};
 
 #[tauri::command]
 pub async fn get_library(state: State<'_, AppState>) -> Result<String, AppError> {
@@ -19,6 +19,7 @@ pub async fn get_library(state: State<'_, AppState>) -> Result<String, AppError>
 #[tauri::command]
 pub(crate) async fn set_document_indexing(
     enabled: bool,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), AppError> {
@@ -65,6 +66,7 @@ pub(crate) async fn set_document_indexing(
 
 #[tauri::command]
 pub(crate) async fn get_reading_history_enabled(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<bool, AppError> {
     use xaga_core::library::LibraryManifest;
@@ -80,6 +82,7 @@ pub(crate) async fn get_reading_history_enabled(
 #[tauri::command]
 pub(crate) async fn set_reading_history_enabled(
     enabled: bool,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), AppError> {
@@ -95,6 +98,7 @@ pub(crate) async fn set_reading_history_enabled(
 
 #[tauri::command]
 pub(crate) async fn has_saved_reading_history(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<bool, AppError> {
     let library = state.library_path();
@@ -111,6 +115,7 @@ pub(crate) async fn has_saved_reading_history(
 
 #[tauri::command]
 pub(crate) async fn clear_reading_history(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: AppHandle,
 ) -> Result<(), AppError> {
@@ -123,7 +128,10 @@ pub(crate) async fn clear_reading_history(
 }
 
 #[tauri::command]
-pub(crate) async fn list_history_years(state: State<'_, AppState>) -> Result<Vec<i32>, AppError> {
+pub(crate) async fn list_history_years(
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Vec<i32>, AppError> {
     let library = state.library_path();
     async {
         tokio::task::spawn_blocking(move || {
@@ -143,6 +151,7 @@ pub(crate) async fn list_history_entries(
     entity_filter: Option<String>,
     text: String,
     library_filter: Option<LibraryFilter>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<VisitedEntry>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
@@ -191,6 +200,7 @@ pub(crate) async fn count_history_entries(
     periods: Vec<HistoryPeriod>,
     as_of: String,
     entity_filter: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<usize>, AppError> {
     let filter = super::parse_entity_filter(entity_filter)?;
@@ -222,6 +232,7 @@ pub(crate) async fn match_library(
     entity_filter: Option<String>,
     periods: Vec<HistoryPeriod>,
     as_of: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::query::library_filter::LibraryMatches, AppError> {
     let entity_filter = super::parse_entity_filter(entity_filter)?;
@@ -248,6 +259,7 @@ pub(crate) async fn match_library(
 pub(crate) async fn record_history_visit(
     entry_id: String,
     article_view: Option<xaga_core::types::ArticleView>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Option<xaga_core::library::reading_history::VisitTime>, AppError> {
     let Some(writer) = state.writer() else {
@@ -261,6 +273,7 @@ pub(crate) async fn record_history_visit(
 
 #[tauri::command]
 pub(crate) async fn get_history_navigation(
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<xaga_core::library::reading_history::navigation::NavigationPosition, AppError> {
     let library = state.library_path();
@@ -280,6 +293,7 @@ pub(crate) async fn get_history_navigation(
 pub(crate) async fn find_history_destination(
     cursor: u64,
     forward: bool,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Option<xaga_core::library::reading_history::navigation::SavedDestination>, AppError> {
     let library = state.library_path();
@@ -291,6 +305,7 @@ pub(crate) async fn find_history_destination(
 #[tauri::command]
 pub(crate) async fn edit_history_navigation(
     edit: xaga_core::library::reading_history::navigation::NavigationEdit,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Option<xaga_core::library::reading_history::navigation::NavigationResult>, AppError> {
     super::require_writer(&state)?
@@ -307,46 +322,56 @@ pub async fn is_library_read_only(state: State<'_, AppState>) -> Result<bool, Ap
     Ok(state.is_library_read_only())
 }
 
+/// Opens another library in place of the open one. On iOS `path` names one of
+/// [`list_copied_libraries`]. An empty folder becomes a new library.
 #[tauri::command]
-pub async fn set_library(
-    path: String,
+pub async fn set_library(path: String, app: AppHandle) -> Result<String, AppError> {
+    #[cfg(desktop)]
+    let target = {
+        let target = PathBuf::from(&path);
+        std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+        target
+    };
+    #[cfg(mobile)]
+    let target = crate::library_switch::copied_library_path(&copied_libraries_folder()?, &path)
+        // The folder can be deleted in the Files app while the list shows it.
+        .filter(|target| target.is_dir())
+        .ok_or(AppError::LibraryUnsupported)?;
+    crate::library_switch::create_if_empty(&target, application_version(&app));
+    crate::library_switch::switch(&app, &target, path).await?;
+    Ok(target.to_string_lossy().into_owned())
+}
+
+/// The folder in which iOS keeps the libraries that the user copied.
+#[cfg(mobile)]
+fn copied_libraries_folder() -> Result<PathBuf, AppError> {
+    xaga_core::fs::default_library()
+        .and_then(|library| library.parent().map(PathBuf::from))
+        .ok_or_else(|| AppError::Message("cannot determine the folder of libraries".into()))
+}
+
+/// Empty on the desktop, where the user chooses a folder instead.
+#[tauri::command]
+pub(crate) async fn list_copied_libraries(
     state: State<'_, AppState>,
     app: AppHandle,
-) -> Result<String, AppError> {
+) -> Result<Vec<crate::library_switch::CopiedLibrary>, AppError> {
     #[cfg(desktop)]
-    if tauri::is_dev() && crate::desktop::relaunch::dev_restart_exit_code().is_none() {
-        return Err("Start Xaga with npm run dev to switch libraries in development.".into());
-    }
-    let new_path = PathBuf::from(&path);
-    let transition = state.indexing_transition.lock().await;
     {
-        let mut operation = state.library_upgrade.lock().unwrap();
-        if matches!(
-            *operation,
-            UpgradeState::Running { .. } | UpgradeState::Succeeded { .. }
-        ) {
-            return Err(
-                "Finish the library upgrade and restart before switching libraries."
-                    .to_string()
-                    .into(),
-            );
-        }
-        std::fs::create_dir_all(&new_path).map_err(|e| e.to_string())?;
-        match update_settings(&state, |s| {
-            s.library = Some(new_path.to_string_lossy().to_string())
-        })? {
-            SettingsOutcome::StaleView(fresh) => return Err(stale_view_error(&state, &fresh)),
-            SettingsOutcome::Written(_) => {}
-        }
-        // Serialize switching with upgrade submission through the restart.
-        *operation = UpgradeState::Running { progress: None };
+        let _ = (state, app);
+        Ok(Vec::new())
     }
-
-    // The successor reads the saved path after the old library has shut down.
-    drop(transition);
-    crate::begin_shutdown(&app, true, true);
-
-    Ok(new_path.to_string_lossy().to_string())
+    #[cfg(mobile)]
+    {
+        let (folder, open) = (copied_libraries_folder()?, state.library_path());
+        let version = application_version(&app);
+        tokio::task::spawn_blocking(move || {
+            crate::library_switch::list_copied_libraries(&folder, &open, version)
+        })
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| AppError::Message(error.to_string()))
+    }
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]

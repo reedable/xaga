@@ -108,6 +108,12 @@ export type LibraryReadOnlyCause =
   | "pending_other_version"
   | "invalid_metadata"
   | "lock_unavailable";
+export type CopiedLibrary = {
+  name: string;
+  isOpen: boolean;
+  contents: "library" | "unsupported_library" | "empty" | "other";
+};
+
 export type LibraryStatus = {
   path: string;
   appVersion: string;
@@ -177,7 +183,11 @@ export interface Platform {
   getLibraryUpgrade(): Promise<LibraryUpgrade>;
   startLibraryUpgrade(path: string, backup: boolean): Promise<LibraryUpgrade>;
   restartAfterLibraryUpgrade(): Promise<string | null>;
+  /** Opens another library in place of the open one, then loads a new page. On iOS
+   *  `path` is the name of a copied library. */
   setLibrary(path: string): Promise<string>;
+  /** The libraries copied to an iPhone or iPad. Empty on a Mac. */
+  listCopiedLibraries(): Promise<CopiedLibrary[]>;
   /** Whether this instance is read-only for the open library (another xaga
    *  instance holds the library lock). Same name as the Rust accessor, the
    *  Tauri command, and the `library:mode-changed` event payload. */
@@ -538,6 +548,8 @@ export interface Platform {
   setFavoritesMenu(items: FavoriteMenuItem[]): Promise<void>;
   onFavoriteMenuSelected(callback: (key: string) => void): Promise<UnlistenFn>;
   onShutdown(callback: () => void): Promise<UnlistenFn>;
+  /** `true` while another library opens, and `false` if it could not be opened. */
+  onLibrarySwitching(callback: (active: boolean) => void): Promise<UnlistenFn>;
   onClearHistory(callback: () => void): Promise<UnlistenFn>;
   clearWebviewHistory(): Promise<void>;
 

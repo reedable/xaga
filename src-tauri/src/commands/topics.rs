@@ -14,6 +14,7 @@ pub async fn save_topic(
     title: String,
     summary: String,
     threshold: Option<f32>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Topic, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -33,6 +34,7 @@ pub async fn create_topic(
     title: String,
     summary: String,
     threshold: Option<f32>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Topic, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -48,7 +50,10 @@ pub async fn create_topic(
 }
 
 #[tauri::command]
-pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppError> {
+pub async fn list_topics(
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Vec<Topic>, AppError> {
     let data_dir = state.library_path();
     let mut topics = topics::list_topics_with_writer(&data_dir, state.writer().as_ref())
         .await
@@ -69,7 +74,11 @@ pub async fn list_topics(state: State<'_, AppState>) -> Result<Vec<Topic>, AppEr
 }
 
 #[tauri::command]
-pub async fn read_topic(id: String, state: State<'_, AppState>) -> Result<Topic, AppError> {
+pub async fn read_topic(
+    id: String,
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Topic, AppError> {
     let data_dir = state.library_path();
     topics::read_topic_with_writer(&data_dir, &id, state.writer().as_ref())
         .await
@@ -80,6 +89,7 @@ pub async fn read_topic(id: String, state: State<'_, AppState>) -> Result<Topic,
 pub async fn delete_topic(
     id: String,
     smart_folder_ids: Vec<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -108,6 +118,7 @@ pub async fn list_topic_entities(
     id: String,
     entity_filter: Option<String>,
     sort: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<ListEntity>, AppError> {
     let data_dir = state.library_path();
@@ -133,6 +144,7 @@ pub async fn list_topic_entities(
 #[tauri::command]
 pub async fn list_similar_topics(
     id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Option<Vec<xaga_core::query::topics::SimilarTopic>>, AppError> {
     let path = crate::settings_path()?;

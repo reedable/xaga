@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   pushError: vi.fn(),
   platform: {
     onShutdown: vi.fn().mockResolvedValue(() => {}),
+    onLibrarySwitching: vi.fn().mockResolvedValue(() => {}),
     getIndexRebuild: vi.fn().mockResolvedValue({ state: "idle" }),
     onIndexRebuildChanged: vi.fn().mockResolvedValue(() => {}),
     onReadingHistoryEnabled: vi.fn().mockResolvedValue(() => {}),

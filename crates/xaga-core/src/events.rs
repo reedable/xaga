@@ -59,7 +59,7 @@ pub enum DomainEvent {
     /// The embedding service drained a queue tier; embeddings-backed reads
     /// may return new results.
     EmbeddingChanged,
-    /// The embedding service is shutting down (library switch, quit).
+    /// The embedding service is shutting down (quit, or restart after an upgrade).
     EmbeddingShutdown,
     /// A feed finished refreshing.
     FeedRefreshed(Feed),

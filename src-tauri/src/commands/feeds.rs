@@ -10,7 +10,10 @@ use crate::error::AppError;
 use crate::library_index::{read_feed_list_counts, read_feed_write_ids};
 
 #[tauri::command]
-pub async fn list_feeds(state: State<'_, AppState>) -> Result<Vec<Feed>, AppError> {
+pub async fn list_feeds(
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Vec<Feed>, AppError> {
     let library = state.library_path();
     let counts = read_feed_list_counts(&state).await;
     feeds::list_counted_feeds(&library, &counts, state.writer().as_ref())
@@ -86,6 +89,7 @@ impl AddedFeed {
 pub async fn add_feed(
     url: String,
     saved_id: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<AddedFeed, AddFeedError> {
@@ -159,6 +163,7 @@ fn feed_refresh_failure(id: String, title: String, error: &feeds::FeedError) -> 
 #[tauri::command]
 pub async fn refresh_all_feeds(
     window: tauri::Window,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<FeedRefreshOutcome, AppError> {
     let library = state.library_path();
@@ -223,6 +228,7 @@ pub async fn update_feed_settings(
     id: String,
     title: String,
     article_view: Option<ArticleView>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Feed, AppError> {
     let writer = crate::commands::require_writer(&state)?;
@@ -243,7 +249,11 @@ pub async fn update_feed_settings(
 }
 
 #[tauri::command]
-pub async fn delete_feed(url: String, state: State<'_, AppState>) -> Result<String, AppError> {
+pub async fn delete_feed(
+    url: String,
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<String, AppError> {
     let writer = crate::commands::require_writer(&state)?;
     let feed_id = feeds::url_to_feed_id(&url).map_err(AppError::from)?;
     writer
@@ -264,6 +274,7 @@ pub async fn delete_feed(url: String, state: State<'_, AppState>) -> Result<Stri
 pub async fn list_entries(
     url: Option<String>,
     entity_filter: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<Entry>, AppError> {
     let library = state.library_path();

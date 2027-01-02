@@ -14,6 +14,7 @@ pub async fn search_by_entity(
     min_similarity: Option<f32>,
     max_similarity: Option<f32>,
     limit: Option<usize>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<EmbeddedEntry>, AppError> {
     let entity_filter = parse_entity_filter(entity_filter)?;
@@ -42,6 +43,7 @@ pub async fn search_by_text(
     min_similarity: Option<f32>,
     max_similarity: Option<f32>,
     limit: Option<usize>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<EmbeddedEntity>, AppError> {
     let library = state.library_path();
@@ -69,6 +71,7 @@ pub async fn search_by_text(
 pub async fn search_similar_topics(
     title: String,
     summary: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<Topic>, AppError> {
     let library = state.library_path();

@@ -68,6 +68,8 @@ pub(crate) enum AppEvent {
     ReadingHistoryCleared,
     IndexRebuildChanged(crate::commands::index_rebuild::RebuildState),
     IndexStatusChanged(crate::library_index::IndexStatus),
+    /// Whether another library is being opened in place of the open one.
+    LibrarySwitching(bool),
     MenuOpenLibrary,
     MenuSetTheme(String),
     MenuShowSidebar(bool),
@@ -104,6 +106,7 @@ impl AppEvent {
         AppEvent::SettingsInlinePdfReader(_) => "settings:inline-pdf-reader",
         AppEvent::IndexRebuildChanged(_) => "index:rebuild-changed",
         AppEvent::IndexStatusChanged(_) => "index:status-changed",
+        AppEvent::LibrarySwitching(_) => "library:switching",
         AppEvent::MenuOpenLibrary => "menu:open-library",
         AppEvent::MenuSetTheme(_) => "menu:set-theme",
         AppEvent::MenuShowSidebar(_) => "menu:show-sidebar",
@@ -161,6 +164,7 @@ pub(crate) fn emit_domain<R: Runtime>(target: &impl Emitter<R>, event: DomainEve
 pub(crate) fn emit_app<R: Runtime>(target: &impl Emitter<R>, event: AppEvent) {
     let name = event.name();
     let result = match &event {
+        AppEvent::LibrarySwitching(active) => target.emit(name, active),
         AppEvent::Error(v) => target.emit(name, v),
         AppEvent::MenuCollectionFilter(v) => target.emit(name, v),
         AppEvent::ReadingHistoryEnabled(v) => target.emit(name, v),

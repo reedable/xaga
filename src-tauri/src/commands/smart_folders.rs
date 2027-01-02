@@ -7,7 +7,10 @@ use xaga_core::{
 };
 
 #[tauri::command]
-pub async fn list_smart_folders(state: State<'_, AppState>) -> Result<Vec<SmartFolder>, AppError> {
+pub async fn list_smart_folders(
+    _library: crate::library_switch::LibraryUse,
+    state: State<'_, AppState>,
+) -> Result<Vec<SmartFolder>, AppError> {
     Ok(smart_folders::list(&state.library_path()).await?)
 }
 
@@ -15,6 +18,7 @@ pub async fn list_smart_folders(state: State<'_, AppState>) -> Result<Vec<SmartF
 pub async fn edit_smart_folder(
     edit: SmartFolderEdit,
     app: tauri::AppHandle,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<(), AppError> {
     let writer = super::require_writer(&state)?;
@@ -44,6 +48,7 @@ pub async fn edit_smart_folder(
 pub async fn preview_tag_merge(
     source_id: String,
     destination_id: String,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<String, AppError> {
     let _indexing = state.require_document_indexing().await?;
@@ -66,6 +71,7 @@ pub async fn preview_tag_merge(
 pub async fn evaluate_smart_folder(
     id: String,
     include_entities: bool,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Evaluation, AppError> {
     let path = state.library_path();
@@ -89,6 +95,7 @@ pub async fn evaluate_smart_folder(
 pub async fn list_smart_folders_referencing(
     topic_id: Option<String>,
     tag_id: Option<String>,
+    _library: crate::library_switch::LibraryUse,
     state: State<'_, AppState>,
 ) -> Result<Vec<SmartFolder>, AppError> {
     Ok(smart_folders::list_referencing(

@@ -102,6 +102,35 @@ fn retire_legacy_lock(dir: &Path) {
     }
 }
 
+/// Whether [`open`] can make a new library in this directory. Only the library lock
+/// (including after a previous initialization attempt) and the account files may exist in
+/// one. Never infer a format for existing data.
+pub fn is_empty(location: &LibraryLocation) -> Result<bool, LibraryFormatError> {
+    let library_dir = location.root();
+    let entries = match crate::fs::read_dir(library_dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let is_internal = entry.path() == location.internal_dir();
+        if (is_internal || entry.file_name() == METADATA_SUBDIR) && entry.file_type()?.is_dir() {
+            for internal in crate::fs::read_dir(entry.path())? {
+                if internal?.file_name() != LOCK_FILE_NAME || !is_internal {
+                    return Ok(false);
+                }
+            }
+            continue;
+        }
+        let name = entry.file_name();
+        if name != LOCK_FILE_NAME && !ACCOUNT_FILES.iter().any(|file| name == *file) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// Select write mode, initializing a new empty directory at the app version.
 /// Existing unversioned, mismatched and incomplete libraries remain read-only.
 pub fn open(
@@ -109,37 +138,9 @@ pub fn open(
     app_version: LibraryVersion,
 ) -> Result<Option<FileLock>, LibraryFormatError> {
     let library_dir = location.root();
-    // Only the library lock (including after a previous initialization attempt)
-    // and the account files may exist in a new directory. Never infer a format
-    // for existing data.
-    let is_empty = || -> Result<bool, LibraryFormatError> {
-        let entries = match crate::fs::read_dir(library_dir) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-            Err(error) => return Err(error.into()),
-        };
-        for entry in entries {
-            let entry = entry?;
-            let is_internal = entry.path() == location.internal_dir();
-            if (is_internal || entry.file_name() == METADATA_SUBDIR) && entry.file_type()?.is_dir()
-            {
-                for internal in crate::fs::read_dir(entry.path())? {
-                    if internal?.file_name() != LOCK_FILE_NAME || !is_internal {
-                        return Ok(false);
-                    }
-                }
-                continue;
-            }
-            let name = entry.file_name();
-            if name != LOCK_FILE_NAME && !ACCOUNT_FILES.iter().any(|file| name == *file) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
-    };
     match LibraryManifest::read(library_dir)? {
         Some(manifest) if !manifest.matches_version(app_version) => return Ok(None),
-        None if !is_empty()? => return Ok(None),
+        None if !is_empty(location)? => return Ok(None),
         _ => {}
     }
     let Some(lock) = acquire_lock(location) else {
@@ -156,7 +157,7 @@ pub fn open(
             reading_history::finish_navigation(library_dir)?;
             Ok(Some(lock))
         }
-        None if is_empty()? => {
+        None if is_empty(location)? => {
             LibraryManifest::initialize(library_dir, app_version, &lock)?;
             if app_version >= LibraryVersion::new(0, 17) {
                 retire_legacy_lock(library_dir);

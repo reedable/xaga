@@ -26,9 +26,8 @@ use the same name (`src/hooks/useLibraryReadOnly.tsx`).
 
 - **App startup:** resolves the library and checks its version before commands
   can run. Acquiring the lock selects read-write mode; failure selects read-only.
-  `set_library` saves the new path and restarts. Before starting the successor,
-  `drain_and_release_writer` finishes required writes and releases the old writer
-  (`src-tauri/src/shutdown.rs`).
+- **Library switch:** `set_library` closes the open library and opens another in the
+  same process. See [Library switch](#library-switch).
 - **`LibraryWriter`:** `LibraryWriter::start(location, lock)` owns the lock and handles
   runtime `.md` writes (`crates/xaga-core/src/library_writer/mod.rs`). Restart
   and shutdown drain it before releasing its shared lock hold. Retained command
@@ -42,6 +41,38 @@ use the same name (`src/hooks/useLibraryReadOnly.tsx`).
 - **CLI writes:** use `require_write_lock`, failing immediately if another process
   holds the lock (`crates/xaga-cli/src/cmd/embeddings.rs`). Either the app or CLI
   may acquire the lock first.
+
+## Library switch
+
+`library_switch::switch` replaces the open library without restarting Xaga
+(`src-tauri/src/library_switch.rs`):
+
+1. It checks that this version can open the target. An empty folder becomes a
+   new library first. Until step 4, any failure leaves the open library as it
+   was and shows the reason.
+2. It sets `library_switching`, which shows **Opening library…** and refuses library
+   commands until the new page loads.
+3. It waits for the commands that are running. Each async command that uses the library
+   holds a `LibraryUse`, so none starts in one library and saves in the next.
+   `scripts/library-use.test.mjs` finds commands without one. The wait includes a Feed
+   refresh, up to its time limit. An article loading in a website window does not
+   delay the switch; its window closes and nothing is saved.
+4. It saves the choice, then shuts down the embedding service, drains the writer, and
+   releases the lock of the old library.
+5. It opens the new library as startup does. Without the lock, it opens read-only.
+6. It closes the Settings window and replaces the page in the main window, so nothing
+   read from the old library remains on screen.
+
+`library_uses` is taken before `indexing_transition`, because commands that hold a
+`LibraryUse` can wait for that transition.
+
+iOS moves the app's folder between launches, so it saves the library's folder name
+instead of its path. `Info.ios.plist` shows the app's Documents folder in the Files app and in
+Finder. `list_copied_libraries` lists every visible folder there and says whether it is a
+library, empty, or something else, so that a folder that cannot be opened is not silently
+missing. `set_library` accepts only a name directly inside that folder. Making a library
+in an empty folder takes the library lock for that step only; the library then opens
+read-only, as every library does on iOS.
 
 ## Write ownership checks on focus
 
@@ -148,7 +179,7 @@ from the source file.
   switching libraries finishes saving every requested Entry before the writer
   drains. Loss of write ownership does not wait for it.
 - **Application termination:** main-window close hides the window and claims the
-  same termination coordinator as Quit and library-switch restart. Repeated
+  same termination coordinator as Quit and the restart after an upgrade. Repeated
   close/quit requests cannot exit while that coordinator is running. Startup
   initialization finishes first if it holds a writer; then the embedding service
   shuts down, then `drain_and_release_writer` drains and releases the writer.
