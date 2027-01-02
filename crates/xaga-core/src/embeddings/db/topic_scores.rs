@@ -4,12 +4,26 @@
 //! the Topic's threshold. The score is computed here, once, when a row's vector is
 //! written or a Topic changes, and saved in the row's `topics` column. Counts, Topic
 //! lists, and Smart Folders read that column, so they never disagree about a row.
+//!
+//! A file in the index directory records, for each Topic, a fingerprint of the vector and
+//! threshold that every row was last scored against. While Topics are loaded, a record
+//! matches the loaded Topic or is absent. It is removed before rows are scored against
+//! other values and written after all of them are. Recovery therefore scores rows only
+//! against the Topics without a record: those that changed, and those whose scoring was
+//! interrupted or missed a row.
+//!
+//! The records are not in the table because LanceDB updates rows in place only while the
+//! `id` index covers some fragment, and an update removes the fragments it touches from
+//! that index. Recording on the Topic rows made later updates move rows instead, which
+//! took several times as long and slowed reads.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::ErrorKind;
 
 use arrow_array::{Array, FixedSizeListArray, Float32Array, ListArray, RecordBatch, StringArray};
 use futures::TryStreamExt;
 use lancedb::query::{ExecutableQuery, QueryBase, Select};
+use sha2::{Digest, Sha256};
 
 use super::filter;
 use super::rows;
@@ -24,11 +38,27 @@ pub(crate) fn topic_threshold(topic: &crate::domain::Topic) -> f32 {
     topic.threshold.unwrap_or(DEFAULT_TOPIC_THRESHOLD)
 }
 
+/// Starts every record. Change the number when the same vectors and threshold could
+/// give a different membership than before, so that every row is scored again.
+const RECORD_PREFIX: &str = "scored-v1:";
+
 /// A Topic's vector, scaled to unit length, and its threshold.
 #[derive(Debug, Clone, PartialEq)]
 struct ScoredTopic {
     unit: Vec<f32>,
     threshold: f32,
+}
+
+impl ScoredTopic {
+    /// The record of a Topic that every row is scored against.
+    fn record(&self) -> String {
+        let mut hash = Sha256::new();
+        hash.update(self.threshold.to_le_bytes());
+        for value in &self.unit {
+            hash.update(value.to_le_bytes());
+        }
+        format!("{RECORD_PREFIX}{}", hex::encode(hash.finalize()))
+    }
 }
 
 /// Every Topic that has a vector, by ID.
@@ -63,6 +93,13 @@ impl TopicScorer {
 
     pub(crate) fn contains(&self, id: &str) -> bool {
         self.topics.contains_key(id)
+    }
+
+    /// Whether `record` says every row is scored against the Topic as it is loaded.
+    fn is_recorded(&self, id: &str, record: &str) -> bool {
+        self.topics
+            .get(id)
+            .is_some_and(|topic| record == topic.record())
     }
 
     fn passes(topic: &ScoredTopic, unit: &[f32]) -> bool {
@@ -165,21 +202,75 @@ impl EmbeddingsDb {
 
     /// Scores an Entry or annotation row being written, while Topics are loaded.
     /// A row without a vector belongs to no Topic until it has one.
-    pub(super) fn assign_topics(&self, entry: &mut EmbeddingEntry) {
-        if !is_member_kind(entry.kind) {
-            return;
+    ///
+    /// A row written before the Topics load keeps the Topics it carries, so this first
+    /// clears every Topic's record. The next recovery then scores the row.
+    pub(super) async fn assign_topics(
+        &self,
+        entries: &mut [EmbeddingEntry],
+    ) -> Result<(), EmbeddingsError> {
+        if !entries.iter().any(|entry| is_member_kind(entry.kind)) {
+            return Ok(());
         }
-        let guard = self
-            .topic_scorer
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(scorer) = guard.as_ref() {
-            entry.topics = entry
-                .vector
-                .as_deref()
-                .map(|vector| scorer.topics_for(vector))
-                .unwrap_or_default();
+        let scored = {
+            let guard = self
+                .topic_scorer
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(scorer) = guard.as_ref() {
+                for entry in entries
+                    .iter_mut()
+                    .filter(|entry| is_member_kind(entry.kind))
+                {
+                    entry.topics = entry
+                        .vector
+                        .as_deref()
+                        .map(|vector| scorer.topics_for(vector))
+                        .unwrap_or_default();
+                }
+            }
+            guard.is_some()
+        };
+        if !scored {
+            // Records are written only once Topics are loaded, so clearing them once
+            // is enough.
+            self.topic_records_cleared
+                .get_or_try_init(|| self.change_topic_records(BTreeMap::clear))
+                .await?;
         }
+        Ok(())
+    }
+
+    /// The record of each Topic, by ID. None are known when the file is missing or damaged,
+    /// so every row is then scored again.
+    async fn topic_records(&self) -> Result<BTreeMap<String, String>, EmbeddingsError> {
+        match crate::fs::read_async(self.topic_records_path.as_ref()).await {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+                log::warn!("Topic membership: the records are damaged: {error}");
+                BTreeMap::new()
+            })),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Saves the records that `change` leaves, if it changes any.
+    async fn change_topic_records(
+        &self,
+        change: impl FnOnce(&mut BTreeMap<String, String>),
+    ) -> Result<(), EmbeddingsError> {
+        let saved = self.topic_records().await?;
+        let mut records = saved.clone();
+        change(&mut records);
+        if records != saved {
+            let bytes = serde_json::to_vec(&records).map_err(std::io::Error::other)?;
+            self.validate_ownership()?;
+            let path = self.topic_records_path.clone();
+            tokio::task::spawn_blocking(move || crate::fs::write_atomic(&path, &bytes))
+                .await
+                .map_err(std::io::Error::other)??;
+        }
+        Ok(())
     }
 
     /// The vector of every Topic row that has one.
@@ -226,7 +317,8 @@ impl EmbeddingsDb {
     }
 
     /// Loads every Topic in `thresholds`, the Topic files, with its stored vector.
-    /// Until this runs, written rows keep the Topics they carry.
+    /// Until this runs, written rows keep the Topics they carry. Removes the
+    /// record of each Topic that is gone or changed since the rows were scored.
     pub(crate) async fn load_topics(
         &self,
         thresholds: &HashMap<String, f32>,
@@ -237,27 +329,41 @@ impl EmbeddingsDb {
                 scorer.set(&id, &vector, *threshold);
             }
         }
+        self.change_topic_records(|records| {
+            records.retain(|id, record| scorer.is_recorded(id, record));
+        })
+        .await?;
         self.change_scorer(|current| *current = Some(scorer));
         Ok(())
     }
 
-    /// Records the Topic's stored vector and `threshold`. Returns whether its
-    /// membership must be scored again.
+    /// Loads the Topic's stored vector and `threshold`. Returns whether its
+    /// membership must be scored again, after removing its record.
     pub(crate) async fn set_topic(
         &self,
         id: &str,
         threshold: f32,
     ) -> Result<bool, EmbeddingsError> {
         let vector = self.find_entry_by_id(id).await?.and_then(|row| row.vector);
-        Ok(self.change_scorer(|scorer| {
-            let Some(scorer) = scorer else {
-                return false;
-            };
-            match vector {
-                Some(vector) => scorer.set(id, &vector, threshold),
-                None => scorer.remove(id),
-            }
-        }))
+        let Some(mut scorer) = self.scorer() else {
+            return Ok(false);
+        };
+        let changed = match vector {
+            Some(vector) => scorer.set(id, &vector, threshold),
+            None => scorer.remove(id),
+        };
+        if changed {
+            self.remove_topic_record(id).await?;
+            self.change_scorer(|current| *current = Some(scorer));
+        }
+        Ok(changed)
+    }
+
+    async fn remove_topic_record(&self, id: &str) -> Result<(), EmbeddingsError> {
+        self.change_topic_records(|records| {
+            records.remove(id);
+        })
+        .await
     }
 
     /// Forgets the Topic. Returns whether it was loaded.
@@ -298,6 +404,8 @@ impl EmbeddingsDb {
             }
             (joining, leaving)
         } else {
+            // First, so that the Topic is scored again if it is restored.
+            self.remove_topic_record(id).await?;
             let carrying = self.scan_ids(rows.and(filter::in_topic(id))).await?;
             (Vec::new(), carrying.into_iter().collect())
         };
@@ -321,30 +429,65 @@ impl EmbeddingsDb {
         for (ids, change) in changes {
             self.update_listed(ids, change).await?;
         }
+        if let Some(topic) = scorer.topics.get(id) {
+            self.change_topic_records(|records| {
+                records.insert(id.to_owned(), topic.record());
+            })
+            .await?;
+        }
         Ok(joining.len() + leaving.len())
     }
 
-    /// Gives every Entry and annotation row the Topics its vector belongs to, and
-    /// none to a row without a vector. Returns the number of rows corrected.
+    /// Scores every Entry and annotation row against the Topics that have no record, and
+    /// removes the Topics that are not loaded from every row. Reads no vector when every
+    /// Topic has its record. Returns the number of rows corrected.
     pub(crate) async fn reconcile_topic_members(&self) -> Result<usize, EmbeddingsError> {
         let Some(scorer) = self.scorer() else {
             return Ok(0);
+        };
+        let mut recorded = self.topic_records().await?;
+        recorded.retain(|id, record| scorer.is_recorded(id, record));
+        let unscored = TopicScorer {
+            topics: scorer
+                .topics
+                .iter()
+                .filter(|(id, _)| !recorded.contains_key(*id))
+                .map(|(id, topic)| (id.clone(), topic.clone()))
+                .collect(),
+        };
+        log::info!(
+            "Topic membership: scoring rows against {} of {} Topics",
+            unscored.topics.len(),
+            scorer.topics.len()
+        );
+        let members = filter::kind_in(&[Kind::Entry, Kind::Annotation]);
+        let (rows, columns): (_, &[&str]) = if unscored.topics.is_empty() {
+            (members.and(filter::in_some_topic()), &["id", "topics"])
+        } else {
+            (members, &["id", "vector", "topics"])
         };
         let mut expected: HashMap<String, Vec<String>> = HashMap::new();
         let mut stream = self
             .table
             .query()
-            .only_if_expr(filter::kind_in(&[Kind::Entry, Kind::Annotation]).into_expr())
-            .select(Select::columns(&["id", "vector", "topics"]))
+            .only_if_expr(rows.into_expr())
+            .select(Select::columns(columns))
             .execute()
             .await?;
         while let Some(batch) = stream.try_next().await? {
             for row in scored_rows(&batch) {
-                let wanted = row
+                let mut wanted = row
                     .vector
                     .as_deref()
-                    .map(|vector| scorer.topics_for(vector))
+                    .map(|vector| unscored.topics_for(vector))
                     .unwrap_or_default();
+                wanted.extend(
+                    row.topics
+                        .iter()
+                        .filter(|id| recorded.contains_key(*id))
+                        .cloned(),
+                );
+                wanted.sort();
                 if wanted != row.topics {
                     expected.insert(row.id, wanted);
                 }
@@ -353,6 +496,11 @@ impl EmbeddingsDb {
         let stale: Vec<String> = expected.keys().cloned().collect();
         let change = |id: &str, _: &[String]| expected.get(id).cloned().unwrap_or_default();
         self.update_listed(&stale, &change).await?;
+        self.change_topic_records(|records| {
+            let scored = unscored.topics.iter();
+            records.extend(scored.map(|(id, topic)| (id.clone(), topic.record())));
+        })
+        .await?;
         Ok(stale.len())
     }
 

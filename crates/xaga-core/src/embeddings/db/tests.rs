@@ -2193,6 +2193,176 @@ async fn topic_membership_is_scored_when_rows_and_topics_change() {
     assert!(db.topic_members("north", None).await.unwrap().is_empty());
 }
 
+/// Opens the index as a new start of the app does, with the Topic files' thresholds.
+async fn start_with_topics(dir: &std::path::Path, thresholds: &[(&str, f32)]) -> EmbeddingsDb {
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
+    let thresholds = thresholds
+        .iter()
+        .map(|(id, threshold)| (id.to_string(), *threshold))
+        .collect();
+    db.load_topics(&thresholds).await.unwrap();
+    db
+}
+
+/// An index whose rows are all scored against the Topics `east` and `north` at 0.9.
+async fn index_with_scored_topics(dir: &std::path::Path) -> EmbeddingsDb {
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir))
+        .await
+        .unwrap();
+    db.create_batch(vec![
+        sample("east", "topic", Some(axis(1.0, 0.0))),
+        sample("north", "topic", Some(axis(0.0, 1.0))),
+        sample("eastern", "entry", Some(axis(1.0, 0.1))),
+        sample("between", "entry", Some(axis(1.0, 1.0))),
+    ])
+    .await
+    .unwrap();
+    let db = start_with_topics(dir, &[("east", 0.9), ("north", 0.9)]).await;
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 2);
+    assert_eq!(topics_of(&db, "eastern").await, ["east"]);
+    assert!(topics_of(&db, "between").await.is_empty());
+    db
+}
+
+/// Saves Topics for a row without scoring it, which only a comparison can notice.
+async fn save_topics_unscored(db: &EmbeddingsDb, id: &str, topics: &[&str]) {
+    let change = |_: &str, _: &[String]| topics.iter().map(|id| id.to_string()).collect();
+    let update = rows::RowUpdate {
+        topics: Some(&change),
+        ..Default::default()
+    };
+    rows::update(&db.table, filter::id(id), &update, 1, &|| Ok(()))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn recovery_scores_rows_only_against_topics_that_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = index_with_scored_topics(dir.path()).await;
+    save_topics_unscored(&db, "eastern", &["north"]).await;
+
+    // Nothing changed, so no row is compared and the planted value stays.
+    let db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.9)]).await;
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 0);
+    assert_eq!(topics_of(&db, "eastern").await, ["north"]);
+
+    // The file of `north` changed while the app was closed. Only `north` is compared.
+    let db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.5)]).await;
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 2);
+    assert!(
+        topics_of(&db, "eastern").await.is_empty(),
+        "`east` is not compared"
+    );
+    assert_eq!(topics_of(&db, "between").await, ["north"]);
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_scored_topic_change_leaves_nothing_for_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = index_with_scored_topics(dir.path()).await;
+    assert!(db.set_topic("north", 0.5).await.unwrap());
+    assert_eq!(db.rescore_topic("north").await.unwrap(), 1);
+    save_topics_unscored(&db, "between", &[]).await;
+
+    let db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.5)]).await;
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 0);
+    assert!(topics_of(&db, "between").await.is_empty(), "not compared");
+}
+
+#[tokio::test]
+async fn recovery_finishes_an_interrupted_topic_change_that_was_then_undone() {
+    // The app stops after a row is scored against the new threshold, before the other
+    // rows are. The threshold is then the original one again at the next start.
+    for loaded_at_start in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = index_with_scored_topics(dir.path()).await;
+        if loaded_at_start {
+            db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.5)]).await;
+        } else {
+            assert!(db.set_topic("north", 0.5).await.unwrap());
+        }
+        db.upsert(sample("between", "entry", Some(axis(1.0, 1.0))))
+            .await
+            .unwrap();
+        assert_eq!(topics_of(&db, "between").await, ["north"]);
+
+        let db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.9)]).await;
+        assert_eq!(db.reconcile_topic_members().await.unwrap(), 1);
+        assert!(topics_of(&db, "between").await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn recovery_removes_a_topic_whose_deletion_was_interrupted() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = index_with_scored_topics(dir.path()).await;
+    db.delete_by_id("east").await.unwrap();
+
+    let db = start_with_topics(dir.path(), &[("north", 0.9)]).await;
+    assert_eq!(topics_of(&db, "eastern").await, ["east"]);
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 1);
+    assert!(topics_of(&db, "eastern").await.is_empty());
+}
+
+#[tokio::test]
+async fn recovery_scores_a_topic_restored_after_its_deletion() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = index_with_scored_topics(dir.path()).await;
+    db.delete_by_id("east").await.unwrap();
+    assert!(db.forget_topic("east"));
+    assert_eq!(db.rescore_topic("east").await.unwrap(), 1);
+    // The app stops after the restored row is written, before the rows are scored.
+    db.upsert(sample("east", "topic", Some(axis(1.0, 0.0))))
+        .await
+        .unwrap();
+
+    let db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.9)]).await;
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 1);
+    assert_eq!(topics_of(&db, "eastern").await, ["east"]);
+}
+
+#[tokio::test]
+async fn recovery_scores_every_topic_when_the_records_are_lost() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = crate::library::topic_records_path(&LibraryLocation::local(dir.path()));
+    for damaged in [false, true] {
+        let db = index_with_scored_topics(dir.path()).await;
+        save_topics_unscored(&db, "eastern", &["north"]).await;
+        if damaged {
+            std::fs::write(&path, "{").unwrap();
+        } else {
+            std::fs::remove_file(&path).unwrap();
+        }
+
+        let db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.9)]).await;
+        assert_eq!(db.reconcile_topic_members().await.unwrap(), 1);
+        assert_eq!(topics_of(&db, "eastern").await, ["east"]);
+        db.delete_by_ids(&["east", "north", "eastern", "between"].map(String::from))
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn recovery_scores_a_row_written_before_the_topics_loaded() {
+    let dir = tempfile::tempdir().unwrap();
+    index_with_scored_topics(dir.path()).await;
+    let db = EmbeddingsDb::open(&LibraryLocation::local(dir.path()))
+        .await
+        .unwrap();
+    let mut missed = sample("missed", "entry", Some(axis(0.1, 1.0)));
+    missed.topics.clear();
+    db.upsert(missed).await.unwrap();
+
+    let db = start_with_topics(dir.path(), &[("east", 0.9), ("north", 0.9)]).await;
+    assert_eq!(db.reconcile_topic_members().await.unwrap(), 1);
+    assert_eq!(topics_of(&db, "missed").await, ["north"]);
+}
+
 #[tokio::test]
 async fn related_kinds_exclude_topics_and_feeds_before_the_limit() {
     let dir = tempfile::tempdir().unwrap();

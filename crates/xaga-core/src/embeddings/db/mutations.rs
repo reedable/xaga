@@ -339,7 +339,7 @@ impl EmbeddingsDb {
         // on a single thread, so this two-step operation is effectively atomic from
         // the application's perspective.
         let mut entry = entry;
-        self.assign_topics(&mut entry);
+        self.assign_topics(std::slice::from_mut(&mut entry)).await?;
         self.validate_ownership()?;
         rows::delete(&self.table, filter::id(&entry.id))
             .await
@@ -372,9 +372,7 @@ impl EmbeddingsDb {
             return Ok(());
         }
         let mut entries = entries;
-        for entry in &mut entries {
-            self.assign_topics(entry);
-        }
+        self.assign_topics(&mut entries).await?;
 
         let batch = entries_to_batch(entries, &self.schema)?;
 

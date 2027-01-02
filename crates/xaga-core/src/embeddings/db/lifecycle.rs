@@ -72,6 +72,8 @@ impl EmbeddingsDb {
             has_saved_column,
             ownership: None,
             topic_scorer: Default::default(),
+            topic_records_path: Arc::new(crate::library::topic_records_path(location)),
+            topic_records_cleared: Default::default(),
             keep_from,
         })
     }
@@ -269,6 +271,8 @@ impl EmbeddingsDb {
                     has_saved_column: true,
                     ownership: None,
                     topic_scorer: Default::default(),
+                    topic_records_path: Arc::new(crate::library::topic_records_path(location)),
+                    topic_records_cleared: Default::default(),
                     keep_from,
                 })
             }
@@ -285,6 +289,8 @@ impl EmbeddingsDb {
                     has_saved_column: true,
                     ownership: None,
                     topic_scorer: Default::default(),
+                    topic_records_path: Arc::new(crate::library::topic_records_path(location)),
+                    topic_records_cleared: Default::default(),
                     keep_from,
                 })
             }

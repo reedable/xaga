@@ -44,6 +44,13 @@ the next run.
   detects comment edits that retain the ID and do not affect the Entry checksum.
   The checks cover content, ID changes, missing vectors, and membership
   checkpoints. Topic edits refresh the Topic vector when the embedding input changes.
+- **Topic scoring record:** a Topic’s record in `topic-records.json` says that every row is scored
+  against its current vector and threshold. It is removed before the first row is
+  scored against new values and written after the last one, so a crash in between
+  leaves no record and the next recovery scores that Topic again. Removing it
+  first matters when the change is undone before the next start: the old record
+  would match again although some rows were scored against the other values
+  (`crates/xaga-core/src/embeddings/db/topic_scores.rs`).
 - **Local resources before Entry Markdown:** body images are saved to
   `<library>/images/<id>/<hash>.<ext>` before Markdown referring to
   `../images/<id>/<hash>`. A fetched favicon replaces

@@ -153,10 +153,18 @@ writes it
 ([`topic_scores.rs`](../../../crates/xaga-core/src/embeddings/db/topic_scores.rs)).
 When a Topic’s vector or threshold changes, it scores every row against that
 Topic and rewrites the rows that started or stopped matching; a deleted Topic is removed
-from every row. Each recovery scores every row and corrects the rows that
-differ. Topic counts, Topic lists, and Smart Folders read the list, so they agree
-on every row; a Topic list orders its rows by similarity. Until the first
-recovery after this change, rows keep the values written by earlier versions.
+from every row. Topic counts, Topic lists, and Smart Folders read the list, so they
+agree on every row; a Topic list orders its rows by similarity.
+
+`topic-records.json`, in the index directory, records a fingerprint of the vector and
+threshold that every row was last scored against for each Topic. A Topic’s record is
+removed before any row is scored against changed values and written after every row is.
+Each recovery
+scores rows only against the Topics whose record is missing: a Topic that changed
+while Xaga was closed, one whose scoring was interrupted, and every Topic when a row
+was written before the Topics loaded. It also removes deleted Topics from the rows
+that still list them. An index from before these records has none, so its first
+recovery scores every row against every Topic.
 
 The Entry row’s `feeds` list holds the IDs of the Feeds whose `.atom` lists the
 article. Rewriting a row from its Entry file keeps the list. Adding or

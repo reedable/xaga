@@ -480,8 +480,8 @@ impl VectorStage {
     pub(super) fn finish(self, senders: &Senders) {
         let complete = self.complete;
         for message in [
-            // Scores every row once. Afterwards each written vector and each Topic change keeps
-            // membership current.
+            // Scores rows against the Topics whose scoring did not finish. Each written vector
+            // and each Topic change otherwise keeps membership current.
             Message::ReconcileTopicMembers,
             Message::Compact,
             Message::CreateMissingIndexes,

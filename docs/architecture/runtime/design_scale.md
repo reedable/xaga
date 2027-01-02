@@ -762,17 +762,20 @@ matches were saved. One release run each, in milliseconds:
 
 | Items   | First fill | Recovery, nothing to correct | Topic edit moving about half the rows | All Topic counts | Filter, tag | Filter, words |
 | ------- | ---------: | ---------------------------: | ------------------------------------: | ---------------: | ----------: | ------------: |
-| 20,000  |        985 |                          864 |                                    80 |               21 |           8 |             9 |
-| 40,000  |      1,973 |                        1,719 |                                   172 |               40 |           9 |            11 |
-| 80,000  |      4,082 |                        3,394 |                                   415 |               74 |          12 |            18 |
-| 160,000 |      8,880 |                        6,884 |                                 1,247 |              150 |          18 |            31 |
+| 20,000  |      1,019 |                           11 |                                   114 |                7 |           8 |            11 |
+| 40,000  |      1,997 |                           18 |                                   198 |               14 |           9 |            13 |
+| 80,000  |      4,112 |                           35 |                                   456 |               25 |          12 |            22 |
+| 160,000 |      8,982 |                           68 |                                 1,299 |               51 |          18 |            37 |
 
 Before Topic matches were saved, the same filters took 1,010 to 2,507 ms at
 10,000 and 40,000 items, because each Topic ran its own query. Counting now grows
-with the matching items. Recovery scores every row against every Topic in the
-background on each start, and the first fill also rewrites every row; both grow
-in proportion to the library, which suggests about 90 s and 110 s at the declared
-target. A Topic edit reads every vector, about 0.2 s at 160,000 rows, and then
+with the matching items. Recovery scores rows only against the Topics whose
+[record](../library/library_layout.md) is missing. With every record present it reads
+only the rows that list a Topic, to remove deleted ones, which suggests about
+1 s at the declared target. The first recovery without records scores every row
+against every Topic. Before the records, every start did: 6,883 ms at 160,000 rows with
+nothing to correct. The first fill also rewrites every row; it grows in proportion to the
+library, which suggests about 110 s at the declared target. A Topic edit reads every vector, about 0.2 s at 160,000 rows, and then
 rewrites the rows that started or stopped matching. Rewrites go 8,192 rows per commit; at
 1,024 the edit above took 4.4 s at 160,000 rows, growing faster than the rows.
 The edit that moves half the library grows slightly faster than in proportion,

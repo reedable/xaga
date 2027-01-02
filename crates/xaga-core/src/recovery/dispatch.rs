@@ -90,8 +90,8 @@ pub(crate) async fn recover_library(
     if let Some(members) = residue.feed_members {
         senders.enqueue(Tier::Maintenance, Message::ReconcileFeedMembers { members });
     }
-    // Scores every row once; afterwards each written vector and each Topic change
-    // keeps membership current.
+    // Scores rows against the Topics that changed or whose scoring did not finish. Each
+    // written vector and each Topic change otherwise keeps membership current.
     senders.enqueue(Tier::Maintenance, Message::ReconcileTopicMembers);
 
     // All deletes (entities + stale feed rows) as a single batch (one LanceDB version).

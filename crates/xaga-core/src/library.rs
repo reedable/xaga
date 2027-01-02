@@ -391,6 +391,13 @@ pub(crate) fn retired_index_path(location: &LibraryLocation) -> PathBuf {
     index_path(location).with_extension("deleted")
 }
 
+/// Records what the index rows were last scored against for each Topic. It is in the
+/// index directory so that it is deleted with the rows.
+#[inline]
+pub(crate) fn topic_records_path(location: &LibraryLocation) -> PathBuf {
+    index_path(location).join("topic-records.json")
+}
+
 /// Records which part of the index an unfinished build still has to add.
 #[inline]
 pub(crate) fn index_build_path(location: &LibraryLocation) -> PathBuf {

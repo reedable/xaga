@@ -221,6 +221,11 @@ pub struct EmbeddingsDb {
     /// The loaded Topics that rows written through this handle are scored against;
     /// `None` until loaded. Shared by the handle's clones.
     topic_scorer: Arc<std::sync::RwLock<Option<topic_scores::TopicScorer>>>,
+    /// Where the values that every row is scored against are recorded; see [`topic_scores`].
+    topic_records_path: Arc<std::path::PathBuf>,
+    /// Set once the Topic records are cleared because a row was written before the
+    /// Topics loaded. Shared by the handle's clones.
+    topic_records_cleared: Arc<tokio::sync::OnceCell<()>>,
     /// The oldest version that the next compaction keeps: the one that the previous
     /// compaction left, or the one that was opened. Shared by the handle's clones.
     keep_from: Arc<std::sync::atomic::AtomicU64>,
