@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { localNetworkAddress, randomUuidShim } from "./ipad-preview.mjs";
+import {
+  firewallHelp,
+  localNetworkAddress,
+  randomUuidShim,
+} from "./ipad-preview.mjs";
 
 const entry = (address, internal = false, family = "IPv4") => ({
   address,
@@ -38,4 +42,10 @@ test("supplies version 4 UUIDs only where the browser has none", () => {
   const present = { getRandomValues, randomUUID: native };
   runInNewContext(randomUuidShim, { crypto: present, Uint8Array });
   assert.equal(present.randomUUID, native);
+});
+
+test("names the port in use and the Node program to allow in the firewall", () => {
+  const help = firewallHelp("1500", "/opt/example/bin/node");
+  assert.match(help, /1500/);
+  assert.match(help, /\/opt\/example\/bin\/node/);
 });

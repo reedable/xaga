@@ -17,6 +17,9 @@ with `npm run ipad:preview -- --host <address> --port <port>`. Anyone on that ne
 can open the page and read the worktree's source while it runs, so stop it on a
 network you do not trust.
 
+The command also prints how to allow the page through the Mac's firewall. macOS allows
+a program rather than a port, so the steps allow Node on every port.
+
 ## Simulator
 
 ```sh

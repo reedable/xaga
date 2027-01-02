@@ -30,6 +30,24 @@ export function localNetworkAddress(interfaces = networkInterfaces()) {
   return addresses[0];
 }
 
+// The macOS firewall allows programs, not ports, so the program to allow is Node.
+export function firewallHelp(port, node = process.execPath) {
+  return `
+If the page does not open on the iPad, allow it through the Mac's firewall.
+macOS allows a program rather than a port, so this allows Node on every port,
+including ${port}.
+
+  1. Open System Settings > Network > Firewall, and click Options.
+  2. Turn off "Block all incoming connections" if it is on.
+  3. Find "node" in the list. If this one is missing, click +, press
+     Command-Shift-G, and enter:
+     ${node}
+  4. Set it to "Allow incoming connections", and click OK.
+
+A Node update can change that path. Repeat these steps if the page stops opening.
+`;
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -56,6 +74,7 @@ async function main() {
   });
   await server.listen();
   server.printUrls();
+  console.log(firewallHelp(values.port));
 }
 
 if (
